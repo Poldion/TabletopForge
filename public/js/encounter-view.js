@@ -8,7 +8,7 @@ import { gridOf, snapPoint } from './maprender.js';
 import * as Combat from './combat.js';
 import { tokenPreset } from './creatures-view.js';
 import { tr } from './i18n.js';
-import { fileUrl, markdown } from './util.js';
+import { fileUrl, markdown, rawHtml } from './util.js';
 import { putOnTable } from './table-view.js';
 import { adventureChips } from './scope-ui.js';
 
@@ -62,7 +62,8 @@ export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
     // Belegte Flächen (große Tokens decken mehrere Felder ab)
     const occupied = Object.values(map.tokens || {}).map((tk) => ({ x: tk.x, y: tk.y, s: tk.size || 1 }));
     const names = new Set(Object.values(map.tokens || {}).map((tk) => tk.name));
-    const free = (p, s) => occupied.every((o) => Math.abs(p.x - o.x) >= ((o.s + s) * g.sizeX) / 2 - 1 || Math.abs(p.y - o.y) >= ((o.s + s) * g.sizeY) / 2 - 1);
+    // Sechsecke: frei, wenn die Feldmitten weit genug auseinander liegen (Nachbarfelder liegen genau size entfernt)
+    const free = (p, s) => occupied.every((o) => (g.type === 'hex' ? Math.hypot(p.x - o.x, p.y - o.y) >= ((o.s + s) * g.size) / 2 - 1 : Math.abs(p.x - o.x) >= ((o.s + s) * g.sizeX) / 2 - 1 || Math.abs(p.y - o.y) >= ((o.s + s) * g.sizeY) / 2 - 1));
     /** Nächstes freies Feld spiralförmig um die Mitte des TV-Bilds. */
     const findSpot = (s) => {
       for (let r = 0; r < 25; r++) {
@@ -274,7 +275,7 @@ export function encounterDetail({ sync, go }, encId) {
       partyBox,
       media(sync, enc),
       h('div.section-title', icon('note'), tr(' Notizen')),
-      enc.notes ? h('details', h('summary.small.muted', tr('Vorschau')), h('div.md', { innerHTML: markdown(enc.notes) })) : null,
+      enc.notes ? h('details', h('summary.small.muted', tr('Vorschau')), h('div.md', { innerHTML: rawHtml(markdown(enc.notes)) })) : null,
       notes,
     );
   };

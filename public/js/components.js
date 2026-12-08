@@ -6,7 +6,7 @@ import { tr } from './i18n.js';
 export const MAP_KINDS = {
   battle: tr('Kampfkarte'),
   location: tr('Ortskarte'),
-  world: 'Reise-/Weltkarte',
+  world: tr('Reise-/Weltkarte'),
 };
 
 /** Vorschaubild eines Assets bzw. einer Karte. */

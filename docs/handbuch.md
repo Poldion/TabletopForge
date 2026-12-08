@@ -42,8 +42,11 @@ einen digitalen Spieltisch (liegender TV) sowie ein Spieler-Display aus einem Br
 - **Vorbereitung (Prep-Mode):** Karten, Handouts und Lore einer Session als Schnellauswahl bündeln
 - **Karten:** Kampf-, Orts- und Reise-/Weltkarten, Raster über Spalten/Zeilen oder per Rechteck ausrichten
 - **Kartenbauer** (Karten → „Karte selbst bauen“): Karten im gezeichneten Stil selbst zusammenstellen, ohne Bilddatei.
-  - **Vorlagen:** Eine neue Karte beginnt leer oder mit einer Vorlage – Taverne am See, Gruft, Höhle, Ruine im Grünen,
-    Dorf am Fluss, Stadt am Fluss, Festung auf dem Hügel. Die Vorlage ist nur der Anfang; alles lässt sich danach ändern. Im Auswahl-Werkzeug sichert
+  - **Vorlagen:** Eine neue Karte beginnt leer, mit einer Vorlage oder mit „Karte erzeugen“ (siehe unten). Die
+    Vorlagen stammen aus den Generatoren: Landgasthof an der Straße, Hafenkneipe, Marktplatz, Burg auf dem Hügel,
+    Zauberturm, Entergefecht, Kulttempel in der Tiefe, Katakombe, Höhle mit Goblinlager, Tempelruine am Waldrand,
+    Lager im Wald, Dorf am Fluss, Stadt am Fluss, Burgstadt auf dem Sporn, Reich an der Küste und Regarion (bemalte Reisekarte). Burg, Turm und die beiden Reisekarten
+    entstehen beim Laden aus ihrem Generator, damit Raum- und Ortsnamen der Sprache der Oberfläche folgen. Die Vorlage ist nur der Anfang; alles lässt sich danach ändern. Im Auswahl-Werkzeug sichert
     „Szene sichern“ die Karte als Datei, „Szene laden“ holt sie zurück – auch in eine andere Kampagne.
   - **Gelände** mit dem Pinsel malen: Wasser (mit Sandsaum und Uferlinie), Wege (schmale Trampelpfade), Erde (weiche,
     festgetretene Flächen) und Erhöhungen – Felsplateaus mit Kante und Schatten, in bis zu drei Stufen als Terrassen.
@@ -95,6 +98,112 @@ einen digitalen Spieltisch (liegender TV) sowie ein Spieler-Display aus einem Br
     mit dem Raum-Werkzeug aufdecken, gelten bei „nur innen dunkel“ aber als draußen. Auch Karten mit 80 × 45 Feldern
     und weit über tausend Gegenständen bleiben am PC flüssig; auf sehr großen Karten bewegt sich beim Ziehen ein
     Geisterbild, und erst beim Loslassen wird neu gezeichnet.
+  - **Gebogene und von Hand gebaute Mauern:** Das Wand-Werkzeug zieht Mauern **gerade**, **gebogen** (jede Strecke
+    schließt glatt an die vorige an) oder **rund** (vom Mittelpunkt aus aufziehen: ein Mauerring aus Bögen mit
+    gleichmäßig verteilten Türmen). Neue Mauern rasten an vorhandenen Mauerenden und Türmen ein. Jede Wand lässt sich
+    nachträglich über „Biegung“ krümmen. Burgmauern, Steinmauern und Palisaden sind leicht unregelmäßig gezeichnet, wie
+    von Hand gebaut – kleine Dellen, wechselnde Stärke, ungleiche Zinnen, nicht ganz runde Türme. „Graben um den Ring“
+    malt einen unregelmäßigen Graben.
+  - **Mauerstärke und Brüstung:** Im Wand- und im Raum-Werkzeug stellt der Schieber „Mauerstärke“ massive Mauern ein
+    (bis 4 Felder). Sie werden als Mauerwerk gezeichnet; Türen, Tore, Fenster (als Schießscharten) und Durchgänge
+    gehen ganz hindurch, Licht und Sicht enden an beiden Mauerseiten. Die Wandart **Brüstung** (Reling, Geländer,
+    Zinnenbrüstung) hält Figuren nach den Regeln auf, lässt aber die Sicht frei (halbe Deckung) – für Wehrgang,
+    Turmplattform, Balkon und Schiffsdeck. Ein Raum kann statt Wänden eine Brüstung haben.
+  - **Schiffsrumpf** (Raum-Werkzeug, Form „Schiffsrumpf“): vom Bug zum Heck ziehen. Der Rumpf besteht aus Bug,
+    Mittelstücken (je zwei Felder) und Heck; in der Seitenleiste lassen sich Schiffsart, Bug- und Heckform, Breite und
+    Zahl der Mittelstücke ändern und das Schiff drehen (R). „+ Back darüber“, „+ Achterdeck darüber“ und „+ Deck
+    darunter“ legen weitere Decks als Stockwerke an. Masten, Luken, Gangspill, Kanonen, Wanten, Ruder, Bugspriet und
+    Leitern aus dem Katalog „Schiff & Hafen“ rasten am Rumpf ein und wandern beim Umbauen mit. Die Reling ist eine
+    Brüstung, die Bordwand unter Deck sperrt Licht und Sicht, Fenster darin werden Stückpforten. Für Luftschiffe gibt
+    es die Umgebung „Himmel“.
+  - **Burg-Baukasten** (Katalog „Burg & Festung“): Türme und Bastionen rasten auf Mauerenden ein und ersetzen dort den
+    Standardturm; Torhaus und Pforte setzen sich mittig in ein Mauerstück und öffnen es; Schalenturm und Pechnase sitzen
+    auf der Feindseite, die Treppe zum Wehrgang auf der Hofseite; Zugbrücke und Barbakane rasten vor einem Tor ein.
+    Burggebäude – Palas, Kapelle, Mannschaftshaus, Stall, Schmiede, Küche, Zeughaus – lehnen innen an der Mauer und
+    reihen sich bündig aneinander. Dazu gibt es einen großen Bergfried mit Ecktürmen. Mit gedrückter Alt-Taste lässt
+    sich ein Teil frei verschieben. Auf Übersichtskarten schrumpft Kleinkram (Marktstände, Karren, Brunnen) von selbst
+    auf den Kartenmaßstab.
+  - **Felder:** Der Geländepinsel **Feld** umfährt den Umriss eines Felds frei. Daraus wird eine Gewannflur aus langen,
+    schmalen Streifen (jeder mit eigener Frucht), leicht S-förmig wie vom Ochsenpflug, mit Furchen, grasigem
+    Vorgewende und weichem Übergang in die Wiese. Angeklickt lassen sich Feldart (Gewann, Getreide, gepflügt, Wiese,
+    Brache, Beete, Weinberg), Richtung und Breite der Streifen sowie ein Rand aus Hecke, Feldsteinmauer oder Zaun
+    einstellen.
+  - **Karte erzeugen** (Auswahl-Werkzeug „Karte erzeugen …“, oder „Karte erzeugen“ bei einer neuen Karte): eine
+    vollständige Karte aus wenigen Eckdaten, nach Regeln echter Vorbilder und guter Spielkarten. Im Dialog wählt man
+    oben die Kartenart und darunter ihre Eckdaten. Die erzeugte Karte ersetzt den Inhalt (Strg+Z holt den alten
+    zurück). Erneut erzeugen ergibt eine andere Variante. Das Ergebnis ist eine gewöhnliche Karte zum Weiterbauen.
+    - **Regional- oder Reisekarte:** Landschaft für Reisen in Tagen, in vier Maßstäben – Umland (30 Meilen, ein
+      Sechseck = 1 Meile), Grafschaft (90 Meilen, 3 Meilen), Reich (180 Meilen, 6 Meilen) und Kontinent (720 Meilen,
+      24 Meilen = 1 Tagesreise) –, wahlweise farbig, als Tusche auf Pergament oder **bemalt** (sattes Grün mit
+      Ödnis- und Schneeverläufen, einzeln gemalte Bäume, große gemalte Gebirge, Orte als farbige Bild-Symbole wie
+      Elfenstadt, Zwergenstadt im Berg oder Orklager, Namen auf Spruchbändern, Drache und Seeschlange). Dazu Landform (Binnenland mit
+      großem Fluss, Küste, Bucht, Halbinsel, Inseln, Seenland), Klima, Besiedlung (Kernland, Grenzland, Wildnis),
+      Anteil an Wald und Abenteuerorten sowie der Name. Flüsse fließen nur bergab und vereinigen sich, Seen haben einen
+      Abfluss, Gebirge bilden Ketten mit Pässen; Orte entstehen an Furten, Zusammenflüssen, Küsten und Pässen, nach
+      Rang und mit echten Abständen, verbunden durch Straßen. Namen werden in der Sprache der Oberfläche erfunden.
+      Kompassrose, Maßstab (Meilen und km, mit „1 Tag“) und Kartusche gehören dazu. Im Spiel liegt ein Sechseckraster
+      darüber (siehe „Sechseckraster und Reisen“).
+    - **Stadt oder Dorf** (Übersichtskarte): Größe, Lage (Ebene, am Fluss, Burg auf dem Sporn über der
+      Flussschleife), Burg, gewachsen oder gegründet, Zahl der Fernstraßen, Wohlstand und Name. Der Generator folgt
+      dem Aufbau echter Städte:
+      - unregelmäßige Mauer als Vieleck, die dem Fluss folgt; Tore nur, wo Straßen ankommen;
+      - die Hauptstraße von Tor zu Tor mit Knicken, der Markt als Aufweitung abseits der Mitte, die Kirche einen
+        Block abseits, Gassen als T- und Y-Abzweige;
+      - dichte Bebauung am Markt, Gärten zur Mauer, Vorstädte vor den Toren, die Burg an der stärksten Ecke als Teil
+        der Mauer;
+      - Ackerflur in Gewannen, Wald erst in einigem Abstand.
+    - **Stadtviertel** (Kampfkarte): Markt, Handwerkerviertel, reiches Viertel, Elendsviertel, Hafen oder Dorfanger
+      auf Straßenhöhe. Die Hauptstraße knickt, Gassen münden schräg, Häuser stehen leicht gedreht an der Straße mit
+      Höfen dahinter. Häuser, die man nicht betritt, zeigen ihr Dach – im Spiel sperrt es Licht und Sicht wie eine
+      Mauer. Ein bis vier Häuser (Laden, Werkstatt, Kaufmannshaus, Mietshaus, Hofstelle, Speicher, Rathaus) sind
+      eingerichtet und haben Vorder-, Hinter- und Dachausgang. Die Dächer bilden zusätzlich ein Obergeschoss für
+      Verfolgungsjagden, mit Brettern über die Gassen und Leitern hinauf. Dazu Größe, Wohlstand, Betrieb, Tageszeit
+      und Glanzstücke (Kirche am Platz, Stadtmauer mit Tor, Fluss mit Kai und Brücke, Rathaus, Brandstelle, Haus im
+      Bau).
+    - **Burg** (Kampfkarte mit Stockwerken): Ringmauer mit Ecktürmen, Bergfried im Burghof, Spornburg auf dem Fels
+      oder doppelter Mauerring; Lage in der Ebene mit Wassergraben, auf dem Hügel oder am Wasser; besetzt, belagert,
+      verlassen oder verfallen. Massive Mauern mit Wehrgang im Obergeschoss, Torhaus mit Fallgittern, Mordlöchern und
+      Windenstube, Gebäude an der Mauer, Bergfried mit Eingang im ersten Stock, Keller und Verlies mit Angstloch im
+      Untergeschoss. Glanzstücke: Bresche, Festsaal mit Galerie, Verlies mit Angstloch und Zellen, Brand im Stall,
+      Wurfmaschine auf dem Turm, Wassertor, Fluchttunnel, Fallgitter-Falle im Torweg.
+    - **Turm** (Kampfkarte mit Stockwerken): Zauberturm, Wachturm, Leuchtturm, Glockenturm oder Turmwindmühle, rund
+      oder eckig, mit 3–5 Etagen, Keller oder Kerker darunter und eigenem Programm je Etage. Die Wendeltreppe liegt
+      auf jeder Etage an derselben Stelle, dazu gibt es einen zweiten Weg nach oben. Auf Wunsch verfallen.
+    - **Taverne oder Gebäude:** Landgasthof, Stadtschenke, Hafenkneipe, Spelunke, Schmiede, Kapelle, Wachposten
+      oder Bauernhaus, jeweils mit echtem Raumprogramm, etwa Schankraum mit Theke, Küche, Keller, Gästezimmer, Stall
+      und Hof. Dazu Größe, Tageszeit, Betrieb (leer bis voll), Wohlstand und Umgebung.
+    - **Schiff** (Kampfkarte mit Decks als Stockwerken): Ruderboot, Flusskahn, Langschiff, Kogge, Karavelle,
+      Karacke, Galeone, Galeere oder Luftschiff, nach echten Vorbildern; Besatzung (Händler, Marine, Piraten, Adel,
+      Schmuggler); auf See, beim Entern (zwei Schiffe Bord an Bord mit Planken und Enterhaken), am Steg, vor Anker oder
+      als Wrack auf Riff oder Strand. Glanzstücke wie Krake, Feuer an Bord, gebrochener Mast, Sturm, Arrestzelle,
+      Kampf in der Takelage oder Geisterschiff.
+    - **Dungeon:** Tempel, Festung, Versteck, Schatzkammer, Mine oder Halle eines Herrschers. Die Räume sind nach
+      ihrem Zweck eingerichtet; dazu kommen Engstellen und Geheimtüren. Einstellbar sind Verfall, Bewohner,
+      Wegeführung (linear, verzweigt, mit Rundwegen, um eine Halle), Wasser und bis zu drei Glanzstücke (Schlucht
+      mit Brücke, Säulenhalle, überfluteter Flügel, Einsturz, Statuengalerie, Fallgruben-Gang, Zisterne, Schmiede mit
+      Lavarinne, Portal, Kampfgrube). Als eigene Art gibt es die **Kanalisation**: Sammler mit Rinne und Laufstegen,
+      Einstiegsschächte, Gitter, Schütz, Überlaufwehr, Zisterne und Auslass zum Fluss, dazu ein Diebesversteck.
+    - **Gruft oder Katakombe:** Hallenkrypta, Grabachse mit falschem Grab, Katakombe mit Grabnischen, Rundgrab,
+      Mausoleum oder Beinhaus. Dazu Verfall, Bewohner und Glanzstücke wie Brunnenschacht-Falle, Knochengalerie,
+      überflutete Gruft, Lichtschacht oder Einbalsamierungshalle.
+    - **Höhle:** verzweigt entlang eines Bachs, Labyrinth aus Klüften, große Halle mit Inseln, Lavaröhre,
+      Meeresgrotte oder Versturzhöhle. Höhere Felsterrassen sind Höhenstufen. Dazu Wasser, Bewohner und Glanzstücke
+      wie Felsbrücke, Kristallgrotte, Pilzwald, Tropfsteinwald, Wasserfall, Einsturzloch mit Tageslicht oder
+      ausgebaute Halle. Als eigene Art gibt es das **Unterreich**: eine Riesenhalle mit Abgrund und Brücken,
+      mehreren Höhenstufen, Pilzhainen, leuchtendem See und einer in die Wand gehauenen Felsensiedlung.
+    - **Ruine:** Tempel, Burgturm mit Mauer, verlassenes Dorf, Steinkreis oder Kloster. Der Generator baut erst das
+      intakte Bauwerk und lässt es dann verfallen, je nach Regler: Ecken stehen am längsten, Wände sinken, Schutt
+      fällt nach außen, Pflanzen wachsen hinein.
+    - **Begegnung im Freien:** Waldlichtung, Hinterhalt an der Straße, Flussübergang, Lager, Sumpf, Bergpass,
+      Friedhof (Gräberreihen, Kirche, Beinhaus, Mausoleum mit Gruft darunter), Heerlager (römisch mit Wall und
+      Zeltreihen), Belagerungslager (vor der belagerten Mauer, mit Wurfmaschinen) oder Arena (Ränge, Tore, Zellen,
+      Falltüren mit Gängen darunter; klein als Kampfgrube). Jede Karte hat zwei bis drei Zonen mit Deckung,
+      Höhenstufen, Wasser und Wegen.
+
+    Dunkle Karten (Dungeon, Gruft, Höhle) sowie Abend- und Nachtkarten bekommen beim Übernehmen die passende
+    Beleuchtung. Wer die Beleuchtung danach selbst einstellt, behält seine Einstellung. Mit eingerichtetem
+    Sprachmodell nutzt „Karte mit KI entwerfen …“ die Generatoren: Die KI wählt Kartenart und Eckdaten, alles Weitere
+    entsteht nach den Regeln.
   - **Räume einrichten:** Einen Raum auswählen und unter „Einrichten als“ ein Thema wählen – Schankraum, Küche,
     Schlafkammer, Lager, Schmiede, Bibliothek, Kapelle, Wachstube, Gruft oder Kerkerzelle. Passende Möbel stehen dann
     mit dem Rücken an der Wand, in den Ecken und in der Mitte (Tische mit Hockern oder Stühlen), Türen bleiben frei,
@@ -137,6 +246,8 @@ einen digitalen Spieltisch (liegender TV) sowie ein Spieler-Display aus einem Br
   - **Karte übernehmen** erzeugt das Kartenbild (70 Pixel je Feld, Raster passt sofort) – Spieltisch und
     Spieler-Display zeigen es wie jede andere Karte. Die Szene bleibt gespeichert und lässt sich jederzeit im
     Kartenbauer weiterbearbeiten („Im Kartenbauer bearbeiten“ bei der Karte). Rückgängig mit Strg+Z.
+  - **Dächer:** Gegenstände wie die Dächer geschlossener Häuser sperren im Spiel Licht und Sicht wie eine Mauer. Auf
+    einer Dachebene (Obergeschoss) sind dieselben Dächer begehbar.
   - **Wände halten Licht auf:** Bei gebauten Karten endet das Licht an den Wänden und fällt durch Türen und Fenster.
     Kamin, Lagerfeuer, Feuerschale, Laterne, Wandfackel, Kerzen, Straßenlaterne und andere leuchtende Dinge werden zu
     Lichtquellen der Karte (einschalten unter Karte → „Dynamische Beleuchtung“); eigene Lichter bleiben beim erneuten
@@ -177,6 +288,19 @@ einen digitalen Spieltisch (liegender TV) sowie ein Spieler-Display aus einem Br
   Kartenzeichner und Kartenpakete mitbringen, lassen sich bei „Neue Karte“ wie ein Bild hochladen. Das Kartenbild wird
   herausgelöst; Raster, Wände, Türen und Lichtquellen kommen mit. Türen öffnet und schließt die Spielleitung per
   Klick, das Raum-Werkzeug deckt eingeschlossene Räume auf.
+- **Sechseckraster und Reisen:** Unter „Raster“ lässt sich statt Quadraten ein **Sechseckraster** wählen (flache
+  Seite oder Spitze oben, Feldgröße, Versatz, Farbe), auf Reisekarten in Meilen je Feld. Figuren rasten auf die
+  Feldmitte ein. Das Lineal misst auf Reisekarten die Luftlinie in Meilen und km mit der Reisezeit im normalen
+  Tempo, die Zahl der Felder steht ungefähr dabei. Eine im Kartenbauer erzeugte Reisekarte bringt Raster, Gelände
+  und Orte beim Übernehmen selbst mit.
+  - **Reise** (Werkzeug, Taste R, nur auf Karten mit Meilen-Raster): Wegpunkte setzen, Tempo wählen (schnell 30,
+    normal 24, langsam 18 Meilen am Tag) und die Regeln von 2014 oder 2024. Mit „Straßen folgen“ nimmt jede Etappe
+    den schnellsten Weg über das Gelände – entlang der Straßen, über Brücken und Furten; Wald, Hügel, Gebirge, Sumpf
+    und Schnee verlangsamen. Rechts erscheinen Strecke, Tage und Gelände je Etappe, auf der Karte markieren Kreise
+    das Ende jedes Reisetags. Auf Wunsch sehen Tisch und Spieler die Route.
+  - **Orte:** Ein Klick auf eine Siedlung der Reisekarte bietet „Stadtkarte erzeugen“: Der Siedlungsgenerator baut
+    die Stadt mit den Eckdaten des Orts (Größe, Lage, Burg, Straßen, Wohlstand). Danach führt „Stadtkarte öffnen“
+    hin und „‹ Region …“ zurück. Jeder Ort lässt sich auch von Hand mit einer Karte verknüpfen.
 - **Nebel des Krieges:** pinselbasiert oder rechteckig, dauerhaft gespeichert über Sessions hinweg
 - **Spieltisch-Kalibrierung:** Auflösung, Bildformat, Diagonale oder physische Maße – ein Rasterfeld ist auf dem TV immer exakt 1″ × 1″
 - **Encounter:** Gegner/NSCs vorab verdeckt platzieren und mit einem Tipp aufdecken
@@ -261,6 +385,13 @@ Ohne Konto ist die App wie bisher für alle im Netz offen. Sobald das **erste Ko
   erreichbaren Server übernehmen. Das erste Konto ist Admin.
 - **Benutzerverwaltung** unter „Benutzer & Geräte“ (Kopfzeile bzw. „Konto“ in der Seitenleiste): Konten anlegen,
   Rolle (*Admin* oder *Spielleitung*), Passwort setzen, löschen; jeder kann sein eigenes Passwort ändern.
+- **„Folgt mir“-Anzeigen:** Unter **Bildschirme** gibt es je einen Link für Spieltisch und Spieler-Display (Öffnen,
+  Kopieren, QR-Code), der immer die Kampagne zeigt, die du gerade in der Spielleitung geöffnet hast. Öffnest du eine
+  andere, wechseln die Anzeigen innerhalb einer Sekunde mit; ist keine offen, zeigen sie „Warte auf die Spielleitung …“.
+  Kiosk-Geräte lassen sich ebenso auf „folgt <Konto>“ stellen statt auf eine feste Kampagne. Jedes Konto hat eigene
+  Links; „Neue Links erzeugen“ macht die alten ungültig (Kiosks übernehmen den neuen von selbst). Ohne Konten gibt es
+  einen gemeinsamen Link, der der zuletzt geöffneten Kampagne folgt. Ein neues Gerät muss trotzdem einmal per QR-Code
+  freigegeben werden. Die Zuordnung liegt in `/data/follow.json` (mitsichern).
 - **Anzeigen (Spieltisch, Spieler-Display, Kiosk):** Ein nicht freigegebenes Gerät zeigt einen Code und QR-Code. Mit dem
   Handy scannen, anmelden, Namen vergeben, „Freigeben“ – fertig. Die Anzeige bleibt angemeldet, bis die Freigabe unter
   „Benutzer & Geräte“ entzogen wird (dann wechselt sie sofort zurück zum QR-Code). Anzeigen dürfen nur lesen, was sie
@@ -269,10 +400,16 @@ Ohne Konto ist die App wie bisher für alle im Netz offen. Sobald das **erste Ko
   Browser nach jedem Neustart selbst an; Einstellungen wie WLAN-Passwörter bekommt nur ein freigegebenes Gerät mit
   passendem Schlüssel. **Wichtig:** Kiosks erst auf die aktuelle Kiosk-Software aktualisieren und *dann* das erste Konto
   anlegen – ältere Kiosk-Software kennt die Anmeldung nicht und kann danach keine Updates mehr laden. Kiosks, die beim
-  Anlegen des ersten Kontos schon die neue Software haben, gelten als freigegeben.
+  Anlegen des ersten Kontos schon die neue Software haben, gelten als freigegeben. Ein sehr alter Kiosk, der noch ohne
+  Geräteschlüssel per QR-Code gekoppelt wurde, muss nach dem Server-Update einmal neu gekoppelt werden.
 
 Sitzungen gelten 30 Tage (verlängern sich bei Nutzung), Passwörter und Sitzungen werden nur als Hash gespeichert
 (`/data/auth.json`), wiederholte Fehlversuche bremsen die Anmeldung.
+
+**Hochgeladene Dateien:** HTML-, SVG- und XML-Dateien (Handouts, Anhänge aus BasaltNotes) öffnen in einer abgeschotteten
+Ansicht ohne Skripte – Text, Bilder und eingebettete Stile funktionieren, Schaltflächen oder Animationen per JavaScript
+nicht. Dateien wie `.js`, `.css` oder `.wasm` werden nur heruntergeladen, nicht im Browser geöffnet. So kann eine
+hochgeladene Datei keine Befehle im Namen des Betrachters ausführen.
 
 **Im Internet betreiben:** nur hinter einem Reverse-Proxy mit **HTTPS** (z.B. Caddy, Nginx Proxy Manager, Traefik oder
 ein Cloudflare-Tunnel) – ohne HTTPS gehen Passwort und Anmelde-Cookie unverschlüsselt durchs Netz. WebSockets müssen
@@ -329,6 +466,9 @@ gebracht (bei Bedarf mit verwandten Gegnern, z.B. Hobgoblin zu Goblins; lieber e
 Bildgenerator entsteht dazu im Hintergrund ein Szenenbild; es hängt am Encounter und an der aktiven Session.
 
 Adressen und Schlüssel liegen in `data/ai.json` auf dem Server; die Oberfläche bekommt die Schlüssel nie zu sehen.
+Ein gespeicherter Schlüssel gehört zu seiner Adresse: Wer die Adresse eines Dienstes ändert, muss den Schlüssel neu
+eingeben (sonst wird er verworfen). Auch „Verbindung testen“ schickt den gespeicherten Schlüssel nur an die gespeicherte
+Adresse. So lässt sich ein Schlüssel nicht an einen fremden Server umleiten.
 
 ## Gruppe und BasaltNotes
 
@@ -341,7 +481,8 @@ Basalt-Kampagne übernehmen oder einzeln verknüpfen. Der Hintergrund wird dann 
 öffnen BasaltNotes, bearbeitet wird dort), Bilder der Notiz lassen sich als Porträt übernehmen. Vault und Basalt-Kampagne
 wählt jede Kampagne auf der Kampagnenseite (ohne Auswahl der Standard-Vault aus den Diensten bzw. die gleichnamige
 Kampagne); verknüpfte Charaktere merken sich ihren Vault. Das Token liegt in `data/basalt.json` und erreicht
-die Oberfläche nie; Bilder laufen über den Server.
+die Oberfläche nie; Bilder laufen über den Server. Wie bei den KI-Diensten gilt das Token nur für die gespeicherte
+Adresse: Nach einer Adressänderung muss es neu eingegeben werden.
 
 ### Regeln (Regelwerk aus BasaltNotes)
 

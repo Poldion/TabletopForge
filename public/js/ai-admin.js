@@ -8,9 +8,16 @@ import { tr } from './i18n.js';
 const card = (title, ...children) => h('section.card', h('h2', { style: { marginTop: 0 } }, title), ...children);
 const field = (label, el, hint) => h('div', h('label', label), el, hint ? h('div.small.muted', hint) : null);
 
-/** Schlüsselfeld: leer lassen = gespeicherten behalten; „entfernen“ löscht ihn. */
-function keyField(hasKey, placeholder, label = tr('API-Schlüssel')) {
+/**
+ * Schlüsselfeld: leer lassen = gespeicherten behalten; „entfernen“ löscht ihn. Der Server schickt einen gespeicherten
+ * Schlüssel nur an seine Adresse – wird die Adresse (url) geändert, muss er neu eingegeben werden.
+ */
+function keyField(hasKey, placeholder, label = tr('API-Schlüssel'), url = null) {
   const input = h('input', { type: 'password', autocomplete: 'off', placeholder: hasKey ? tr('gespeichert – leer lassen zum Behalten') : placeholder });
+  if (hasKey && url) {
+    const saved = url.value.trim();
+    url.addEventListener('input', () => (input.placeholder = url.value.trim() === saved ? tr('gespeichert – leer lassen zum Behalten') : tr('Neue Adresse – Schlüssel bitte neu eingeben')));
+  }
   const remove = h('input', { type: 'checkbox' });
   return {
     el: field(label, input, hasKey ? h('label.inline', remove, tr('Gespeicherten Schlüssel entfernen')) : tr('Nur nötig, wenn der Dienst einen verlangt.')),
@@ -25,7 +32,7 @@ function textCard(cfg) {
   const url = h('input', { value: cfg.url, placeholder: 'http://<host>:11435' });
   const model = h('input', { value: cfg.model, placeholder: tr('z.B. gemma4:26b'), list: 'aiModels' });
   const models = h('datalist', { id: 'aiModels' });
-  const key = keyField(cfg.hasKey, tr('optional'));
+  const key = keyField(cfg.hasKey, tr('optional'), undefined, url);
   const result = h('div.small.muted');
   const test = h('button', {
     type: 'button',
@@ -63,7 +70,7 @@ function imageCard(cfg) {
   const url = h('input', { value: cfg.url });
   const model = h('input', { value: cfg.model || '', placeholder: tr('z.B. gpt-image-1'), list: 'imageModels' });
   const models = h('datalist', { id: 'imageModels' });
-  const key = keyField(cfg.hasKey, tr('Schlüssel des Dienstes'));
+  const key = keyField(cfg.hasKey, tr('Schlüssel des Dienstes'), undefined, url);
   const enhance = h('input', { type: 'checkbox', checked: cfg.enhance !== false });
   const result = h('div.small.muted');
   const test = h('button', {
@@ -114,7 +121,7 @@ function imageCard(cfg) {
 function basaltCard(cfg) {
   const enabled = h('input', { type: 'checkbox', checked: cfg.enabled });
   const url = h('input', { value: cfg.url, placeholder: 'http://<host>:4400' });
-  const key = keyField(cfg.hasToken, 'bn_…', tr('API-Token'));
+  const key = keyField(cfg.hasToken, 'bn_…', tr('API-Token'), url);
   const vault = h('input', { value: cfg.vault || 'dnd', placeholder: 'dnd' });
   const rulesVault = h('input', { value: cfg.rulesVault || '', placeholder: tr('z.B. regeln'), list: 'basaltVaults' });
   const vaultList = h('datalist', { id: 'basaltVaults' });

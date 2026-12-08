@@ -1,7 +1,7 @@
 // Spielen nach Drehbuch: Szenenleiste über der Karte, Panel „Ablauf“ mit allem zur aktuellen Szene (Karte auf den Tisch,
 // Vorlesetext, Begegnung, Handouts, NSCs, Lore, Stichworte) und der Werkzeugkasten für Spontanes, wenn die Spieler
 // vom Weg abweichen (Stegreif-Szene, Spontan-NSC, Zufallsbegegnung, Schnellsuche über alles).
-import { h, fill, uid, toast, fileUrl, markdown, byOrder, sortBy, bindInput, prompt2 } from './util.js';
+import { h, fill, uid, toast, fileUrl, markdown, byOrder, sortBy, bindInput, prompt2, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
 import { scenesOf, carryOverOps } from '../../shared/sessions.js';
@@ -271,10 +271,10 @@ export function scenePanel(ctx) {
         ? h(
             'div.scene-readaloud',
             h('div.row', h('b.grow', icon('book'), tr(' Vorlesen')), h('button.small', { class: textLive ? 'active' : '', title: tr('Text auf dem Spieler-Display zeigen'), onclick: () => sync.merge(['display', 'player'], textLive ? { mode: 'blank', sceneId: null } : { mode: 'text', text: sc.readAloud, caption: sc.title, sceneId: sc.id }) }, icon('image'), textLive ? tr(' Ausblenden') : tr(' Spielern zeigen'))),
-            h('div.md', { innerHTML: markdown(sc.readAloud) }),
+            h('div.md', { innerHTML: rawHtml(markdown(sc.readAloud)) }),
           )
         : null,
-      sc.notes ? h('details.scene-dmnotes', { open: true }, h('summary', tr('Notizen für dich')), h('div.md.small', { innerHTML: markdown(sc.notes) })) : null,
+      sc.notes ? h('details.scene-dmnotes', { open: true }, h('summary', tr('Notizen für dich')), h('div.md.small', { innerHTML: rawHtml(markdown(sc.notes)) })) : null,
       enc
         ? h(
             'div.scene-enc',

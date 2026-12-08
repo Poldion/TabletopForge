@@ -2,7 +2,7 @@
 // einen vollständigen 5e-Statblock (bzw. die Werte eines Spielercharakters) samt Hintergrund und Bildbeschreibung;
 // auf Wunsch entstehen dazu Porträt und rundes Token mit dem Bildgenerator. Das Formular bleibt daneben erhalten –
 // die Werte lassen sich nach dem Übernehmen wie gewohnt ändern.
-import { h, fill, uid, api, toast, markdown } from './util.js';
+import { h, fill, uid, api, toast, markdown, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES } from './i18n.js';
 import { ai, generateImage } from './ai.js';
@@ -180,7 +180,7 @@ export function openAiCreator(sync, { mode = 'npc', onCreated } = {}) {
       fill(
         preview,
         mode === 'pc'
-          ? h('div.card', h('h3', { style: { marginTop: 0 } }, m.name), h('div', [m.race, m.class, tr('Stufe {level}', { level: m.level })].filter(Boolean).join(' · ')), h('div.small', tr('TP {hp} · RK {ac} · Passive Wahrnehmung {p}', { hp: m.hp, ac: m.ac, p: m.passive })), m.notes ? h('div.md.small', { innerHTML: markdown(m.notes) }) : null)
+          ? h('div.card', h('h3', { style: { marginTop: 0 } }, m.name), h('div', [m.race, m.class, tr('Stufe {level}', { level: m.level })].filter(Boolean).join(' · ')), h('div.small', tr('TP {hp} · RK {ac} · Passive Wahrnehmung {p}', { hp: m.hp, ac: m.ac, p: m.passive })), m.notes ? h('div.md.small', { innerHTML: rawHtml(markdown(m.notes)) }) : null)
           : renderStatblock(draft.creature, { compact: true }),
         draft.imagePrompt && ai.image ? h('details.small.muted', h('summary', tr('Bildbeschreibung')), draft.imagePrompt) : null,
         h('div.row.end', { style: { marginTop: '10px' } }, h('button', { type: 'button', onclick: run }, icon('d20'), tr(' Nochmal')), h('button.primary', { type: 'button', onclick: accept }, icon('check'), tr(' Übernehmen'))),

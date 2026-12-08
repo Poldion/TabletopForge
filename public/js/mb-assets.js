@@ -5,6 +5,16 @@ import { moreAssets } from './mb-assets2.js';
 import { drawnAssets } from './mb-assets3.js';
 import { extraAssets } from './mb-assets4.js';
 import { cityAssets } from './mb-assets5.js';
+import { buildingAssets } from './gen/assets-building.js';
+import { dungeonAssets } from './gen/assets-dungeon.js';
+import { cryptAssets } from './gen/assets-crypt.js';
+import { caveAssets } from './gen/assets-cave.js';
+import { ruinAssets } from './gen/assets-ruin.js';
+import { outdoorGenAssets } from './gen/assets-outdoor.js';
+import { townAssets } from './gen/assets-town.js';
+import { shipAssets } from './gen/assets-ship.js';
+import { castleGenAssets } from './gen/assets-castle.js';
+import { regionAssets, regionBiomes } from './gen/assets-region.js';
 import { outdoorAssets } from './mb-assets6.js';
 import { tr } from './i18n.js';
 
@@ -85,6 +95,24 @@ export const BIOMES = {
     rock: { top: '#93876c', side: '#75694f', line: '#20180f', plateau: '#857a62', cell: '#a3977c' },
     water: ['#123a40', '#184a50', '#215c62', '#2d7276'], foam: '#8fc0bc', shoreLine: '#0e1a1c', shadow: '#96938f',
     trees: [['#2e2020', '#4f3530', '#69423c', '#7d4f49'], ['#22302c', '#3f5a50', '#56796c', '#6a9484'], ['#302a1c', '#5c5338', '#7a6e48', '#948659']],
+  },
+  // Himmel unter einem Luftschiff: tief unten dunstiges Land, darüber Wolken (gezeichnet von drawSky in mb-render.js)
+  sky: {
+    label: tr('Himmel'), sky: true, strokeAlpha: [0, 0], blades: false,
+    ground: ['#a9bccb', '#b5c6d3', '#c0cfda', '#cad7e1'], strokes: ['255,255,255', '120,140,160'], dots: ['#e8eef3'],
+    land: ['#8a9a62', '#a0a56c', '#b3a774', '#7f8f5c', '#96935f', '#a99b68'], forest: '#4f6444', river: '#5f8c9c', haze: '#c6d4e0', cloud: '#f7f9fb', cloudShade: '#aebccb',
+    road: '#b9ae90', path: '#c5a967', pathEdge: '#b3a65e', dirt: '#bf9f62', sand: '#cbc198', sandShade: '#a89f7c', rock: ROCK,
+    water: TEAL, foam: '#a0d4d3', shoreLine: '#1f3b36', shadow: '#9fa6b0',
+    trees: [['#1f3a1c', '#36522e', '#4a7040', '#5a8a4c']],
+  },
+  // Unter Deck eines Schiffs (Untergeschoss einer Karte mit Schiffsrumpf): ringsum dunkles Wasser
+  hold: {
+    label: tr('Unter Deck'), hidden: true, strokeDir: 'flat', strokeAlpha: [0.05, 0.08], strokeLen: [10, 26], blades: false, zones: 0.6,
+    ground: ['#0c171b', '#0f1c21', '#122127', '#15262c'], strokes: ['120,160,170', '0,0,0'], dots: ['#1c3036'],
+    road: '#5a5648', path: '#5a5648', pathEdge: '#4a473c', dirt: '#4a4234', sand: '#5a5648', sandShade: '#46433a',
+    rock: { top: '#5e5c52', side: '#46443c', line: '#1c1b17', plateau: '#56544a', cell: '#66645a' },
+    water: ['#0b2a30', '#11363d', '#18444c', '#22545c'], foam: '#6f9a9c', shoreLine: '#081416', shadow: '#8f8f8c',
+    trees: [['#22302c', '#3f5a50', '#56796c', '#6a9484']],
   },
 };
 export const biomeOf = (scene) => BIOMES[scene?.biome] || BIOMES.meadow;
@@ -543,8 +571,110 @@ export const CATALOG = {
 {
   const tools = { svg, svgF, O, T, WD, disc, planks, grain, smoothPath, f1, INK, LIGHT, mulberry };
   Object.assign(CATALOG, moreAssets(tools), drawnAssets(tools), extraAssets(tools), cityAssets(tools), outdoorAssets(tools));
+  // Gegenstände der Kartengeneratoren (gen/*.js)
+  Object.assign(CATALOG, buildingAssets(tools), dungeonAssets(tools), cryptAssets(tools), caveAssets(tools), ruinAssets(tools), outdoorGenAssets(tools), townAssets(tools), shipAssets(tools), castleGenAssets(tools));
 }
-export const CATEGORIES = { furniture: tr('Möbel'), goods: tr('Vorräte'), dungeon: tr('Dungeon'), building: tr('Gebäude'), outdoor: tr('Draußen'), nature: tr('Natur'), ship: tr('Schiff & Hafen') };
+export const CATEGORIES = { furniture: tr('Möbel'), goods: tr('Vorräte'), dungeon: tr('Dungeon'), building: tr('Gebäude'), fortress: tr('Burg & Festung'), outdoor: tr('Draußen'), nature: tr('Natur'), ship: tr('Schiff & Hafen') };
+// Regional- und Reisekarte (gen/region.js): Farbwelten für Farbe und Pergament, Symbole in beiden Stilen
+Object.assign(BIOMES, regionBiomes(BIOMES.meadow));
+Object.assign(CATALOG, regionAssets({ svgF, f1, mulberry, smoothPath }));
+CATEGORIES.region = tr('Landkarte');
+
+/**
+ * Burg-Baukasten: wie ein Teil an freistehenden Mauern einrastet (Editor) und was es an der Mauer bewirkt (Kartenbild,
+ * Licht). snap: 'end' = auf Mauerenden und -fugen (ersetzt dort den Standardturm), 'line' = auf der Mauerlinie,
+ * 'front' = vor einem Tor (Tor, Torhaus, Pforte, Barbakane). face: zeigt mit der Bildoberseite zur Feindseite.
+ * align: an der Mauer ausgerichtet. off: Mitte um so viel zur Feindseite versetzt (negativ: zur Hofseite).
+ * cut: öffnet die Mauer auf dieser Breite (Durchgang). gate: [Abstand der Mitte zum eigenen Tor, Tiefe davor] für
+ * Teile, vor die wieder etwas gesetzt werden kann. depth: halbe Tiefe in Feindrichtung (für 'front'). back: zeigt mit
+ * der Bildoberseite zum Tor (Zugbrücke: die Ketten hängen am Torhaus). below: wird vor den übrigen Gebäuden gezeichnet
+ * (die Barbakane läuft unter die Tortürme). row: reiht sich bündig an gleichartige Teile an
+ * derselben Mauer.
+ */
+export const MODULES = {
+  towerRound: { snap: 'end' },
+  wallTower: { snap: 'end' },
+  towerBig: { snap: 'end' },
+  towerSquare: { snap: 'end', align: true },
+  keep: { snap: 'end', align: true },
+  bastion: { snap: 'end', face: true, off: 12 },
+  gatehouse: { snap: 'line', face: true, cut: 110, gate: [0, 34] },
+  postern: { snap: 'line', face: true, cut: 34, gate: [0, 20] },
+  shellTower: { snap: 'line', face: true, off: 25 },
+  machicolation: { snap: 'line', face: true, off: 9 },
+  wallStairs: { snap: 'line', face: true, off: -33 },
+  rampart: { snap: 'line', face: true },
+  barbican: { snap: 'front', face: true, below: true, depth: 90, gate: [63, 17] },
+  keepGreat: { snap: 'end', align: true },
+  drawbridge: { snap: 'front', face: true, back: true, depth: 93 },
+  // Burggebäude: mit der Rückseite an die Hofseite der Mauer, aneinanderreihbar (row)
+  castleHall: { snap: 'line', face: true, row: true, off: -61 },
+  castleChapel: { snap: 'line', face: true, row: true, off: -45 },
+  castleBarracks: { snap: 'line', face: true, row: true, off: -39 },
+  castleStable: { snap: 'line', face: true, row: true, off: -41 },
+  castleSmithy: { snap: 'line', face: true, row: true, off: -47 },
+  castleKitchen: { snap: 'line', face: true, row: true, off: -54 },
+  castleArmory: { snap: 'line', face: true, row: true, off: -46 },
+  // Schiffs-Baukasten (rastet am nächsten Rumpf ein, siehe snapShip in mb-editor.js): axis = auf der Mittellinie,
+  // längs ausgerichtet; rail = an der Reling, mit der Bildoberseite nach außen – off: Abstand der Mitte von der Kante
+  // nach innen (negativ: außen), in: so weit reicht das innere Ende über die Kante herein (für Teile mit wechselnder
+  // Länge); bow / stern = vor dem Vorsteven bzw. hinter dem Heck, off: so weit ragt das Teil in den Rumpf; break = an
+  // der Kante von Back oder Achterdeck, mit der Bildoberseite zum Aufbau.
+  shipMast: { snap: 'axis' },
+  mast: { snap: 'axis' },
+  mastFish: { snap: 'axis' },
+  fifeRail: { snap: 'axis' },
+  crowsNest: { snap: 'axis' },
+  cargoHatch: { snap: 'axis' },
+  hatch: { snap: 'axis' },
+  grating: { snap: 'axis' },
+  capstan: { snap: 'axis' },
+  windlass: { snap: 'axis' },
+  shipPumps: { snap: 'axis' },
+  tiller: { snap: 'axis' },
+  whipstaff: { snap: 'axis' },
+  shipWheel: { snap: 'axis' },
+  binnacle: { snap: 'axis' },
+  firebox: { snap: 'axis' },
+  galleyStove: { snap: 'axis' },
+  brickHearth: { snap: 'axis' },
+  arcaneCore: { snap: 'axis' },
+  galleyGun: { snap: 'axis' },
+  cannon: { snap: 'rail', off: 46 },
+  carronade: { snap: 'rail', off: 40 },
+  swivelGun: { snap: 'rail', off: 22 },
+  shrouds: { snap: 'rail', in: 34 },
+  fender: { snap: 'rail', in: 4 },
+  privy: { snap: 'rail', off: -28 },
+  shieldRow: { snap: 'rail', off: -6 },
+  seaChest: { snap: 'rail', off: 30 },
+  rowingBench: { snap: 'rail', off: 92 },
+  oar: { snap: 'rail', in: 56 },
+  davits: { snap: 'rail', in: 10 },
+  fin: { snap: 'rail', in: 6 },
+  gangplank: { snap: 'rail', in: 24 },
+  bowsprit: { snap: 'bow', off: 70 },
+  figurehead: { snap: 'bow', off: 14 },
+  stemPost: { snap: 'bow', off: 22 },
+  beakhead: { snap: 'bow', off: 8 },
+  galleySpur: { snap: 'bow', off: 10 },
+  rudder: { snap: 'stern', off: 16 },
+  sternPost: { snap: 'stern', off: 22 },
+  shipLantern: { snap: 'stern', off: 34 },
+  sternGallery: { snap: 'stern', off: 6 },
+  propeller: { snap: 'stern', off: 6 },
+  shipLadder: { snap: 'break' },
+  belfry: { snap: 'break' },
+};
+/** Einrastarten des Schiffs-Baukastens (die übrigen gehören zur Burg). */
+export const SHIP_SNAPS = ['axis', 'rail', 'bow', 'stern', 'break'];
+for (const [t, m] of Object.entries(MODULES)) if (CATALOG[t]) Object.assign(CATALOG[t], SHIP_SNAPS.includes(m.snap) ? {} : { cat: 'fortress' }, m);
+
+/** Mauerdurchlässe der gesetzten Burgteile (Torhaus, Pforte) als Öffnungen { k: 'cut', x, y, a, w }. */
+export const moduleOpenings = (objects = []) =>
+  objects.filter((o) => CATALOG[o.t]?.cut).map((o) => ({ k: 'cut', x: o.x, y: o.y, a: ((o.rot || 0) * Math.PI) / 180, w: CATALOG[o.t].cut }));
+/** Stellen, an denen ein eingerasteter Turm (oder eine Bastion) den Standardturm am Mauerende ersetzt. */
+export const moduleEnds = (objects = []) => objects.filter((o) => CATALOG[o.t]?.snap === 'end').map((o) => [o.x, o.y, CATALOG[o.t].off || 0, o.rot || 0]);
 
 // --- Bilder -----------------------------------------------------------------------------------------------------------
 const cache = new Map(); // SVG-Text → { img, ready, promise }
@@ -574,7 +704,7 @@ function entry(s) {
   return e;
 }
 /** Gegenstände aus hellem Stein: unter der Erde (Dungeon, Höhle) gedämpft wie Mauern und Böden dort. */
-const STONE = new Set(['sarcophagus', 'pillar', 'pillarBroken', 'altar', 'rubble', 'menhir', 'throne', 'fountain', 'well', 'statue', 'stalagmite', 'boulders', 'rock', 'urns', 'runestone', 'portal', 'steppingStones']);
+const STONE = new Set(['caveStalagmites', 'caveColumn', 'breakdownSlabs', 'naturalBridge', 'sarcophagus', 'pillar', 'pillarBroken', 'altar', 'rubble', 'menhir', 'throne', 'fountain', 'well', 'statue', 'stalagmite', 'boulders', 'rock', 'urns', 'runestone', 'portal', 'steppingStones']);
 /** Zahl der verschiedenen Formen je Größe bei Bäumen, Büschen und Felsen. */
 export const SHAPES = 18;
 const svgCache = new Map(); // Schlüssel → SVG-Text (das Erzeugen einer Baumkrone kostet etwas)

@@ -288,7 +288,13 @@ export function furnish(room, themeKey, seed, ctx) {
   }
 
   // 3. Ecken: Fässer, Säcke und Kisten sammeln sich in zwei, drei Ecken zu Gruppen – dicht an dicht, gerade gestellt
-  const hot = [[-1, -1], [1, -1], [1, 1], [-1, 1]].sort(() => R() - 0.5).slice(0, 2 + (area > 30 ? 1 : 0));
+  // mischen mit festem Zufall (Fisher-Yates): sort mit Zufallsvergleich hängt von der JS-Engine ab
+  const hot = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = hot.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1));
+    [hot[i], hot[j]] = [hot[j], hot[i]];
+  }
+  hot.length = 2 + (area > 30 ? 1 : 0);
   const hotAngle = rnd(0, 6.283);
   for (const [t, per10, o = {}] of theme.corner || []) {
     if (!known(t)) continue;

@@ -18,8 +18,9 @@ export function doorSegment(d) {
  * Sperrstrecke einer Tür, an die Wandenden geheftet: In runden Wänden endet die Lücke auf dem Bogen, die Tür aber
  * wäre eine gerade Sehne – ohne das Heften bliebe ein Spalt, durch den Licht fällt.
  */
-export function sealDoor(d, walls, slack = 16) {
-  const seg = doorSegment({ ...d, seg: null });
+export function sealDoor(d, walls, slack = Math.max(16, d.w / 4), off = 0) {
+  // off: Lage quer zur Tür (entlang der Normale) – die Seiten einer massiven Mauer statt ihrer Bezugslinie
+  const seg = doorSegment({ ...d, x: d.x - Math.sin(d.a) * off, y: d.y + Math.cos(d.a) * off, seg: null });
   for (const i of [0, 2]) {
     let best = null;
     for (const w of walls) {
@@ -37,7 +38,8 @@ export function sealDoor(d, walls, slack = 16) {
 export function wallsWithDoors(map) {
   const walls = map.walls || [];
   const shut = Object.values(map.doors || {}).filter((d) => !d.open);
-  return shut.length ? walls.concat(shut.map(doorSegment)) : walls;
+  // Geheimtür in massiver Mauer: zu sperrt sie an beiden Mauerseiten, der Gang dahinter bleibt verborgen
+  return shut.length ? walls.concat(shut.flatMap((d) => d.segs || [doorSegment(d)])) : walls;
 }
 
 /** Kennung des Türzustands – ändert sich, sobald eine Tür auf- oder zugeht. */
@@ -209,18 +211,18 @@ export function drawDoor(c, d, { dm = false } = {}) {
     return;
   }
   // Wandstärke und Farbe des Stücks, das bei der Geheimtür zur Seite schwenkt
-  const [thick, slab] = { wood: [8, '#806743'], timber: [14, '#8a6c44'], palisade: [15, '#7a6242'], rampart: [30, '#a9a58c'] }[d.wall] || [14, '#a9a58c'];
+  const [thick, slab] = { wood: [8, '#806743'], timber: [14, '#8a6c44'], palisade: [15, '#7a6242'], rampart: [30, '#a9a58c'], rail: [9, '#8c6d45'], hull: [17, '#5c4730'] }[d.wall] || [14, '#a9a58c'];
   if (d.secret) {
-    // Durchgang: die Wand aus dem Kartenbild überdecken
-    const g = thick / 2 + 2.5;
+    // Durchgang: die Wand aus dem Kartenbild überdecken (in massiver Mauer die ganze Laibung, d.deep = [lo, hi])
+    const [g0, g1] = d.deep ? [d.deep[0] - 2.5, d.deep[1] + 2.5] : [-(thick / 2 + 2.5), thick / 2 + 2.5];
     c.fillStyle = '#2b2520';
-    c.fillRect(-w / 2, -g, w, 2 * g);
+    c.fillRect(-w / 2, g0, w, g1 - g0);
     c.strokeStyle = INK;
     c.lineWidth = 1.6;
     c.beginPath();
     for (const x of [-w / 2, w / 2]) {
-      c.moveTo(x, -g);
-      c.lineTo(x, g);
+      c.moveTo(x, g0);
+      c.lineTo(x, g1);
     }
     c.stroke();
   }
@@ -234,7 +236,7 @@ export function drawDoor(c, d, { dm = false } = {}) {
     c.restore();
     c.rotate(DOOR_SWING);
   }
-  const t = d.secret ? thick / 2 - 0.5 : 3.5;
+  const t = d.secret ? (d.deep ? 7 : thick / 2 - 0.5) : 3.5;
   c.beginPath();
   if (c.roundRect) c.roundRect(0, -t, w, 2 * t, 1.4);
   else c.rect(0, -t, w, 2 * t);
@@ -319,10 +321,12 @@ export function drawLabel(c, l, { dm = false } = {}) {
     // Viertel und Landstriche: helle, gesperrte Kapitälchen mit feiner dunkler Kontur – liegt ruhig über Dächern
     c.font = `small-caps 600 ${px}px Georgia, 'Times New Roman', serif`;
     if ('letterSpacing' in c) c.letterSpacing = `${Math.round(px * 0.25)}px`;
-    c.strokeStyle = 'rgba(42,32,24,.6)';
-    c.lineWidth = 3;
+    // tone 'ink': dunkle Tusche mit hellem Hof – Landstriche auf hellem Land (Reisekarten)
+    const ink = l.tone === 'ink';
+    c.strokeStyle = ink ? 'rgba(243,234,210,.75)' : 'rgba(42,32,24,.6)';
+    c.lineWidth = ink ? Math.max(3, px / 8) : 3;
     c.strokeText(l.text, 0, 0);
-    c.fillStyle = 'rgba(243,234,210,.9)';
+    c.fillStyle = ink ? 'rgba(52,38,22,.85)' : 'rgba(243,234,210,.9)';
     c.fillText(l.text, 0, 0);
   } else {
     // Orte: dunkle Schrift mit weichem, hellem Hof

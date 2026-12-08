@@ -9,10 +9,13 @@ import { tr, lang, LANGUAGES, languageSelect, locale } from './i18n.js';
 import { UNIT_SYSTEMS, unitsOf } from '../../shared/units.js';
 import { t } from './i18n.js';
 import { distIn, distFrom, unitLabel } from './units-ui.js';
+import { isHex, hexFromRect, hexCount } from './hexgrid.js';
+import { fmtMiles } from './travel.js';
 import { ai, aiTextButton, aiImageButton, mergeText } from './ai.js';
 import { basalt, basaltVault } from './basalt.js';
 import { inScope, adventureChips, addFromCampaign, scope } from './scope-ui.js';
 import { membershipOp } from '../../shared/scope.js';
+import { followLinks } from './screens.js';
 
 /**
  * @param {{ sync: import('./sync.js').Sync, cid: string, go: (route: string) => void, play: (opts?: { mapId?: string, sessionId?: string }) => void }} ctx
@@ -161,6 +164,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
               [tr('Spieltisch (liegender TV)'), `/table.html?c=${cid}`],
               [tr('Spieler-Display'), `/player.html?c=${cid}`],
             ].map(([label, path]) => h('div.row', h('span', { style: { width: '220px' } }, label), h('a', { href: path, target: '_blank' }, location.origin + path))),
+            // Zeigen immer die Kampagne, die du gerade offen hast (QR-Code und „Neue Links“ unter Bildschirme)
+            followLinks({ compact: true }),
             h('div.section-title', tr('Sicherung')),
             h('a.btn', { href: `/api/campaigns/${cid}`, download: `${S().name}.json` }, tr('Kampagnendaten als JSON herunterladen')),
           ),
@@ -578,7 +583,13 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             const w = Math.abs(calib.x1 - calib.x0);
             const hh = Math.abs(calib.y1 - calib.y0);
             const size = (w + hh) / 2 / n;
-            if (size >= 5) {
+            const gr0 = gridOf(M());
+            // Sechsecke: Rechteck um n Felder übereinander (flache Seite oben) bzw. nebeneinander (Spitze oben)
+            const hex = isHex(gr0) ? hexFromRect(gr0.orient, calib.x0, calib.y0, calib.x1, calib.y1, n) : null;
+            if (hex) {
+              sync.merge(P('grid'), { ...hex, show: true, cols: 0, rows: 0 });
+              toast(tr('Rastergröße {toFixed} px übernommen', { toFixed: hex.size.toFixed(1) }));
+            } else if (!isHex(gr0) && size >= 5) {
               const x = Math.min(calib.x0, calib.x1);
               const y = Math.min(calib.y0, calib.y1);
               sync.merge(P('grid'), {
@@ -625,6 +636,11 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
         const gFeet = h('input', { type: 'number', step: 'any', min: 0.1 });
         const gColor = h('input', { type: 'color' });
         const gOpacity = h('input', { type: 'range', min: 0, max: 1, step: 0.05 });
+        // Rasterart (Quadrate/Sechsecke), Ausrichtung der Sechsecke, Einheit (Fuß bzw. Meter oder Meilen je Feld)
+        const gType = h('select', h('option', { value: 'square' }, tr('Quadrate')), h('option', { value: 'hex' }, tr('Sechsecke')));
+        const gOrient = h('select', h('option', { value: 'flat' }, tr('Flache Seite oben')), h('option', { value: 'pointy' }, tr('Spitze oben')));
+        const gUnit = h('select', h('option', { value: 'ft' }, tr('{unit} (Kampfkarte)', { unit: unitLabel() })), h('option', { value: 'mi' }, tr('Meilen (Reisekarte)')));
+        const gPer = h('input', { type: 'number', step: 'any', min: 0.1 });
         const fogOn = h('input', { type: 'checkbox' });
         const lightOn = h('input', { type: 'checkbox' });
         const ambient = h('input', { type: 'range', min: 0, max: 1, step: 0.05 });
@@ -656,6 +672,15 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
           bindInput(gOy, g('offsetY'), (v) => sync.merge(P('grid'), { offsetY: num(v) }), { debounceMs: 150 }),
           bindInput(gFeet, () => distIn(g('feet')() || 5), (v) => num(v) > 0 && sync.merge(P('grid'), { feet: distFrom(v) }), { debounceMs: 150 }),
           bindInput(gColor, g('color'), (v) => sync.merge(P('grid'), { color: v }), { debounceMs: 100 }),
+          bindInput(gType, () => (isHex(gridOf(M())) ? 'hex' : 'square'), (v) => {
+            const cur = gridOf(M());
+            // Sechsecke auf einer Reise-/Weltkarte rechnen gleich in Meilen (6 Meilen je Feld)
+            const travel = v === 'hex' && M()?.kind === 'world' && !cur.unit ? { unit: 'mi', per: 6 } : {};
+            sync.merge(P('grid'), v === 'hex' ? { type: 'hex', orient: cur.orient === 'pointy' ? 'pointy' : 'flat', cols: 0, rows: 0, ...travel } : { type: 'square' });
+          }, { debounceMs: 0, event: 'change' }),
+          bindInput(gOrient, () => (gridOf(M()).orient === 'pointy' ? 'pointy' : 'flat'), (v) => sync.merge(P('grid'), { orient: v }), { debounceMs: 0, event: 'change' }),
+          bindInput(gUnit, () => (gridOf(M()).unit === 'mi' ? 'mi' : 'ft'), (v) => sync.merge(P('grid'), v === 'mi' ? { unit: 'mi', per: Number(gridOf(M()).per) > 0 ? gridOf(M()).per : 6 } : { unit: 'ft' }), { debounceMs: 0, event: 'change' }),
+          bindInput(gPer, () => gridOf(M()).per || 6, (v) => num(v) > 0 && sync.merge(P('grid'), { per: num(v) }), { debounceMs: 150 }),
           bindInput(gOpacity, g('opacity'), (v) => sync.merge(P('grid'), { opacity: num(v) }), { debounceMs: 50 }),
           bindInput(fogOn, () => M()?.fog?.enabled, (v) => sync.merge(P('fog'), { enabled: v }), { debounceMs: 0, event: 'change' }),
           bindInput(lightOn, () => M()?.lighting?.enabled, (v) => sync.merge(P('lighting'), { enabled: v }), { debounceMs: 0, event: 'change' }),
@@ -663,6 +688,17 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
           notes.refresh,
         ];
         const nudge = (k, d) => h('button.small', { type: 'button', onclick: () => sync.merge(P('grid'), { [k]: Math.round((gridOf(M())[k] + d) * 100) / 100 }) }, d > 0 ? '+' : '−');
+        // Felder, die nur zu einer Rasterart bzw. Einheit gehören (refresh blendet sie ein und aus)
+        const countRow = h(
+          'div.grid3',
+          field(tr('Spalten (Felder in der Breite)'), gCols),
+          field(tr('Zeilen (Felder in der Höhe)'), gRows),
+          h('div.small.muted', { style: { alignSelf: 'end', paddingBottom: '8px' } }, tr('Bei Kampfkarten mit bekannter Feldanzahl genügt das – die Rastergröße wird daraus berechnet. Leer lassen für manuelle Rastergröße.')),
+        );
+        const orientField = field(tr('Ausrichtung'), gOrient);
+        const feetField = field(tr('{unit} pro Feld', { unit: unitLabel() }), gFeet);
+        const perField = field(tr('Meilen pro Feld'), gPer);
+        const sizeLabel = h('label', tr('Rastergröße (px im Bild)'));
 
         const refresh = () => {
           const map = M();
@@ -670,9 +706,20 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
           clear(image).append(...byOrder(S().assets).filter((a) => a.kind === 'image').map((a) => h('option', { value: a.id }, a.name)));
           refreshers.forEach((f) => f());
           const gr = gridOf(map);
-          const byCount = gr.cols > 0 && gr.rows > 0;
+          const hex = isHex(gr);
+          const miles = gr.unit === 'mi' && gr.per > 0;
+          const byCount = !hex && gr.cols > 0 && gr.rows > 0;
           gSize.disabled = byCount;
-          info.textContent = map.width
+          countRow.classList.toggle('hidden', hex);
+          orientField.classList.toggle('hidden', !hex);
+          feetField.classList.toggle('hidden', miles);
+          perField.classList.toggle('hidden', !miles);
+          sizeLabel.textContent = hex ? tr('Feldgröße (px von flacher Seite zu flacher Seite)') : tr('Rastergröße (px im Bild)');
+          calibBtn.title = hex ? (gr.orient === 'pointy' ? tr('Rechteck um n nebeneinanderliegende Sechsecke ziehen (von Ecke zu Ecke)') : tr('Rechteck um n übereinanderliegende Sechsecke ziehen (von Ecke zu Ecke)')) : '';
+          const hc = hex && map.width ? hexCount(gr, map.width, map.height) : null;
+          info.textContent = hc
+            ? tr('Bild {width} × {height} px · etwa {cols} × {rows} Sechsecke', { width: map.width, height: map.height, cols: hc.cols.toFixed(1), rows: hc.rows.toFixed(1) }) + (miles ? tr(' · {per} je Feld', { per: fmtMiles(gr.per) }) : '')
+            : map.width
             ? tr('Bild {width} × {height} px · {toFixed} × {toFixed2} Felder', { width: map.width, height: map.height, toFixed: ((map.width - gr.offsetX) / gr.sizeX).toFixed(1), toFixed2: ((map.height - gr.offsetY) / gr.sizeY).toFixed(1) }) +
               (byCount ? tr(' · Feld {toFixed} × {toFixed2} px (aus Spalten/Zeilen berechnet)', { toFixed: gr.sizeX.toFixed(1), toFixed2: gr.sizeY.toFixed(1) }) : '')
             : '';
@@ -729,19 +776,15 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
           ),
           info,
           h('div.section-title', tr('Raster')),
+          h('div.grid3', field(tr('Rasterart'), gType), orientField, field(tr('Einheit'), gUnit)),
+          countRow,
           h(
             'div.grid3',
-            field(tr('Spalten (Felder in der Breite)'), gCols),
-            field(tr('Zeilen (Felder in der Höhe)'), gRows),
-            h('div.small.muted', { style: { alignSelf: 'end', paddingBottom: '8px' } }, tr('Bei Kampfkarten mit bekannter Feldanzahl genügt das – die Rastergröße wird daraus berechnet. Leer lassen für manuelle Rastergröße.')),
-          ),
-          h(
-            'div.grid3',
-            field(tr('Rastergröße (px im Bild)'), h('div.row', nudge('size', -0.5), h('div.grow', gSize), nudge('size', 0.5))),
+            h('div', sizeLabel, h('div.row', nudge('size', -0.5), h('div.grow', gSize), nudge('size', 0.5))),
             field(tr('Versatz X'), h('div.row', nudge('offsetX', -1), h('div.grow', gOx), nudge('offsetX', 1))),
             field(tr('Versatz Y'), h('div.row', nudge('offsetY', -1), h('div.grow', gOy), nudge('offsetY', 1))),
           ),
-          h('div.grid3', field(tr('{unit} pro Feld', { unit: unitLabel() }), gFeet), field(tr('Linienfarbe'), gColor), field(tr('Deckkraft'), gOpacity)),
+          h('div.grid3', feetField, perField, field(tr('Linienfarbe'), gColor), field(tr('Deckkraft'), gOpacity)),
           h('label.inline', { style: { marginTop: '8px' } }, gShow, tr('Raster anzeigen')),
           h('div.section-title', tr('Nebel & Licht')),
           h(

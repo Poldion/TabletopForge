@@ -1,7 +1,7 @@
 // Regeltab (optional): ein Regelwerk als Vault in BasaltNotes (Dienste → „Regelwerk-Vault“). Normale Suche mit
 // Treffer-Ausschnitten, Regeltext direkt im Tab und – wenn in BasaltNotes unter Einstellungen → Funktionen der
 // KI-Chat an ist – Fragen an die KI, die das Regelwerk durchsucht und die Regel erklärt.
-import { h, fill, api, escapeHtml, markdown } from './util.js';
+import { h, fill, api, escapeHtml, markdown, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang } from './i18n.js';
 import { basalt, basaltHtml } from './basalt.js';
@@ -112,7 +112,7 @@ export function createRulesView({ page = false, base = '/api/basalt/rules', vaul
           h(
             'div.list-item.clickable',
             { onclick: () => openNote(r.id) },
-            h('span.title', h('span', { innerHTML: snippet(r.title) }), r.highlight ? h('div.small.muted.rules-snippet', { innerHTML: snippet(r.highlight) }) : null),
+            h('span.title', h('span', { innerHTML: rawHtml(snippet(r.title)) }), r.highlight ? h('div.small.muted.rules-snippet', { innerHTML: rawHtml(snippet(r.highlight)) }) : null),
           ),
         ),
       );
@@ -208,7 +208,7 @@ export function createRulesView({ page = false, base = '/api/basalt/rules', vaul
           ? h('div.rules-msg.user', m.content)
           : h(
               'div.rules-msg.assistant',
-              m.error ? h('p', m.error) : m.content ? h('div.md', { innerHTML: markdown(m.content) }) : h('p.small.muted', m.status || tr('Sucht im Regelwerk …')),
+              m.error ? h('p', m.error) : m.content ? h('div.md', { innerHTML: rawHtml(markdown(m.content)) }) : h('p.small.muted', m.status || tr('Sucht im Regelwerk …')),
               m.sources?.length
                 ? h('div.rules-sources', h('span.small.muted', tr('Quellen:')), m.sources.map((s) => h('button.chip', { onclick: () => openNote(s.id) }, s.title)))
                 : null,

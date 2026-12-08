@@ -45,8 +45,12 @@ lying flat) and a player display, all from one browser.
 - **Prep mode:** bundle the maps, handouts and lore of a session as quick picks.
 - **Maps:** battle, location and travel/world maps; align the grid via columns/rows or by drawing a rectangle.
 - **Map builder** (Maps → “Build your own map”): put together maps in a hand-drawn style without an image file.
-  - **Templates:** a new map starts empty or from a template – lakeside tavern, crypt, cave, overgrown ruin, riverside
-    village, riverside city, hilltop fortress. The template is only the start; everything can be changed afterwards. In the select tool “Save scene”
+  - **Templates:** a new map starts empty, from a template or with “Generate map” (see below). The templates come
+    from the generators: roadside inn, dockside tavern, market square, hilltop castle, wizard tower, boarding fight,
+    underground cult temple, catacomb, cave with a goblin camp, temple ruin at the forest edge, forest camp, riverside
+    village, riverside town, castle town on a spur, coastal realm and Regarion (illustrated travel map). Castle, tower and the two travel
+    maps are built from their generator when loaded, so room and place names follow the language of the interface. The
+    template is only the start; everything can be changed afterwards. In the select tool “Save scene”
     stores the map as a file and “Load scene” brings it back – in another campaign, too.
   - **Terrain** is painted with a brush: water (with a sandy rim and shoreline), paths (narrow trails), dirt (soft,
     trodden ground) and elevations – rock plateaus with an edge and a shadow, in up to three levels as terraces.
@@ -97,6 +101,108 @@ lying flat) and a player display, all from one browser.
     Walled yards and cities can be revealed with the Room tool but count as outdoors for “dark indoors only”. Maps
     of 80 × 45 squares with well over a thousand objects stay smooth on a PC; on very large maps a ghost image moves
     while dragging and the map is redrawn on release.
+  - **Curved and hand-built walls:** the wall tool draws walls **straight**, **curved** (every section joins the
+    previous one smoothly) or **round** (drag out from the centre: a ring of curved wall with evenly spaced towers).
+    New walls snap to existing wall ends and towers. Any wall can be bent later with the “Curve” slider. Castle walls,
+    stone walls and palisades are drawn slightly irregular, as built by hand – small dents, varying thickness, uneven
+    battlements and towers that are not perfectly round. “Moat around the ring” paints an irregular moat.
+  - **Wall thickness and railings:** the “Wall thickness” slider in the wall and room tools makes massive walls (up
+    to 4 squares). They are drawn as masonry; doors, gates, windows (as arrow slits) and passages go right through,
+    light and sight stop at both faces of the wall. The wall kind **railing** (ship's rail, balustrade, parapet)
+    stops figures by the rules but leaves sight clear (half cover) – for wall-walks, tower platforms, balconies and
+    ship decks. A room can have a railing instead of walls.
+  - **Ship hull** (room tool, shape “Ship hull”): drag from bow to stern. The hull consists of a bow, midship
+    sections (two squares each) and a stern; in the sidebar you can change the ship type, bow and stern shape, beam
+    and number of midship sections, and turn the ship (R). “+ Forecastle above”, “+ Quarterdeck above” and “+ Deck
+    below” add further decks as floors. Masts, hatches, capstan, cannons, shrouds, rudder, bowsprit and ladders from
+    the “Ship & harbour” catalogue snap onto the hull and move along when you rebuild it. The rail is a railing, the
+    hull side below deck blocks light and sight, windows in it become gun ports. For airships there is the
+    surroundings “Sky”.
+  - **Castle kit** (catalogue group “Castle & fortress”): towers and bastions snap onto wall ends and replace the
+    standard tower there; gatehouse and postern sit in the middle of a wall section and open it; half-round tower and
+    machicolation sit on the enemy side, stairs to the wall walk on the courtyard side; drawbridge and barbican snap in
+    front of a gate. Castle buildings – great hall (palas), chapel, barracks, stables, smithy, kitchen, armoury – lean
+    against the inside of the wall and line up flush with each other. There is also a great keep with corner turrets.
+    Hold Alt while moving a piece to place it freely. On overview maps small things (market stalls, carts, wells) are
+    scaled down to the map scale automatically.
+  - **Fields:** the terrain brush **Field** traces the outline of a field freehand. It becomes an open field of long,
+    narrow strips (each with its own crop), slightly S-curved like a medieval ox plough, with furrows, a grassy headland
+    and a soft edge into the meadow. Select a field to change its type (open field, grain, ploughed, meadow, fallow,
+    vegetable beds, vineyard), strip direction and width, or give it a hedge, dry-stone wall or fence.
+  - **Generate map** (select tool “Generate map …”, or “Generate map” for a new map): a complete map from a few
+    settings, following the rules of real places and good battle maps. In the dialog, pick the kind of map at the top
+    and its settings below. The generated map replaces the content (Ctrl+Z brings the old one back). Generating again
+    gives another variant. The result is an ordinary map that can be edited freely.
+    - **Regional or travel map:** a landscape for travel measured in days, at four scales – local area (30 miles,
+      one hex = 1 mile), county (90 miles, 3 miles), realm (180 miles, 6 miles) and continent (720 miles, 24 miles =
+      one day of travel) –, in colour, as ink on parchment or **illustrated** (rich green with wasteland and snow
+      gradients, individually painted trees, large painted mountain groups, places as coloured picture symbols such as
+      an elven city, a dwarven city in the mountain or an orc camp, names on banners, a dragon and a sea serpent). Also land form (inland with a great river, coast, bay,
+      peninsula, islands, lake district), climate, settlement (heartland, frontier, wilderness), the share of forest
+      and adventure sites, and the name. Rivers only flow downhill and merge, lakes have one outlet, mountains form
+      ranges with passes; settlements grow at fords, confluences, coasts and passes, by rank and at realistic
+      distances, linked by roads. Names are invented in the language of the interface. A compass rose, a scale bar
+      (miles and km, with “1 day”) and a cartouche are included. In play a hex grid lies on top (see “Hex grid and
+      travel”).
+    - **Town or village** (overview map): size, site (plain, river, castle on a spur in a river bend), castle, grown
+      or founded layout, number of long-distance roads, wealth and name. The generator follows how real medieval
+      towns were laid out:
+      - an irregular polygonal wall that follows the river; gates only where roads arrive;
+      - the main street running gate to gate with bends, the market as a widening off the centre, the church one
+        block away, lanes branching off as T and Y junctions;
+      - dense houses at the market, gardens towards the wall, suburbs outside the gates, the castle at the strongest
+        corner as part of the wall;
+      - open fields divided into blocks of strips, forest at a distance.
+    - **Town quarter** (battle map): market, craftsmen's quarter, wealthy quarter, slum, harbour or village green at
+      street level. The main street bends, lanes join at an angle, houses stand slightly turned along the street with
+      yards behind them. Houses you cannot enter show their roof – in play it blocks light and sight like a wall. One
+      to four houses (shop, workshop, merchant's house, tenement, farmstead, warehouse, town hall) are furnished and
+      have front, back and roof exits. The roofs also form an upper floor for chases, with planks across the lanes
+      and ladders up. Also size, wealth, crowd, time of day and set pieces (church on the square, city wall with gate,
+      river with quay and bridge, town hall, burnt-out plot, house under construction).
+    - **Castle** (battle map with floors): curtain wall with corner towers, keep in the bailey, spur castle on a rock
+      or concentric castle; on a plain with a moat, on a hill or by the water; garrisoned, besieged, abandoned or
+      ruined. Massive walls with a wall-walk on the upper floor, a gatehouse with portcullises, murder holes and winch
+      room, buildings against the wall, a keep entered on the first floor, cellars and a dungeon with an oubliette
+      below. Set pieces: breach, feast hall with gallery, prison with oubliette and cells, stable fire, siege engine
+      on a tower, water gate, escape tunnel, portcullis trap in the gate passage.
+    - **Tower** (battle map with floors): wizard tower, watchtower, lighthouse, bell tower or tower windmill, round or
+      square, with 3–5 floors, a cellar or dungeon below and its own layout on every floor. The spiral stair is in the
+      same place on every floor, plus a second way up. Ruined if you like.
+    - **Tavern or building:** country inn, town tavern, dockside tavern, dive, smithy, chapel, guard post or
+      farmhouse, each with a real room programme, such as a taproom with a bar, kitchen, cellar, guest rooms, stable
+      and yard. Also size, time of day, crowd (empty to full), wealth and surroundings.
+    - **Ship** (battle map with decks as floors): rowing boat, river barge, longship, cog, caravel, carrack, galleon,
+      galley or airship, modelled on real ships; crew (merchants, navy, pirates, nobility, smugglers); at sea,
+      boarding (two ships side by side with planks and grappling hooks), at the pier, at anchor or as a wreck on a reef
+      or beach. Set pieces such as a kraken, fire on board, broken mast, storm, brig, fight in the rigging or ghost
+      ship.
+    - **Dungeon:** temple, fortress, lair, vault, mine or ruler's hall. Rooms are furnished by their purpose, with
+      chokepoints and secret doors. Settings: decay, inhabitants, layout (linear, branching, with loops, around a
+      hall), water and up to three set pieces (chasm with a bridge, pillared hall, flooded wing, collapse, statue
+      gallery, pit corridor, cistern, forge with a lava channel, portal, fighting pit). A kind of its own are the
+      **sewers**: collectors with channel and walkways, manholes, grates, sluice gate, overflow weir, cistern and an
+      outfall to the river, plus a thieves' hideout.
+    - **Crypt or catacomb:** hall crypt, tomb axis with a false tomb, catacomb with burial niches, round tomb,
+      mausoleum or ossuary. Also decay, inhabitants and set pieces such as a well-shaft trap, bone gallery, flooded
+      crypt, light shaft or embalming hall.
+    - **Cave:** branchwork along a stream, maze of fissures, great cavern with islands, lava tube, sea grotto or
+      breakdown cave. Higher rock terraces are elevation levels. Also water, inhabitants and set pieces such as a
+      natural bridge, crystal grotto, fungus forest, stalagmite forest, waterfall, sinkhole with daylight or worked
+      hall. A kind of its own is the **Underdark**: a vast cavern with an abyss and bridges, several levels, fungus
+      groves, a glowing lake and a settlement carved into the rock wall.
+    - **Ruin:** temple, keep with a wall, abandoned village, stone circle or monastery. The generator first builds the
+      intact structure and then lets it decay, set by a slider: corners stand longest, walls sink, rubble falls
+      outwards, plants grow in.
+    - **Outdoor encounter:** forest clearing, roadside ambush, river crossing, camp, swamp, mountain pass, graveyard
+      (rows of graves, church, charnel house, mausoleum with a crypt below), army camp (Roman, with rampart and rows of
+      tents), siege camp (in front of the besieged wall, with siege engines) or arena (stands, gates, cells, trapdoors
+      with passages below; small as a fighting pit). Every map has two or three zones with cover, elevation, water and
+      paths.
+
+    Dark maps (dungeon, crypt, cave) and evening or night maps get suitable lighting when applied. If you set the
+    lighting yourself afterwards, your setting is kept. With a language model set up, “Design map with AI …” uses
+    the generators: the AI picks the kind of map and its settings, and the rules do the rest.
   - **Furnishing rooms:** select a room and choose a theme under “Furnish as” – taproom, kitchen, bedchamber,
     storeroom, smithy, library, chapel, guard room, crypt or prison cell. Fitting furniture is placed with its back to
     the wall, in the corners and in the middle (tables with stools or chairs); doors stay clear and whatever already
@@ -137,6 +243,8 @@ lying flat) and a player display, all from one browser.
   - **Apply map** creates the map image (70 pixels per square, the grid fits right away) – the game table and the
     player display show it like any other map. The scene stays saved and can be edited again in the map builder at any
     time (“Edit in the map builder” on the map). Undo with Ctrl+Z.
+  - **Roofs:** objects such as the roofs of closed houses block light and sight in play like a wall. On a rooftop
+    level (upper floor) the same roofs can be walked on.
   - **Walls stop light:** on built maps light ends at the walls and falls through doors and windows. Fireplace,
     campfire, brazier, lantern, wall torch, candles, street lamp and other glowing things become light sources of the
     map (switch on under Map → “Dynamic lighting”); your own lights are kept when you apply the map again. Dungeons and
@@ -179,6 +287,19 @@ lying flat) and a player display, all from one browser.
   many map makers and map packs, can be uploaded under “New map” like an image. The map image is extracted; grid,
   walls, doors and light sources come along. The game master opens and closes doors with a click, and the Room tool
   reveals enclosed rooms.
+- **Hex grid and travel:** under “Grid” you can choose a **hex grid** instead of squares (flat side or point up,
+  cell size, offset, colour), on travel maps in miles per cell. Tokens snap to the cell centre. On travel maps the
+  ruler measures the straight-line distance in miles and km with the travel time at normal pace, with the number of
+  cells as an approximation. A travel map generated in the map builder brings its grid, terrain and places along
+  when applied.
+  - **Travel** (tool, key R, only on maps with a mile grid): set waypoints, choose a pace (fast 30, normal 24, slow
+    18 miles a day) and the 2014 or 2024 rules. With “Follow roads” each leg takes the fastest way across the
+    terrain – along roads, over bridges and fords; forest, hills, mountains, swamp and snow slow you down. Distance,
+    days and terrain per leg appear on the right; circles on the map mark the end of each day of travel. If you like,
+    the table and the players see the route.
+  - **Places:** clicking a settlement on a travel map offers “Generate town map”: the settlement generator builds the
+    town from the place's settings (size, site, castle, roads, wealth). Afterwards “Open town map” leads there and
+    “‹ Region …” back. Any place can also be linked to a map by hand.
 - **Fog of war:** brush-based or rectangular, stored permanently across sessions.
 - **Game table calibration:** resolution, aspect ratio, diagonal or physical dimensions – one grid square on the TV is
   always exactly 1″ × 1″.
@@ -272,6 +393,13 @@ is protected:
   reachable server. The first account is an admin.
 - **User management** under “Users & devices” (header, or “Account” in the sidebar): create accounts, role (*Admin* or
   *Game master*), set a password, delete; everyone can change their own password.
+- **“Follow me” displays:** under **Screens** there is a link each for the game table and the player display (open,
+  copy, QR code) that always shows the campaign you currently have open in the DM view. Open another one and the
+  displays switch along within a second; if none is open they show “Waiting for the DM …”. Kiosk devices can likewise
+  be set to “follows <account>” instead of a fixed campaign. Every account has its own links; “Create new links”
+  invalidates the old ones (kiosks pick up the new one automatically). Without accounts there is one shared link that
+  follows the most recently opened campaign. A new device still has to be approved once via QR code. The assignment
+  is stored in `/data/follow.json` (include it in backups).
 - **Displays (game table, player display, kiosk):** a device that is not approved shows a code and a QR code. Scan it
   with your phone, sign in, give it a name, “Approve” – done. The display stays signed in until the approval is revoked
   under “Users & devices” (it then switches back to the QR code immediately). Displays may only read what they need to
@@ -280,10 +408,16 @@ is protected:
   after every restart; settings such as Wi-Fi passwords are only handed to an approved device with a matching key.
   **Important:** first update kiosks to the current kiosk software and *then* create the first account – older kiosk
   software does not know about sign-in and can no longer load updates afterwards. Kiosks that already run the new
-  software when the first account is created count as approved.
+  software when the first account is created count as approved. A very old kiosk that was paired via QR code without a
+  device key has to be paired once more after the server update.
 
 Sessions last 30 days (extended with use); passwords and sessions are only stored as hashes (`/data/auth.json`);
 repeated failed attempts slow down sign-in.
+
+**Uploaded files:** HTML, SVG and XML files (handouts, attachments from BasaltNotes) open in an isolated view without
+scripts – text, images and embedded styles work, buttons or animations driven by JavaScript do not. Files such as `.js`,
+`.css` or `.wasm` are only downloaded, never opened in the browser. This way an uploaded file cannot run commands on
+behalf of whoever views it.
 
 **Running on the internet:** only behind a reverse proxy with **HTTPS** (e.g. Caddy, Nginx Proxy Manager, Traefik or a
 Cloudflare tunnel) – without HTTPS the password and the sign-in cookie travel unencrypted. WebSockets must be passed
@@ -338,6 +472,9 @@ Guide (with related enemies if needed, e.g. a hobgoblin to goblins; rather a lit
 image generator a scene image is created in the background; it is attached to the encounter and the active session.
 
 Addresses and keys are stored in `data/ai.json` on the server; the interface never sees the keys.
+A stored key belongs to its address: if you change the address of a service, enter the key again (otherwise it is
+dropped). “Test connection” also sends the stored key only to the stored address. This way a key cannot be redirected
+to someone else's server.
 
 ## Party and BasaltNotes
 
@@ -350,7 +487,8 @@ from the BasaltNotes campaign or linked one by one. The background is then shown
 BasaltNotes, editing happens there), images of the note can be used as a portrait. Each campaign chooses its vault and
 BasaltNotes campaign on the campaign page (without a choice, the default vault from the services or the campaign with
 the same name); linked characters remember their vault. The token is stored in `data/basalt.json` and never reaches the
-interface; images are passed through the server.
+interface; images are passed through the server. As with the AI services, the token only applies to the stored
+address: after changing the address, enter it again.
 
 ### Rules (rulebook from BasaltNotes)
 

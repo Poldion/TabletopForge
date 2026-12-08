@@ -12,6 +12,7 @@ import * as wled from './wled.js';
 import * as ai from './ai.js';
 import * as basalt from './basalt.js';
 import * as guest from './guest.js';
+import * as follow from './follow.js';
 import qrcode from 'qrcode-generator';
 import * as auth from './auth.js';
 import { installAuth, socketAuth } from './auth-routes.js';
@@ -45,12 +46,18 @@ const WRITABLE_ROOTS = new Set([
 ]);
 
 const app = express();
+// Groß-/Kleinschreibung zählt: sonst träfe /API/… die Routen von /api/…, ohne dass der Anmelde-Wächter (der /api/
+// erwartet) sie als Schnittstelle erkennt. Muss vor dem ersten app.use stehen (Express legt dann den Router an).
+app.set('case sensitive routing', true);
+app.disable('x-powered-by');
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 5e6 });
 
-app.use(express.json({ limit: '5mb' }));
-// Fehlermeldungen in der Sprache des Browsers
+// Fehlermeldungen in der Sprache des Browsers (vor dem JSON-Parser, damit auch dessen Fehler übersetzt werden)
 app.use(i18n.middleware);
+// Heartbeats der Kiosk-Agenten kommen ohne Anmeldung – nur kleine Meldungen annehmen
+app.use('/api/kiosks/heartbeat', express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '5mb' }));
 // Anmeldung: vor allen Seiten und Schnittstellen. Nach jeder Änderung (Freigabe entzogen, Konto gelöscht, neues
 // Passwort …) offene Verbindungen neu prüfen – ungültige werden getrennt, die Seite landet dann bei Anmeldung/Kopplung.
 function recheckSockets() {
@@ -63,6 +70,8 @@ installAuth(app, {
   onChange: () => {
     io.to('staff').emit('kiosks');
     recheckSockets();
+    // Konto gelöscht: Anzeigen, die ihm folgten, zeigen den Warteschirm
+    for (const token of follow.prune()) dropFollow(token);
   },
 });
 // Oberfläche immer neu validieren, damit nach Updates keine alten Skripte aus dem Cache laufen
@@ -91,8 +100,119 @@ function adventureOf(req, st) {
 function broadcast(id, ops) {
   if (store.commit(id, ops)) {
     io.to(id).emit('ops', ops);
+    emitToDevices(id, ops);
     wled.update(store.getCampaign(id));
   }
+}
+
+// --- Anzeigegeräte: nur, was eine Anzeige zum Darstellen braucht ------------------------------
+// Gekoppelte Geräte (Spieltisch, Spieler-Display, Kiosk) bekommen eine gekürzte Sicht auf die Kampagne: Karten, Bilder,
+// Anzeige-Einstellungen und Initiative ganz; von Sessions und Lore nur den Eintrag, den die Anzeige gerade zeigt
+// (und davon nur die Felder, die table.js/player.js lesen). Notizblock, Encounter, Kreaturen, Gruppe usw. fehlen.
+// Geräte sitzen dafür in einem eigenen Raum (<Kampagne>:dev) und bekommen Ops gefiltert.
+const devRoom = (id) => `${id}:dev`;
+const DEVICE_ROOTS = new Set(['name', 'units', 'display', 'maps', 'assets', 'initiative']);
+const DEVICE_META = ['id', 'createdAt', 'updatedAt', 'scopeVersion'];
+// Leere Platzhalter für den Rest – Anzeigecode, der darüber läuft, findet dieselbe Form wie sonst
+const DEVICE_BLANK = () => ({ description: '', adventures: {}, creatures: {}, encounters: {}, party: { members: [] }, notepad: '', notepadSketch: {} });
+
+/** Gezeigte Session und gezeigter Lore-Eintrag, auf die gelesenen Felder gekürzt. */
+function deviceShown(st) {
+  const sid = st.display?.sessionId;
+  const s = sid != null ? st.sessions?.[sid] : null;
+  const lid = st.display?.player?.loreId;
+  const l = lid != null ? st.lore?.[lid] : null;
+  return {
+    sessions: s && typeof s === 'object' ? { [sid]: { id: s.id, mapIds: s.mapIds || [], assetIds: s.assetIds || [] } } : {},
+    lore: l && typeof l === 'object' ? { [lid]: { id: l.id, title: l.title, content: l.content } } : {},
+  };
+}
+
+/** Kampagnenzustand für ein Anzeigegerät. */
+function deviceState(st) {
+  const out = DEVICE_BLANK();
+  for (const k of DEVICE_META) if (st[k] !== undefined) out[k] = st[k];
+  for (const k of DEVICE_ROOTS) if (st[k] !== undefined) out[k] = st[k];
+  return Object.assign(out, deviceShown(st));
+}
+
+const deviceShownSent = new Map(); // Kampagne → { sessions, lore } (JSON) – was die Geräte zuletzt bekommen haben
+
+/** Ops für Geräte: erlaubte Bereiche unverändert; ändert sich der gezeigte Lore-/Session-Eintrag, kommt er neu. */
+function opsForDevices(id, ops) {
+  const out = ops.filter((op) => DEVICE_ROOTS.has(op.p[0]));
+  if (ops.some((op) => op.p[0] === 'display' || op.p[0] === 'sessions' || op.p[0] === 'lore')) {
+    const st = store.getCampaign(id);
+    if (st) {
+      const shown = deviceShown(st);
+      const sent = deviceShownSent.get(id) || {};
+      const now = {};
+      for (const key of ['sessions', 'lore']) {
+        now[key] = JSON.stringify(shown[key]);
+        if (now[key] !== sent[key]) out.push({ t: 'set', p: [key], v: shown[key] });
+      }
+      deviceShownSent.set(id, now);
+    }
+  }
+  return out;
+}
+
+/** Geänderte Ops an die Anzeigegeräte der Kampagne (except: Socket, der sie selbst geschickt hat). */
+function emitToDevices(id, ops, except = null) {
+  if (!io.sockets.adapter.rooms.get(devRoom(id))?.size) return;
+  const out = opsForDevices(id, ops);
+  if (!out.length) return;
+  (except ? except.to(devRoom(id)) : io.to(devRoom(id))).emit('ops', out);
+}
+
+/** Serialisierte Größe eines Ops; Binärdaten (Buffer, ArrayBuffer) gelten als unzulässig (Infinity). */
+function plainSize(v) {
+  try {
+    return (
+      JSON.stringify(v, function (k, x) {
+        const raw = this[k];
+        if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) throw new TypeError('binary');
+        return x;
+      })?.length ?? 0
+    );
+  } catch {
+    return Infinity;
+  }
+}
+const MAX_OP_CHARS = 5e6;
+
+// Was eine Tischanzeige melden darf: ihren eigenen sichtbaren Ausschnitt (Rahmen in der DM-Ansicht), sonst nichts
+const isView = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.w) && Number.isFinite(v.h) && Math.abs(v.w) <= 1e5 && Math.abs(v.h) <= 1e5 && (v.label == null || typeof v.label === 'string');
+const cleanView = (v) => ({ w: v.w, h: v.h, label: String(v.label || '').slice(0, 80) });
+
+/** Op eines Anzeigegeräts prüfen und auf das Erlaubte zurechtschneiden (null = verwerfen). */
+function deviceOp(socket, st, op) {
+  const p = op?.p;
+  if (!Array.isArray(p) || p[0] !== 'display' || p[1] !== 'table' || p[2] !== 'views') return null;
+  const views = ['display', 'table', 'views'];
+  if (p.length === 4 && p[3] === socket.id) {
+    if (op.t === 'del') return { t: 'del', p: [...views, socket.id] };
+    if (op.t === 'set' && isView(op.v)) return { t: 'set', p: [...views, socket.id], v: cleanView(op.v) };
+    return null;
+  }
+  // table.js legt „views“ als Ganzes an, wenn es fehlt – dann nur mit dem eigenen Eintrag
+  if (p.length === 3 && op.t === 'set' && op.v && typeof op.v === 'object' && Object.keys(op.v).length === 1 && isView(op.v[socket.id])) {
+    const cur = st?.display?.table?.views;
+    const own = cleanView(op.v[socket.id]);
+    if (cur && typeof cur === 'object' && !Array.isArray(cur)) return { t: 'set', p: [...views, socket.id], v: own };
+    return { t: 'set', p: views, v: { [socket.id]: own } };
+  }
+  return null;
+}
+
+// Texte der Kampagne selbst (Startseite zeigt sie) – nur als Text, nie als Objekt
+const TEXT_ROOTS = new Set(['name', 'description']);
+
+/** Op einer Person prüfen: erlaubter Bereich, Name/Beschreibung nur als Text, begrenzte Größe, keine Binärdaten. */
+function personOpOk(op) {
+  if (!op || typeof op !== 'object' || !validPath(op.p) || !WRITABLE_ROOTS.has(op.p[0])) return false;
+  if (op.p.length === 1 && TEXT_ROOTS.has(op.p[0]) && !(op.t === 'set' && typeof op.v === 'string')) return false;
+  return plainSize(op) <= MAX_OP_CHARS;
 }
 
 // --- Kampagnen ---------------------------------------------------------------
@@ -117,7 +237,10 @@ app.get('/api/campaigns/:id', (req, res) => {
 app.delete('/api/campaigns/:id', (req, res) => {
   if (!store.deleteCampaign(req.params.id)) return res.status(404).end();
   fs.rmSync(path.join(store.DATA_DIR, 'cache', path.basename(req.params.id)), { recursive: true, force: true });
-  io.to(req.params.id).emit('campaign-deleted');
+  io.to([req.params.id, devRoom(req.params.id)]).emit('campaign-deleted');
+  deviceShownSent.delete(req.params.id);
+  // Kiosks, die einer Spielleitung folgen, zeigten evtl. diese Kampagne: Verwaltung auffrischen
+  if (kiosks.all().some((k) => k.display.follow)) io.to('staff').emit('kiosks');
   res.status(204).end();
 });
 
@@ -265,9 +388,24 @@ async function imageVariant(campaignId, fileName, width) {
   return variantJobs.get(key);
 }
 
+// Hochgeladene Dateien und Anhänge liegen auf derselben Herkunft wie die App: Was ein Browser als Dokument öffnen und
+// darin Skripte ausführen könnte (HTML, SVG, XML …), läuft nur in einer Sandbox ohne Skripte (eigene, leere Herkunft).
+// Bilder, PDFs, Audio, Video und Text bleiben unverändert (als <img> eingebundene SVGs ebenso).
+const SAFE_INLINE = /^(png|jpe?g|webp|gif|avif|bmp|ico|pdf|txt|mp3|ogg|oga|opus|wav|m4a|aac|flac|mp4|m4v|webm|mov)$/;
+const SANDBOX_CSP = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
+function uploadHeaders(res, fileName) {
+  const ext = path.extname(fileName).slice(1).toLowerCase();
+  res.set('X-Content-Type-Options', 'nosniff');
+  if (SAFE_INLINE.test(ext)) return;
+  res.set('Content-Security-Policy', SANDBOX_CSP);
+  // Skripte und Stylesheets nie als solche ausliefern (sonst ließen sie sich in eine Seite dieser Herkunft laden)
+  if (/^(js|mjs|cjs|css|wasm)$/.test(ext)) res.attachment().type('application/octet-stream');
+}
+
 app.get('/files/:id/:file', async (req, res) => {
   if (!store.getCampaign(req.params.id)) return res.status(404).end();
   const name = path.basename(req.params.file);
+  uploadHeaders(res, name);
   let file = path.join(store.uploadsDir(req.params.id), name);
   const w = Number(req.query.w);
   if (isVariantWidth(w) && /\.(jpe?g|png|webp)$/i.test(name) && fs.existsSync(file)) {
@@ -373,6 +511,74 @@ app.get('/api/srd/monster/:slug', async (req, res) => {
   }
 });
 
+// --- „Folgt mir“: Anzeigen zeigen die Kampagne, die die Spielleitung gerade offen hat -------------------------------
+// Link je Konto: /table.html?follow=<Kennung> bzw. /player.html?follow=<Kennung>. Die Anzeige fragt beim Start, welche
+// Kampagne dahintersteht, und meldet sich per Socket für Änderungen an (Raum follow:<Kennung>).
+
+const followRoom = (token) => `follow:${token}`;
+/** Anzeigen dieser Kennung über ihr (neues) Ziel informieren. */
+const pushFollow = (token) => io.to(followRoom(token)).emit('follow-target', follow.resolve(token));
+/** Kennung gilt nicht mehr (erneuert, Konto gelöscht): Anzeigen zeigen den Warteschirm. */
+function dropFollow(token) {
+  io.to(followRoom(token)).emit('follow-target', { state: 'unknown', campaignId: null, campaign: null, account: null });
+  io.in(followRoom(token)).socketsLeave(followRoom(token));
+}
+/** Kiosk-Verwaltung auffrischen, wenn ein Kiosk diesem Besitzer folgt (sie zeigt, was dort gerade läuft). */
+function kiosksFollowing(owner) {
+  if (kiosks.all().some((k) => k.display.follow === owner)) io.to('staff').emit('kiosks');
+}
+
+/** Eigener Link der angemeldeten Person (offener Betrieb: der gemeinsame). */
+function ownFollow(req, res) {
+  const owner = follow.ownerOf(req.auth);
+  const link = owner ? follow.linkFor(owner) : null;
+  if (!link) res.status(403).json({ error: 'Nur für die Spielleitung.' });
+  return link && { owner, link };
+}
+const followJson = (link) => ({ ...link, open: !auth.active() });
+
+app.get('/api/follow', (req, res) => {
+  const f = ownFollow(req, res);
+  if (f) res.json(followJson(f.link));
+});
+
+// Neue Kennung: alte Links (und Anzeigen, die sie nutzen) gelten nicht mehr
+app.post('/api/follow/renew', (req, res) => {
+  const f = ownFollow(req, res);
+  if (!f) return;
+  const r = follow.renew(f.owner);
+  dropFollow(r.oldToken);
+  res.json(followJson(follow.linkFor(f.owner)));
+});
+
+// dm.html meldet die geöffnete Kampagne (beim Öffnen und wenn ihr Tab wieder nach vorn kommt)
+app.post('/api/follow/opened', (req, res) => {
+  const f = ownFollow(req, res);
+  if (!f) return;
+  const token = follow.opened(f.owner, String(req.body?.campaignId || ''));
+  if (token) {
+    pushFollow(token);
+    kiosksFollowing(f.owner);
+  }
+  res.status(204).end();
+});
+
+app.get('/api/follow/qr.svg', (req, res) => {
+  const f = ownFollow(req, res);
+  if (!f) return;
+  const page = req.query.page === 'player' ? 'player' : 'table';
+  const qr = qrcode(0, 'M');
+  qr.addData(`${publicBase(req)}/${page}.html?follow=${encodeURIComponent(f.link.token)}`);
+  qr.make();
+  res.type('image/svg+xml').set('Cache-Control', 'no-store').send(qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }));
+});
+
+// Wem ein Kiosk folgen kann (Konten; ohne Konten das gemeinsame Ziel)
+app.get('/api/follow/targets', (req, res) => res.json(follow.targets()));
+
+// Anzeige: Wohin führt dieser Link gerade? (auch für freigegebene Anzeigegeräte)
+app.get('/api/follow/t/:token', (req, res) => res.json(follow.resolve(req.params.token)));
+
 // --- Kiosk-Geräte (z.B. Raspberry Pi am Spieltisch) ----------------------------
 
 const kioskOr404 = (req, res) => {
@@ -392,22 +598,33 @@ app.post('/api/kiosks/heartbeat', (req, res) => {
   if (!kiosks.isKioskId(id)) return res.status(400).json({ error: 'Ungültige Geräte-ID' });
   const key = String(req.get('x-kiosk-key') || '');
   const known = kiosks.get(id);
+  // Ältere Kiosk-Software ohne Geräteschlüssel: nichts preisgeben, aber auch kein Fehler – sonst wechselt
+  // sie nach einigen Minuten in den Einrichtungsmodus. Ihr Browser kann per QR-Code gekoppelt werden.
+  const legacy = () => res.json({ desired: null, commands: [], pairing: true });
   if (known?.keyHash) {
     if (!auth.keyMatches(key, known.keyHash)) return res.status(401).json({ error: 'Geräteschlüssel passt nicht – Gerät unter „Kiosk-Geräte“ entfernen und neu koppeln.' });
   } else if (key.length >= 20) {
-    // Neue Geräte begrenzen, solange sie nicht freigegeben sind (sonst ließe sich die Liste vollschreiben)
-    if (auth.active() && !known && kiosks.all().filter((k) => !auth.isKioskPaired(k.id)).length >= 20) {
-      return res.status(429).json({ error: 'Zu viele nicht freigegebene Geräte.' });
+    if (auth.active()) {
+      // Schon freigegeben (Browser per QR-Code gekoppelt), aber noch ohne Schlüssel: keinen fremden Schlüssel
+      // übernehmen – sonst bekäme jeder, der nur die Geräte-ID kennt, WLAN-Passwörter und eine Gerätesitzung.
+      // Zum Übernehmen den Kiosk unter „Kiosk-Geräte“ entfernen und neu koppeln.
+      if (auth.isKioskPaired(id)) {
+        console.warn(`Kiosk ${id} sent a new device key but is already paired without one – remove it under "Kiosk devices" and pair it again to use the key.`);
+        return legacy();
+      }
+      // Neue Geräte begrenzen, solange sie nicht freigegeben sind (sonst ließe sich die Liste vollschreiben):
+      // verwaiste nicht freigegebene Einträge räumen und bei Bedarf den ältesten länger stillen verdrängen
+      if (!known && !kiosks.makeRoom((k) => auth.isKioskPaired(k))) return res.status(429).json({ error: 'Zu viele nicht freigegebene Geräte.' });
     }
     kiosks.setKeyHash(id, auth.hashKey(key));
   } else if (auth.active()) {
-    // Ältere Kiosk-Software ohne Geräteschlüssel: nichts preisgeben, aber auch kein Fehler – sonst wechselt
-    // sie nach einigen Minuten in den Einrichtungsmodus. Ihr Browser kann per QR-Code gekoppelt werden.
-    return res.json({ desired: null, commands: [], pairing: true });
+    return legacy();
   }
   const isNew = !known;
   const wasOnline = kiosks.list().find((k) => k.id === id)?.online;
-  const result = kiosks.heartbeat(id, req.body);
+  // Nicht freigegeben: nur die Geräteangaben merken – Einstellungen des Geräts erst nach der Freigabe übernehmen
+  const unpaired = auth.active() && !auth.isKioskPaired(id);
+  const result = kiosks.heartbeat(id, unpaired ? { ...req.body, config: undefined, localChange: undefined } : req.body);
   if (isNew || !wasOnline) io.to('staff').emit('kiosks');
   if (auth.active()) {
     // Noch nicht freigegeben: nichts preisgeben, die Anzeige zeigt den QR-Code zum Koppeln
@@ -417,17 +634,33 @@ app.post('/api/kiosks/heartbeat', (req, res) => {
   res.json(result);
 });
 
-app.get('/api/kiosks', (req, res) => res.json(kiosks.list().map((k) => ({ ...k, paired: !auth.active() || auth.isKioskPaired(k.id) }))));
+app.get('/api/kiosks', (req, res) =>
+  res.json(
+    kiosks.list().map((k) => {
+      // Folgt der Kiosk einem Konto: wem und was dort gerade offen ist (ohne die Link-Kennung)
+      const f = k.display.follow ? follow.linkFor(k.display.follow) : null;
+      const following = k.display.follow ? { account: f?.account ?? null, state: f?.state || 'unknown', campaign: f?.campaign ?? null } : null;
+      return { ...k, paired: !auth.active() || auth.isKioskPaired(k.id), following };
+    }),
+  ),
+);
 
 // Kiosk-Seite im Browser: was soll angezeigt werden?
 app.get('/api/kiosks/:id/display', (req, res) => {
   const k = kioskOr404(req, res);
   if (!k) return;
+  // Folgt der Kiosk einem Konto: Link mit dessen Kennung – die Anzeige wechselt dann selbst mit der Kampagne, die dort
+  // gerade offen ist (token null: das Konto gibt es nicht mehr → Warteschirm)
+  const f = k.display.follow ? follow.linkFor(k.display.follow) : null;
+  const shown = k.display.follow ? f?.campaignId : k.display.campaignId;
+  // Die Link-Kennung bekommt nur der Kiosk selbst (bzw. eine Person) – nicht jede andere freigegebene Anzeige
+  const ownKiosk = req.auth?.kind !== 'device' || req.auth.kioskId === k.id;
   res.json({
     name: k.name,
-    display: k.display,
+    display: { campaignId: k.display.campaignId, mode: k.display.mode },
+    follow: k.display.follow ? { token: ownKiosk ? f?.token ?? null : null, account: f?.account ?? null, state: f?.state || 'unknown' } : null,
     reloadToken: k.reloadToken,
-    campaign: k.display.campaignId ? store.getCampaign(k.display.campaignId)?.name || null : null,
+    campaign: shown ? store.getCampaign(shown)?.name || null : null,
     // Eigene Monitordaten des Geräts (sonst null = globale Kalibrierung)
     calibration: kiosks.calibrationFor(k),
     // Leistungsprofil der Tischanzeige (flüssiger Nebel nur auf Geräten, die es schaffen)
@@ -439,6 +672,8 @@ app.get('/api/kiosks/:id/display', (req, res) => {
 
 app.put('/api/kiosks/:id', (req, res) => {
   if (!kioskOr404(req, res)) return;
+  const f = req.body?.display?.follow;
+  if (f && !follow.isOwner(f)) return res.status(400).json({ error: 'Konto nicht gefunden.' });
   const view = kiosks.update(req.params.id, req.body || {});
   io.to('staff').emit('kiosks');
   res.json(view);
@@ -547,10 +782,13 @@ app.post('/api/wled/mood', async (req, res) => {
 
 app.get('/api/ai', (req, res) => res.json(ai.status()));
 
-// Einstellungen und Verbindungstest: nur Admins (siehe auth-routes.js)
-app.get('/api/ai/config', (req, res) => res.json(ai.getConfig()));
+// Einstellungen und Verbindungstest: nur Admins (prüft auch der Wächter in auth-routes.js; hier zusätzlich an der
+// Route, damit kein anders geschriebener Pfad daran vorbeiführt). Ohne Konten gelten alle als Admin.
+const adminRoute = (req, res, next) => (req.auth?.role === 'admin' ? next() : res.status(403).json({ error: 'Nur für Admins.' }));
 
-app.put('/api/ai/config', (req, res) => {
+app.get('/api/ai/config', adminRoute, (req, res) => res.json(ai.getConfig()));
+
+app.put('/api/ai/config', adminRoute, (req, res) => {
   try {
     const c = ai.saveConfig(req.body || {});
     io.emit('ai', ai.status());
@@ -560,7 +798,7 @@ app.put('/api/ai/config', (req, res) => {
   }
 });
 
-app.post('/api/ai/test', async (req, res) => {
+app.post('/api/ai/test', adminRoute, async (req, res) => {
   const b = req.body || {};
   try {
     res.json(b.kind === 'image' ? await ai.testImage(b) : await ai.testText(b));
@@ -614,7 +852,12 @@ app.post('/api/campaigns/:id/ai/image', async (req, res) => {
   if (wf.mode === 'edit') {
     const a = st.assets[String(b.sourceAssetId || '')];
     if (!a || a.kind !== 'image') return res.status(400).json({ error: 'Dieser Workflow braucht ein Ausgangsbild' });
-    image = fs.readFileSync(path.join(store.uploadsDir(st.id), a.file));
+    // Dateiname kommt aus dem Kampagnenzustand (per Op änderbar): nur Dateien im Upload-Ordner der Kampagne
+    try {
+      image = fs.readFileSync(path.join(store.uploadsDir(st.id), path.basename(String(a.file || ''))));
+    } catch {
+      return res.status(400).json({ error: 'Ausgangsbild nicht gefunden' });
+    }
   }
   const prompt = String(b.prompt || wf.defaultPrompt || '').slice(0, 4000);
   if (!prompt.trim()) return res.status(400).json({ error: 'Bitte beschreiben, was zu sehen sein soll.' });
@@ -646,10 +889,10 @@ const basaltError = (res, err) => res.status(502).json({ error: `BasaltNotes: ${
 
 app.get('/api/basalt', (req, res) => res.json(basalt.status()));
 
-// Einstellungen und Verbindungstest: nur Admins (siehe auth-routes.js)
-app.get('/api/basalt/config', (req, res) => res.json(basalt.getConfig()));
+// Einstellungen und Verbindungstest: nur Admins (Wächter in auth-routes.js und hier an der Route)
+app.get('/api/basalt/config', adminRoute, (req, res) => res.json(basalt.getConfig()));
 
-app.put('/api/basalt/config', (req, res) => {
+app.put('/api/basalt/config', adminRoute, (req, res) => {
   try {
     const c = basalt.saveConfig(req.body || {});
     io.emit('basalt', basalt.status());
@@ -659,7 +902,7 @@ app.put('/api/basalt/config', (req, res) => {
   }
 });
 
-app.post('/api/basalt/test', async (req, res) => {
+app.post('/api/basalt/test', adminRoute, async (req, res) => {
   try {
     res.json(await basalt.test(req.body || {}));
   } catch (err) {
@@ -707,7 +950,13 @@ app.get('/api/basalt/attachments/:name', async (req, res) => {
   if (!basalt.on()) return res.status(404).end();
   try {
     const a = await basalt.attachment(req.params.name, req.query.vault);
-    res.type(a.mime || 'application/octet-stream').set('Cache-Control', 'private, max-age=300').send(a.buffer);
+    // Anhänge kommen von einem anderen Dienst, laufen aber über diese Herkunft: nur Rasterbilder direkt anzeigen,
+    // alles andere (auch SVG, HTML) beim Öffnen herunterladen; nie Skripte ausführen (vgl. uploadHeaders). Als <img>
+    // eingebundene SVGs zeigt der Browser weiter an (Content-Disposition gilt dort nicht).
+    const mime = String(a.mime || '').toLowerCase() || 'application/octet-stream';
+    res.set('X-Content-Type-Options', 'nosniff').set('Content-Security-Policy', SANDBOX_CSP);
+    if (!/^image\/(png|jpeg|webp|gif|avif)$/.test(mime)) res.attachment(path.basename(String(req.params.name)));
+    res.type(mime).set('Cache-Control', 'private, max-age=300').send(a.buffer);
   } catch (err) {
     basaltError(res, err);
   }
@@ -767,7 +1016,11 @@ app.post('/api/basalt/rules/chat', rulesChat);
 
 // --- Regelseite für Spieler (/regeln): Zugang per vierstelligem Code, den die Spielleitung herausgibt ---------------
 // Verwaltung (angemeldete Personen): Code ansehen, neu würfeln, Wechselrhythmus, Zugang an/aus, QR-Code der Seite
-const rulesPageUrl = (req) => `${process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/+$/, '') : `${req.protocol}://${req.get('host')}`}/regeln`;
+/** Adresse des Servers, wie Browser ihn erreichen (PUBLIC_URL hinter einem Reverse-Proxy). */
+function publicBase(req) {
+  return process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/+$/, '') : `${req.protocol}://${req.get('host')}`;
+}
+const rulesPageUrl = (req) => `${publicBase(req)}/regeln`;
 app.get('/api/rules-access', (req, res) => res.json({ ...guest.config(), url: rulesPageUrl(req), rules: basalt.rulesOn() }));
 app.put('/api/rules-access', (req, res) => {
   res.json({ ...guest.setConfig(req.body || {}), url: rulesPageUrl(req), rules: basalt.rulesOn() });
@@ -873,67 +1126,139 @@ app.put('/api/settings', (req, res) => {
   res.json(s);
 });
 
+// Fehler, die bis hierher durchschlagen (z.B. ungültiges JSON, zu große Anfrage): kurze Meldung statt Stacktrace
+// mit Dateipfaden (Express zeigt den ohne NODE_ENV=production sonst an)
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err?.status || err?.statusCode) || 500;
+  const code = status >= 400 && status < 600 ? status : 500;
+  if (code >= 500) console.error('Request failed:', req.method, req.path, err);
+  const error = err?.type === 'entity.parse.failed' ? 'Ungültiges JSON' : code === 413 ? 'Anfrage zu groß' : code < 500 ? 'Ungültige Anfrage' : 'Interner Fehler';
+  res.status(code).json({ error });
+});
+
 // --- Echtzeit-Synchronisation ------------------------------------------------
 
 io.use(socketAuth);
+
+/** Socket-Ereignis: Fehler im Handler nur protokollieren – Socket.IO fängt sie nicht, der Server würde enden. */
+const safe = (name, fn) => (...args) => {
+  try {
+    fn(...args);
+  } catch (err) {
+    console.error(`Socket event "${name}" failed:`, err);
+  }
+};
+const FX_TYPES = new Set(['ping', 'spell', 'ruler']);
 
 io.on('connection', (socket) => {
   const isDevice = socket.data.auth?.kind === 'device';
   // Meldungen für die Spielleitung (Kiosk-Liste, LED-Status) nur an Personen
   if (!isDevice) socket.join('staff');
-  socket.on('join', ({ campaignId, role } = {}, ack) => {
-    if (typeof ack !== 'function') return;
-    const st = store.getCampaign(campaignId);
-    if (!st) return ack({ error: 'Kampagne nicht gefunden' });
-    if (isDevice && !['table', 'player'].includes(role)) return ack({ error: 'Dieses Gerät ist nur als Anzeige freigegeben.' });
-    for (const room of socket.rooms) if (room !== socket.id && room !== 'staff') socket.leave(room);
-    socket.join(campaignId);
-    socket.data.campaignId = campaignId;
-    socket.data.role = String(role || 'dm').slice(0, 20);
-    ack({ state: st, settings: store.getSettings(), version: VERSION });
-    emitPresence(campaignId);
-  });
+  socket.on(
+    'join',
+    safe('join', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      const { campaignId, role } = payload && typeof payload === 'object' ? payload : {};
+      const st = store.getCampaign(campaignId);
+      if (!st) return ack({ error: 'Kampagne nicht gefunden' });
+      if (isDevice && !['table', 'player'].includes(role)) return ack({ error: 'Dieses Gerät ist nur als Anzeige freigegeben.' });
+      for (const room of socket.rooms) if (room !== socket.id && room !== 'staff' && !room.startsWith('follow:')) socket.leave(room);
+      // Anzeigegeräte: eigener Raum und gekürzte Sicht (siehe deviceState)
+      socket.join(isDevice ? devRoom(campaignId) : campaignId);
+      socket.data.campaignId = campaignId;
+      socket.data.role = String(role || 'dm').slice(0, 20);
+      let state = st;
+      if (isDevice) {
+        state = deviceState(st);
+        deviceShownSent.set(campaignId, { sessions: JSON.stringify(state.sessions), lore: JSON.stringify(state.lore) });
+      }
+      ack({ state, settings: store.getSettings(), version: VERSION });
+      emitPresence(campaignId);
+    }),
+  );
 
-  socket.on('ops', (ops) => {
-    const id = socket.data.campaignId;
-    if (!id || !Array.isArray(ops)) return;
-    // Anzeigen dürfen nur ihren sichtbaren Ausschnitt melden (Rahmen in der DM-Ansicht)
-    const allowed = isDevice ? (op) => op.p[0] === 'display' && op.p[1] === 'table' && op.p[2] === 'views' : (op) => WRITABLE_ROOTS.has(op.p[0]);
-    const valid = ops.filter((op) => validPath(op?.p) && allowed(op));
-    if (valid.length && store.commit(id, valid)) {
-      socket.to(id).emit('ops', valid);
-      // LED-Stimmung folgt dem Spiel (Kampf, Verdunkeln, Karte)
-      wled.update(store.getCampaign(id));
-    }
-  });
+  socket.on(
+    'ops',
+    safe('ops', (ops) => {
+      const id = socket.data.campaignId;
+      if (!id || !Array.isArray(ops)) return;
+      if (isDevice) {
+        // Anzeigen dürfen nur ihren sichtbaren Ausschnitt melden (Rahmen in der DM-Ansicht)
+        const st = store.getCampaign(id);
+        const valid = ops.map((op) => deviceOp(socket, st, op)).filter(Boolean);
+        if (valid.length && store.commit(id, valid)) socket.to([id, devRoom(id)]).emit('ops', valid);
+        return;
+      }
+      const valid = ops.filter(personOpOk);
+      if (valid.length && store.commit(id, valid)) {
+        socket.to(id).emit('ops', valid);
+        emitToDevices(id, valid);
+        // LED-Stimmung folgt dem Spiel (Kampf, Verdunkeln, Karte)
+        wled.update(store.getCampaign(id));
+      }
+    }),
+  );
 
-  // Flüchtige Ereignisse (z.B. Ping auf der Karte) werden nur weitergereicht.
-  socket.on('fx', (fx) => {
-    const id = socket.data.campaignId;
-    if (id && fx && typeof fx === 'object') socket.to(id).emit('fx', fx);
-  });
+  // „Folgt mir“-Anzeige: für Wechsel des Ziels anmelden; die Antwort ist das aktuelle Ziel (auch nach Wiederverbindung)
+  socket.on(
+    'follow',
+    safe('follow', (token, ack) => {
+      if (typeof ack !== 'function') return;
+      for (const room of socket.rooms) if (room.startsWith('follow:')) socket.leave(room);
+      const t = typeof token === 'string' ? token.slice(0, 64) : '';
+      const r = follow.resolve(t);
+      if (r.state !== 'unknown') socket.join(followRoom(t));
+      ack(r);
+    }),
+  );
 
-  socket.on('disconnect', () => {
-    const id = socket.data.campaignId;
-    if (!id) return;
-    // Rahmen einer geschlossenen Tischanzeige entfernen
-    if (store.getCampaign(id)?.display.table.views?.[socket.id]) {
-      broadcast(id, [{ t: 'del', p: ['display', 'table', 'views', socket.id] }]);
-    }
-    emitPresence(id);
-  });
+  // Flüchtige Ereignisse (Ping, Zauber, Lineal auf der Karte) werden nur weitergereicht – von Personen (Anzeigen senden
+  // keine), nur die Arten, die die Anzeigen kennen, und in vernünftiger Größe.
+  socket.on(
+    'fx',
+    safe('fx', (fx) => {
+      const id = socket.data.campaignId;
+      if (isDevice || !id || !fx || typeof fx !== 'object' || Array.isArray(fx) || !FX_TYPES.has(fx.type) || plainSize(fx) > 4000) return;
+      socket.to([id, devRoom(id)]).emit('fx', fx);
+    }),
+  );
+
+  socket.on(
+    'disconnect',
+    safe('disconnect', () => {
+      const id = socket.data.campaignId;
+      if (!id) return;
+      // Rahmen einer geschlossenen Tischanzeige entfernen
+      if (store.getCampaign(id)?.display?.table?.views?.[socket.id]) {
+        broadcast(id, [{ t: 'del', p: ['display', 'table', 'views', socket.id] }]);
+      }
+      emitPresence(id);
+    }),
+  );
 });
 
+/** Wer ist mit der Kampagne verbunden (Rollen, auch Anzeigegeräte) – an alle Beteiligten. */
 async function emitPresence(id) {
-  const sockets = await io.in(id).fetchSockets();
-  const roles = {};
-  for (const s of sockets) roles[s.data.role] = (roles[s.data.role] || 0) + 1;
-  io.to(id).emit('presence', roles);
+  try {
+    const rooms = [id, devRoom(id)];
+    const sockets = await io.in(rooms).fetchSockets();
+    const roles = {};
+    for (const s of sockets) roles[s.data.role] = (roles[s.data.role] || 0) + 1;
+    io.to(rooms).emit('presence', roles);
+  } catch (err) {
+    console.error('Presence update failed:', err);
+  }
 }
+
+// Sicherheitsnetz: Fehler in asynchronen Routen ohne eigenes try/catch nur protokollieren (Express 4 fängt sie nicht)
+process.on('unhandledRejection', (err) => console.error('Unhandled error:', err));
 
 function shutdown() {
   store.flushAll();
   auth.flush();
+  follow.flush();
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
@@ -941,8 +1266,14 @@ process.on('SIGTERM', shutdown);
 
 // Beim Einschalten der Anmeldung: Kiosks, die schon einen Geräteschlüssel haben, gelten als freigegeben
 // (sie liefen bisher im eigenen Netz). Ältere Kiosks ohne Schlüssel müssen per QR-Code gekoppelt werden.
+// Das erste Konto übernimmt das gemeinsame „folgt mir“-Ziel: bisherige Links und Kiosk-Zuweisungen gelten weiter.
 auth.setActivateListener(() => {
   for (const k of kiosks.all()) if (k.keyHash) auth.pairKiosk(k.id, k.name);
+  const first = auth.listUsers()[0];
+  if (first) {
+    follow.adoptOpen(first.id);
+    kiosks.moveFollow(follow.OPEN, first.id);
+  }
 });
 
 try {

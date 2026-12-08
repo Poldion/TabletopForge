@@ -4,6 +4,8 @@
 // Die Daten (map.anim) schreibt der Kartenbauer beim Übernehmen der Karte; das Kartenbild enthält alles auch
 // unbewegt, deshalb sieht die Karte ohne diese Ebene (schwache Geräte, DM-Ansicht) genauso aus.
 import { BIOMES, canopy, dataUrl } from './mb-assets.js';
+import { rng } from './mb-geom.js';
+import { ink, rockRingPts } from './mb-ink.js';
 
 let styled = false;
 function style() {
@@ -24,8 +26,11 @@ function style() {
 .mr-glint{width:26px;height:26px;margin:-13px;will-change:opacity;animation:mr-glint 3.1s ease-in-out infinite alternate;background:radial-gradient(circle at 20% 30%,rgba(225,250,245,.95) 0 1.3px,transparent 1.9px),radial-gradient(circle at 70% 22%,rgba(225,250,245,.8) 0 1px,transparent 1.6px),radial-gradient(circle at 52% 74%,rgba(225,250,245,.9) 0 1.4px,transparent 2px)}
 @keyframes mr-glint{0%{opacity:.05}60%{opacity:.35}100%{opacity:1}}
 .mr-wave{width:0;height:0}
-.mr-wave i{position:absolute;left:-24px;top:-7px;width:48px;height:13px;box-sizing:border-box;border-bottom:2px solid var(--foam);border-radius:0 0 50% 50%/0 0 100% 100%;will-change:transform,opacity;opacity:0;animation:mr-wave 5.2s ease-in-out infinite}
+.mr-wave canvas{position:absolute;will-change:transform,opacity;opacity:0;animation:mr-wave 5.2s ease-in-out infinite}
 @keyframes mr-wave{0%{transform:translateY(-11px) scaleX(.8);opacity:0}45%{opacity:.85}80%{transform:translateY(5px) scaleX(1.05);opacity:.5}100%{transform:translateY(8px) scaleX(1.1);opacity:0}}
+/* Schaumring um Steine im Wasser (Tuschestrich wie im Kartenbild): löst sich vom Stein, läuft aus und verblasst. */
+.mr-ripple{transform-origin:50% 50%;will-change:transform,opacity;opacity:0;animation:mr-ripple 5s ease-out infinite}
+@keyframes mr-ripple{0%{transform:scale(.94);opacity:0}15%{opacity:.9}55%{opacity:.55}100%{transform:scale(1.38);opacity:0}}
 .mr-cloud{width:1100px;height:700px;will-change:transform;background:radial-gradient(ellipse closest-side,rgba(8,20,40,.17),rgba(8,20,40,.1) 55%,transparent)}
 .mr-bird{left:0;top:0;width:0;height:0;will-change:transform}
 .mr-bird b{position:absolute;left:14px;top:30px;width:56px;height:34px;background:radial-gradient(ellipse closest-side,rgba(0,0,0,.28),transparent)}
@@ -42,6 +47,22 @@ const svg = (body) => dataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="60
 const WINGS = svg(`<path d="M24 22 L15 1 L37 8 L36 23Z" fill="#d6d3c6" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 28 L15 49 L37 42 L36 27Z" fill="#d6d3c6" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M15 1 L22 4 L18 9Z M15 49 L22 46 L18 41Z" fill="#55524a"/>`);
 const BODY = svg(`<path d="M8 25 L2 19 L4 25 L2 31Z" fill="#c9c6ba" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="29" cy="25" rx="17" ry="7" fill="#e6e3d8" stroke="${INK}" stroke-width="1.6"/><circle cx="46" cy="25" r="6" fill="#e6e3d8" stroke="${INK}" stroke-width="1.6"/><path d="M51 23 L58 25 L51 27Z" fill="#d08a34" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`);
 
+// Detailstufen wie im Spiel: Bewegt wird nur, was im Bild ist und dort groß genug zum Erkennen. Jedes bewegte Element
+// ist eine eigene Ebene, und gemessen auf dem Orange Pi Zero 2W (Stadt 5600×3150, ganze Karte im Bild) kostet ihre
+// ANZAHL, nicht ihre Größe oder Auflösung: 120 statt 60 Kronen drücken die Bildrate von ~35 auf ~25, dunkle Zonen im
+// Wasser kosten kaum etwas, ein Wolkenschatten etwa 2 Bilder/s. Darum gilt am Tisch ein Budget je Art: Sind mehr im
+// Bild, bewegt sich eine gleichmäßig verteilte, feste Auswahl; beim Hineinzoomen werden es weniger im Bild und die
+// Auswahl wächst, bis sich alles bewegt. minPx: kleiner (Durchmesser auf dem Bildschirm) bleibt es still.
+// full (DM-Rechner) hat ein großzügigeres Budget, damit auch dort große Wälder nicht alles auf einmal bewegen.
+const LOD = {
+  tree: { lean: 60, full: 250, minPx: 12 },
+  wave: { lean: 120, full: 400, minPx: 10 },
+  glint: { lean: 120, full: 400, minPx: 6 },
+  ring: { lean: 80, full: 240, minPx: 10 },
+  blob: { lean: 40, full: 120, minPx: 0 },
+};
+const CLOUDS_LEAN = 1; // statt zwei Wolkenschatten
+
 export class MapAnim {
   constructor() {
     style();
@@ -50,7 +71,7 @@ export class MapAnim {
     this.el.appendChild(this.world);
     this.el.style.display = 'none';
     this.key = null;
-    this.items = []; // [Element, x, y, Radius] für das Ausblenden außerhalb des Bildschirms
+    this.items = []; // [Element, x, y, Radius, Art, Rang] für Ausblenden und Detailstufen
     this.birdTimer = 0;
   }
 
@@ -73,10 +94,20 @@ export class MapAnim {
     const x1 = Math.max(...corners.map((p) => p.x));
     const y0 = Math.min(...corners.map((p) => p.y));
     const y1 = Math.max(...corners.map((p) => p.y));
-    for (const [el, x, y, rad] of this.items) {
-      const on = x + rad > x0 && x - rad < x1 && y + rad > y0 && y - rad < y1;
-      if (el.hidden === on) el.hidden = !on;
-    }
+    // Erst zählen, was je Art sichtbar und groß genug ist, dann davon den Anteil Budget/Anzahl zeigen – nach festem
+    // Rang je Element, damit beim Zoomen keine Krone springt: Was sich bewegt, bewegt sich auch weiter hineingezoomt.
+    const px = Math.abs(scale) || 1;
+    const lean = this.key?.endsWith('|lean');
+    const count = {};
+    const vis = this.items.map(([, x, y, rad, kind]) => {
+      const ok = x + rad > x0 && x - rad < x1 && y + rad > y0 && y - rad < y1 && (!kind || 2 * rad * px >= LOD[kind].minPx);
+      if (ok && kind) count[kind] = (count[kind] || 0) + 1;
+      return ok;
+    });
+    this.items.forEach(([el, , , , kind, rank], i) => {
+      const show = vis[i] && (!kind || rank < LOD[kind][lean ? 'lean' : 'full'] / count[kind]);
+      if (el.hidden === show) el.hidden = !show;
+    });
     this.bounds = [x0, y0, x1, y1];
   }
 
@@ -89,20 +120,21 @@ export class MapAnim {
   }
 
   /**
-   * Ebene aufbauen. lean: nur, was den Grafikchip wenig kostet – jedes bewegte Element ist dort eine eigene Fläche,
-   * die der Browser in jedem Bild neu über die Karte legt. Große halbdurchsichtige Flächen (Wolkenschatten, dunkle
-   * Zonen im Wasser) sind am teuersten und entfallen; es wiegt sich nur eine Auswahl der Kronen.
+   * Ebene aufbauen: alle Elemente werden angelegt, welche davon laufen, entscheidet sync nach Ausschnitt und
+   * Detailstufe (LOD). lean (Tisch): Budget je Art und nur ein Wolkenschatten.
    */
   build(map, key, lean = false) {
     this.clear();
     this.key = key;
     this.el.style.display = '';
     const a = map.anim;
-    const pick = (list, max) => (list.length > max ? list.filter((_, k) => Math.floor((k * max) / list.length) !== Math.floor(((k - 1) * max) / list.length)) : list);
     const B = BIOMES[a.biome] || BIOMES.meadow;
-    const add = (el, x, y, rad) => {
+    // Rang: feste Pseudozufallszahl je Element (aus der Lage), gleichmäßig verteilt in [0,1)
+    const rankOf = (x, y, n = 0) => ((Math.imul(Math.round(x) + 7919 * n, 2654435761) ^ Math.imul(Math.round(y), 40503)) >>> 0) / 4294967296;
+    const add = (el, x, y, rad, kind = null, n = 0) => {
       this.world.appendChild(el);
-      this.items.push([el, x, y, rad]);
+      el.hidden = true; // sync blendet ein
+      this.items.push([el, x, y, rad, kind, kind ? rankOf(x, y, n) : 0]);
       return el;
     };
     const div = (cls, css) => {
@@ -118,14 +150,72 @@ export class MapAnim {
     this.world.style.height = `${H}px`;
     this.world.style.setProperty('--foam', B.foam);
     const w = a.water || {};
-    (lean ? [] : w.blobs || []).forEach(([x, y, rad], i) => add(div('mr-blob', `left:${x - rad}px;top:${y - rad}px;width:${2 * rad}px;height:${2 * rad}px;animation-duration:${14 + (i % 7) * 2}s;animation-delay:${-(i * 3.7) % 20}s`), x, y, rad * 1.3));
-    pick(w.glints || [], lean ? 50 : 1e9).forEach(([x, y], i) => add(div('mr-glint', `left:${x}px;top:${y}px;animation-duration:${2.3 + (i % 5) * 0.6}s;animation-delay:${-(i * 1.3) % 5}s`), x, y, 20));
-    pick(w.waves || [], lean ? 50 : 1e9).forEach(([x, y, deg], i) => {
+    (w.blobs || []).forEach(([x, y, rad], i) => add(div('mr-blob', `left:${x - rad}px;top:${y - rad}px;width:${2 * rad}px;height:${2 * rad}px;animation-duration:${14 + (i % 7) * 2}s;animation-delay:${-(i * 3.7) % 20}s`), x, y, rad * 1.3, 'blob'));
+    (w.glints || []).forEach(([x, y], i) => add(div('mr-glint', `left:${x}px;top:${y}px;animation-duration:${2.3 + (i % 5) * 0.6}s;animation-delay:${-(i * 1.3) % 5}s`), x, y, 20, 'glint'));
+    const foam = `rgba(${[1, 3, 5].map((k) => parseInt(B.foam.slice(k, k + 2), 16)).join(',')},.95)`;
+    // Uferwellen: ein flacher Schaumbogen im Tuschestrich des Kartenbauers (zittrig, wechselnde Breite, kleine
+    // Lücken), je Welle eigene Länge und Krümmung, manchmal mit einem kürzeren Strich dahinter – einmal gemalt,
+    // danach nur per transform/opacity bewegt.
+    (w.waves || []).forEach(([x, y, deg], i) => {
       const el = div('mr-wave', `left:${x}px;top:${y}px;transform:rotate(${deg - 90}deg)`);
-      el.appendChild(document.createElement('i')).style.cssText = `animation-duration:${4.2 + (i % 6) * 0.5}s;animation-delay:${-(i * 1.9) % 7}s`;
-      add(el, x, y, 40);
+      const P = rng((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0);
+      const len = P.rnd(17, 27); // halbe Länge
+      const sag = P.rnd(3, 7); // Krümmung
+      const cw = Math.ceil(2 * len + 10);
+      const ch = Math.ceil(sag + 14);
+      const S = 1.5;
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(cw * S);
+      cv.height = Math.ceil(ch * S);
+      const c = cv.getContext('2d');
+      c.scale(S, S);
+      const arc = (l, dy) => {
+        const pts = [];
+        for (let t = -l; t <= l + 0.01; t += 3) pts.push([cw / 2 + t, 4 + dy + sag * (1 - (t / l) ** 2)]);
+        return pts;
+      };
+      ink(c, P, arc(len, 0), 1.8, foam, false, 0.22);
+      if (P.R() < 0.35) ink(c, P, arc(len * P.rnd(0.45, 0.7), -4), 1.3, foam, false, 0.3);
+      cv.style.cssText = `left:${-cw / 2}px;top:-7px;width:${cw}px;height:${ch}px;animation-duration:${(4.2 + (i % 6) * 0.5).toFixed(2)}s;animation-delay:${(-(i * 1.9) % 7).toFixed(2)}s`;
+      el.appendChild(cv);
+      add(el, x, y, 40, 'wave');
     });
-    pick(a.trees || [], lean ? 24 : 1e9).forEach(([x, y, d, seed]) => {
+    // Schaumringe um Steine im Wasser: derselbe Tuschestrich wie der gebackene Ring, einmal auf ein kleines Bild gemalt,
+    // danach nur noch per transform/opacity bewegt. Zwei versetzte Ringe je Stein (gleichmäßiges Schwappen); jeder
+    // Ring ist eine eigene kleine Fläche (Detailstufe 'ring').
+    const per = 2;
+    (w.rings || []).forEach(([x, y, r, seed = 0, mask = null]) => {
+      const half = Math.ceil(r * 1.22 * 1.12 + 6); // Ringradius + Verbeulung + Zittern und Strich
+      const S = 1.5; // feiner malen, damit der Strich beim Auslaufen (größer skaliert) nicht verschwimmt
+      const dur = 4.4 + (seed % 9) * 0.18;
+      for (let n = 0; n < per; n++) {
+        const cv = document.createElement('canvas');
+        cv.className = 'mr-ripple';
+        cv.width = cv.height = Math.ceil(2 * half * S);
+        const c = cv.getContext('2d');
+        c.scale(S, S);
+        const P = rng((seed + n * 977) >>> 0);
+        const pts = rockRingPts(half, half, r, 1.22, P.rnd(0, 50));
+        if (!mask) ink(c, P, pts, 2, foam, true, 0.32);
+        else {
+          // nur die Stücke über Wasser – ab einem Landpunkt einmal rundherum, jedes zusammenhängende Stück für sich
+          let run = [];
+          for (let k = 1, start = mask.indexOf('0'); k <= 40; k++) {
+            const i = (start + k) % 40;
+            if (mask[i] === '1') run.push(pts[i]);
+            else {
+              if (run.length > 1) ink(c, P, run, 2, foam, false, 0.32);
+              run = [];
+            }
+          }
+          if (run.length > 1) ink(c, P, run, 2, foam, false, 0.32);
+        }
+        const delay = -(((seed % 997) / 997) * dur + (n * dur) / per);
+        cv.style.cssText = `left:${x - half}px;top:${y - half}px;width:${2 * half}px;height:${2 * half}px;animation-duration:${dur.toFixed(2)}s;animation-delay:${delay.toFixed(2)}s`;
+        add(cv, x, y, half * 1.4, 'ring', n);
+      }
+    });
+    (a.trees || []).forEach(([x, y, d, seed]) => {
       const im = document.createElement('img');
       im.className = 'mr-tree';
       im.alt = '';
@@ -135,10 +225,10 @@ export class MapAnim {
       const dur = 5.2 + (seed % 9) * 0.18;
       const delay = -(((x * 0.8 + y * 0.45) / 520 + (seed % 7) * 0.09) % dur);
       im.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;animation:mr-wind${1 + (seed % 2)} ${dur.toFixed(2)}s ease-in-out ${delay.toFixed(2)}s infinite`;
-      add(im, x, y, d / 2);
+      add(im, x, y, d / 2, 'tree');
     });
-    if (a.clouds !== false && !lean) {
-      for (const delay of [0, 0.5]) {
+    if (a.clouds !== false) {
+      for (const delay of lean ? [0, 0.5].slice(0, CLOUDS_LEAN) : [0, 0.5]) {
         const cl = div('mr-cloud', '');
         this.world.appendChild(cl);
         cl.animate([{ transform: `translate(-1200px,${H * 0.1}px)` }, { transform: `translate(${W + 200}px,${H * 0.45}px)` }], { duration: 55000 + W * 12, iterations: Infinity, delay: -delay * (55000 + W * 12) });

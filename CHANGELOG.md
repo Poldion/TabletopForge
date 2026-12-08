@@ -3,6 +3,71 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.63.0] – 2026-12-08
+
+### Security
+
+This release closes several vulnerabilities found in a security review. **Updating is recommended**, especially if
+other people can reach the server in your network.
+
+- Paths written in a different case (e.g. `/Api/users`) bypassed the sign-in check; they could read accounts and
+  campaigns and create an account.
+- On a fresh server, the first admin account could be created without the setup code.
+- A malformed cookie crashed the server without signing in.
+- Admin-only pages and interfaces could be reached by game masters with a trailing `/`, which exposed the keys of AI
+  services and BasaltNotes.
+- Uploaded HTML and SVG files and BasaltNotes attachments could run scripts; campaign data could inject markup into
+  the interface (stored XSS).
+- Displays received the full campaign state including secrets meant for the game master only, and could crash the
+  server with oversized data.
+- In open mode (no accounts), other websites could read and change campaigns over the WebSocket connection.
+- Also fixed: an open redirect after signing in, pairing requests that could block the pairing of real displays,
+  password hashing that blocked the server while it ran, stack traces in error responses, and dependencies with known
+  vulnerabilities (image processing updated).
+- Kiosk software (takes effect with the next kiosk image): server responses can no longer inject shell commands, and
+  the setup hotspot uses a random password instead of one derived from the device ID.
+
+### Added
+
+- **Generate maps.** “Generate map …” (select tool, or “Generate map” for a new map) builds a complete, freely
+  editable map from a few settings, following the rules of real places and good battle maps: town or village, town
+  quarter, castle, tower, tavern or building, ship, dungeon (also sewers), crypt or catacomb, cave (also the
+  Underdark), ruin, outdoor encounter (also graveyard, army camp, siege camp and arena) and regional or travel map.
+  Generating again gives another variant; the same seed gives the same map on every device. Dark, evening and night
+  maps get suitable lighting when applied. With a language model, “Design map with AI …” picks the kind of map and its
+  settings and lets the generators do the rest.
+- **Travel maps.** Four scales from local area to continent, styles colour, parchment ink and **illustrated** (painted
+  trees, mountain ranges, places as picture symbols, names on banners), rivers that flow downhill, mountain ranges
+  with passes, settlements by rank linked by roads, invented names, compass rose, scale bar and cartouche. New
+  templates “Coastal realm” and “Regarion” (an illustrated continent).
+- **Hex grid and travel.** Maps can use a hex grid (flat side or point up); tokens snap to the cells. On travel maps
+  the ruler shows miles, km and travel time, and the **Travel** tool (key R) plans routes with pace, 2014 or 2024
+  rules and “Follow roads”, with day markers on the map. Clicking a settlement offers “Generate town map” and later
+  “Open town map”.
+- **“Follow me” displays.** A link each for the game table and the player display that always shows the campaign you
+  currently have open; kiosk devices can follow an account instead of a fixed campaign.
+- **Map builder:** curved and round walls that look hand-built, irregular moats, wall thickness for massive masonry,
+  railings (stop movement, leave sight clear), ship hulls built from bow, midship sections and stern with decks as
+  floors, a castle kit whose towers, gates and buildings snap onto walls, fields of curved strips with hedges, walls
+  or fences, and roofs that block light and sight in play.
+- **Animated water on the table** in ink style with waves and foam rings around rocks; animations follow a budget
+  per kind, so large maps stay smooth on small kiosk devices.
+- New templates: dockside tavern, market square, hilltop castle, wizard tower, boarding fight, cult temple and forest
+  camp. Castle, tower and the travel maps are built when loaded, so their names follow the interface language.
+
+### Changed
+
+- Uploaded HTML, SVG and XML files open in an isolated view without scripts; `.js`, `.css` and `.wasm` files are only
+  downloaded.
+- A stored key of an AI service or BasaltNotes belongs to its address: after changing the address, enter the key
+  again.
+- A very old kiosk that was paired via QR code without a device key has to be paired once more.
+
+### Fixed
+
+- The map type “Travel/world map” was not translated.
+- Light leaked through the joints of curved walls; water at the map edge showed a bright band.
+
 ## [0.62.0] – 2026-11-28
 
 ### Added

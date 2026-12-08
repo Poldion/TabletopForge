@@ -1,5 +1,5 @@
 // Bereich „Bildschirme“: Spieltisch und Spieler-Display an einer Stelle steuern.
-import { h, byOrder, bindInput, toast } from './util.js';
+import { h, fill, byOrder, bindInput, toast, api, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { createKioskAdmin } from './kiosk-admin.js';
 import { createWledCard } from './wled-admin.js';
@@ -37,6 +37,114 @@ export function tableSummary(st) {
   return `${st.maps[t.mapId].name}${t.blackout ? tr(' (verdunkelt)') : ''}`;
 }
 
+/** Zeile mit Link: Öffnen, Adresse, Kopieren (und weitere Knöpfe, z.B. QR-Code). */
+function linkRow(path, label, ...extra) {
+  const url = location.origin + path;
+  return h(
+    'div.row',
+    { style: { marginTop: '6px' } },
+    h('a.btn.small.primary', { href: path, target: '_blank' }, icon('external'), ' ', label),
+    h('code.small', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, url),
+    h('button.small', {
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          toast(tr('Adresse kopiert'));
+        } catch {
+          prompt(tr('Adresse kopieren:'), url);
+        }
+      },
+    }, icon('copy'), tr(' Kopieren')),
+    ...extra,
+  );
+}
+
+/**
+ * „Folgt mir“-Links: Spieltisch bzw. Spieler-Display zeigen damit immer die Kampagne, die du (dein Konto) gerade in der
+ * Spielleitung geöffnet hast – öffnest du eine andere, wechseln sie mit. Baut sich auf, sobald der Server antwortet.
+ * compact: nur die beiden Adressen (Einstellungen der Kampagne); sonst mit QR-Code, Erklärung und „Neue Links“.
+ * sync: hält „Zeigt gerade“ aktuell (Wechsel in einem anderen Tab oder auf einem anderen Gerät).
+ */
+export function followLinks({ compact = false, sync = null } = {}) {
+  const el = h('div');
+  let info = null;
+  let failed = false;
+  let qrFor = null; // 'table' | 'player': aufgeklappter QR-Code
+  const path = (page) => `/${page}.html?follow=${encodeURIComponent(info.token)}`;
+  const render = () => {
+    if (!info) return fill(el, failed ? h('p.small.muted', tr('„Folgt mir“-Links sind gerade nicht verfügbar.')) : null);
+    if (compact) {
+      const rows = [
+        ['table', tr('Spieltisch – folgt mir')],
+        ['player', tr('Spieler-Display – folgt mir')],
+      ];
+      return fill(el, rows.map(([page, label]) => h('div.row', h('span', { style: { width: '220px' } }, label), h('a', { href: path(page), target: '_blank' }, location.origin + path(page)))));
+    }
+    const qrButton = (page) => h('button.small', { class: qrFor === page ? 'active' : '', title: tr('QR-Code zum Öffnen auf einem Tablet oder Handy'), onclick: () => ((qrFor = qrFor === page ? null : page), render()) }, tr('QR-Code'));
+    const renew = async () => {
+      if (!(await confirm2(tr('Neue „folgt mir“-Links erzeugen? Die bisherigen gelten dann sofort nicht mehr – Anzeigen, die sie nutzen, brauchen den neuen Link. Kiosk-Geräte, die dir folgen, übernehmen ihn von selbst.')))) return;
+      try {
+        info = await api('POST', '/api/follow/renew');
+        subscribe();
+        render();
+        toast(tr('Neue Links erzeugt'));
+      } catch (err) {
+        toast(err.message);
+      }
+    };
+    fill(
+      el,
+      h('p.small.muted', tr('Diese Links zeigen immer die Kampagne, die du gerade in der Spielleitung geöffnet hast – öffnest du eine andere, wechseln die Anzeigen mit. Ideal für fest eingerichtete Bildschirme.')),
+      [
+        ['table', tr('Spieltisch (liegender TV)')],
+        ['player', tr('Spieler-Display')],
+      ].map(([page, label]) => [h('div.small', { style: { marginTop: '10px' } }, label), linkRow(path(page), tr('Öffnen'), qrButton(page))]),
+      qrFor
+        ? h(
+            'div.rules-access',
+            h('img.rules-access-qr', { src: `/api/follow/qr.svg?page=${qrFor}&t=${encodeURIComponent(info.token)}`, alt: tr('QR-Code') }),
+            h('div.small.muted', { style: { flex: 1, minWidth: '160px' } }, tr('Mit dem Gerät scannen, das die Anzeige zeigen soll (z.B. ein Tablet als Spieler-Display).')),
+          )
+        : null,
+      h(
+        'div.small',
+        { style: { marginTop: '8px' } },
+        info.state === 'ok' ? tr('Zeigt gerade: {campaign}', { campaign: info.campaign }) : tr('Zeigt gerade nichts – die Anzeigen warten, bis eine Kampagne geöffnet wird.'),
+      ),
+      h(
+        'p.small.muted',
+        info.open
+          ? tr('Ohne Konten gibt es einen gemeinsamen Link: Er folgt der Kampagne, die zuletzt jemand in der Spielleitung geöffnet hat.')
+          : tr('Links deines Kontos „{name}“. Ein neues Gerät muss trotzdem einmal per QR-Code freigegeben werden.', { name: info.account || '' }),
+      ),
+      h('div.row', h('button.small', { onclick: renew, title: tr('Bisherige „folgt mir“-Links ungültig machen') }, icon('rotateRight'), tr(' Neue Links erzeugen'))),
+    );
+  };
+  // „Zeigt gerade“ live: der Socket dieser Seite meldet sich wie eine Anzeige für Wechsel an
+  const onTarget = (r) => {
+    if (!el.isConnected) return sync.socket.off('follow-target', onTarget);
+    if (!info || r.state === 'unknown') return;
+    Object.assign(info, { state: r.state, campaignId: r.campaignId, campaign: r.campaign });
+    render();
+  };
+  const subscribe = () => {
+    if (!sync || !info) return;
+    sync.socket.off('follow-target', onTarget).on('follow-target', onTarget);
+    sync.socket.emit('follow', info.token, onTarget);
+  };
+  // Nach einer Wiederverbindung neu anmelden (der Server kennt die alte Verbindung nicht mehr)
+  const onConnect = () => (el.isConnected ? subscribe() : sync.socket.off('connect', onConnect));
+  sync?.socket.on('connect', onConnect);
+  api('GET', '/api/follow')
+    .then((r) => {
+      info = r;
+      subscribe();
+    })
+    .catch(() => (failed = true))
+    .finally(render);
+  return el;
+}
+
 /**
  * @param {{ sync: import('./sync.js').Sync, cid: string, getLayout: () => string, setLayout: (l: string) => void, centerTv: () => void }} ctx
  */
@@ -48,25 +156,9 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
   const text = h('textarea', { rows: 5, placeholder: tr('Vorlesetext, Inschrift, Brief … (Markdown)') });
   bindInput(text, () => S().display.player.text, (v) => sync.set(['display', 'player', 'text'], v), { debounceMs: 300 });
 
-  const link = (path, label) => {
-    const url = location.origin + path;
-    return h(
-      'div.row',
-      { style: { marginTop: '6px' } },
-      h('a.btn.small.primary', { href: path, target: '_blank' }, icon('external'), ' ', label),
-      h('code.small', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, url),
-      h('button.small', {
-        onclick: async () => {
-          try {
-            await navigator.clipboard.writeText(url);
-            toast(tr('Adresse kopiert'));
-          } catch {
-            prompt(tr('Adresse kopieren:'), url);
-          }
-        },
-      }, icon('copy'), tr(' Kopieren')),
-    );
-  };
+  const link = linkRow;
+  // Bleibt beim Neuaufbau der Seite erhalten (lädt einmal vom Server)
+  const follow = followLinks({ sync });
 
   const statusDot = (on) => h('span.status-dot', { class: on ? 'on' : '' });
 
@@ -164,6 +256,8 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
             h('div.small.muted', tr('Bilder und Lore zeigst du am schnellsten im Spiel über das Karten-Panel.')),
             link(`/player.html?c=${cid}`, tr('Spieler-Display öffnen')),
           ),
+
+          h('div.card', h('h3', icon('user'), tr(' Folgt mir')), follow),
 
           h(
             'div.card',

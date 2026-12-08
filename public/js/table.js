@@ -3,14 +3,15 @@ import { $, param, api } from './util.js';
 import { Sync, touches } from './sync.js';
 import { MapRenderer, gridOf, snapViewCenter } from './maprender.js';
 import { cellDevicePxXY } from '/shared/calibration.js';
-import { setupDisplayChrome, connectionBadge, loadingScreen, pauseScreen } from './display.js';
+import { setupDisplayChrome, connectionBadge, loadingScreen, pauseScreen, displayCampaign, connectDisplay } from './display.js';
 import { savedTableView } from './table-view.js';
 import { followCampaignLanguage, tr } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
 
 const canvas = $('#canvas');
-const campaignId = param('c');
 setupDisplayChrome();
+// Feste Kampagne (?c=…) oder die, die die Spielleitung gerade offen hat (?follow=…, sonst Warteschirm)
+const campaignId = param('calibrate') ? null : await displayCampaign();
 
 /** CSS-Pixel pro Gerätepixel – bevorzugt aus der hinterlegten Auflösung abgeleitet. */
 function cssPerDevicePx(t) {
@@ -74,7 +75,7 @@ async function runTable() {
   const PAUSE_ENTER_MS = 2600;
   let blackoutTimer = null;
   const sync = new Sync(campaignId, 'table');
-  await sync.connect();
+  await connectDisplay(sync);
   // Anzeigen sprechen die Sprache der Kampagne (in der Spielleitung unter „Kampagne“ einstellbar)
   followCampaignLanguage(sync.state.display);
   useCampaignUnits(sync.state);

@@ -15,7 +15,9 @@ import glob
 import html
 import json
 import os
+import re
 import secrets
+import shlex
 import shutil
 import socket
 import subprocess
@@ -515,8 +517,10 @@ def display_mode(cfg):
 def write_browser_env(cfg):
     engine, gpu, flags, mode, fps = browser_settings(cfg)
     os.makedirs(RUN, exist_ok=True)
+    # Das Startskript liest die Datei mit „.“ ein: jeden Wert für die Shell quoten, nie roh einsetzen
+    values = {"KIOSK_ENGINE": engine, "KIOSK_GPU": gpu, "KIOSK_MODE": mode, "KIOSK_FPS": fps, "KIOSK_EXTRA_FLAGS": flags}
     with open(os.path.join(RUN, "browser.env"), "w", encoding="utf-8") as f:
-        f.write(f'KIOSK_ENGINE={engine}\nKIOSK_GPU={gpu}\nKIOSK_MODE="{mode}"\nKIOSK_FPS="{fps}"\nKIOSK_EXTRA_FLAGS="{flags}"\n')
+        f.write("".join(f"{k}={shlex.quote(str(v))}\n" for k, v in values.items()))
     return f"{engine}, GPU {gpu}, Modus {mode or 'TV-Vorgabe'}, Bildrate {fps or 'Vorgabe'}"
 
 
@@ -618,6 +622,17 @@ def heartbeat(cfg):
     return result
 
 
+HOSTNAME_RE = re.compile(r"[A-Za-z0-9-]{0,63}")
+COUNTRY_RE = re.compile(r"[A-Z]{2}|00")
+# HDMI-Modus für die Kernel-Kommandozeile (video=…), z.B. 1920x1080@60 – nichts, was weitere Parameter anhängen könnte
+OUTPUT_MODE_RE = re.compile(r"auto|\d{3,4}x\d{3,4}M?R?(@\d{2,3})?[ieDd]?")
+
+
+def valid_server_url(url):
+    """Nur http(s)-Adressen ohne Leer-, Anführungs- und Steuerzeichen (die Adresse steht auch in der Startseite)."""
+    return isinstance(url, str) and len(url) <= 200 and re.fullmatch(r"https?://[^\s\"'\\<>`]+", url) is not None
+
+
 def merge_desired(cfg, desired):
     """Gewünschte Einstellungen übernehmen; leere Passwörter behalten das bisherige."""
     old_psk = {w.get("ssid"): w.get("psk") for w in cfg.get("wifi", [])}
@@ -629,11 +644,16 @@ def merge_desired(cfg, desired):
             entry["psk"] = psk
         wifi.append(entry)
     new = dict(cfg)
+    # Werte vom Server nur in der erwarteten Form übernehmen (sie landen in Systembefehlen, Dateien und der Startseite);
+    # sonst bleibt der bisherige Wert
+    server_url = desired.get("serverUrl")
+    hostname = desired.get("hostname", cfg.get("hostname", ""))
+    country = desired.get("country")
     new.update({
         "rev": int(desired.get("rev", cfg.get("rev", 0))),
-        "serverUrl": desired.get("serverUrl") or cfg.get("serverUrl", ""),
-        "hostname": desired.get("hostname", cfg.get("hostname", "")),
-        "country": desired.get("country") or cfg.get("country", "DE"),
+        "serverUrl": server_url if valid_server_url(server_url) else cfg.get("serverUrl", ""),
+        "hostname": hostname if isinstance(hostname, str) and HOSTNAME_RE.fullmatch(hostname) else cfg.get("hostname", ""),
+        "country": country if isinstance(country, str) and COUNTRY_RE.fullmatch(country) else cfg.get("country", "DE"),
         "wifi": wifi,
         "monitor": desired.get("monitor", cfg.get("monitor")),
         "browser": desired.get("browser") or cfg.get("browser") or DEFAULTS["browser"],
@@ -654,7 +674,9 @@ def has_connection():
 
 
 def output_mode(cfg):
-    return ((cfg.get("monitor") or {}).get("output") or "auto").strip()
+    """HDMI-Modus aus den Monitordaten; alles, was nicht wie ein Modus aussieht, gilt als „auto“."""
+    mode = str((cfg.get("monitor") or {}).get("output") or "auto").strip()
+    return mode if OUTPUT_MODE_RE.fullmatch(mode) else "auto"
 
 
 def cmdline_files():
@@ -727,12 +749,34 @@ def write_hotspot_info(ap_ssid, ap_psk, reason):
         log("Hotspot-Info nicht gespeichert:", exc)
 
 
+HOTSPOT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"  # ohne leicht verwechselbare Zeichen (l/1, o/0, i)
+
+
+def hotspot_password(cfg):
+    """Zufälliges Passwort des Einrichtungs-Hotspots (einmal erzeugt, bleibt in kiosk.json wie der Geräteschlüssel).
+
+    12 Zeichen in Dreiergruppen, gut vom TV abzutippen. Ändert cfg, damit es beim Speichern über die Einrichtungsseite
+    erhalten bleibt.
+    """
+    pw = cfg.get("apPassword")
+    if isinstance(pw, str) and 12 <= len(pw) <= 63:
+        return pw
+    raw = "".join(secrets.choice(HOTSPOT_CHARS) for _ in range(12))
+    pw = "-".join(raw[i:i + 3] for i in range(0, 12, 3))
+    cfg["apPassword"] = pw
+    try:
+        write_config(cfg)
+    except OSError as exc:
+        log("Hotspot-Passwort nicht gespeichert:", exc)  # gilt dann bis zum nächsten Start
+    return pw
+
+
 def setup_mode(cfg, reason):
     """Hotspot mit Einrichtungsseite öffnen, bis gespeichert wird oder die Zeit abläuft.
 
     Rückgabe: True, wenn neue Einstellungen gespeichert wurden.
     """
-    ap_ssid, ap_psk = setup_ap.ap_credentials(device_id())
+    ap_ssid, ap_psk = setup_ap.ap_credentials(device_id(), hotspot_password(cfg))
     log("Einrichtungsmodus:", reason, "– Hotspot", ap_ssid)
     networks = setup_ap.scan_networks()
     state = {"cfg": cfg}
@@ -744,7 +788,13 @@ def setup_mode(cfg, reason):
     try:
         setup_ap.start_ap(ap_ssid, ap_psk)
     except RuntimeError as exc:
-        log(exc)
+        # Hotspot ließ sich nicht starten (z.B. WLAN-Chip ohne AP-Modus, wie beim Orange Pi Zero 2W). NICHT einfach
+        # aussteigen: für den AP-Versuch wurde das Client-WLAN schon getrennt – ohne Aufräumen bliebe das Gerät OHNE
+        # Netz und ohne Einrichtungsseite zurück (schwarzer Schirm / keine IP). Also halb angelegten AP entfernen und
+        # das Client-WLAN wiederherstellen, dann läuft der normale Verbindungsversuch weiter.
+        log("Einrichtungs-Hotspot konnte nicht gestartet werden:", exc)
+        setup_ap.stop_ap()
+        apply_wifi(cfg)
         return False
     portal = setup_ap.Portal(lambda: state["cfg"], networks, device_id(), on_save).start()
     write_hotspot_info(ap_ssid, ap_psk, reason)

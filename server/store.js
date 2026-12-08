@@ -148,8 +148,19 @@ function scheduleSave(id) {
 function saveNow(id) {
   const st = cache.get(id);
   if (!st) return;
-  fs.mkdirSync(uploadsDir(id), { recursive: true });
-  writeAtomic(path.join(campaignDir(id), 'campaign.json'), JSON.stringify(st));
+  // Läuft meist im Timer: ein Fehler (Platte voll, Zustand zu groß für JSON) darf den Server nicht beenden –
+  // die bisherige Datei bleibt dann erhalten.
+  try {
+    fs.mkdirSync(uploadsDir(id), { recursive: true });
+    writeAtomic(path.join(campaignDir(id), 'campaign.json'), JSON.stringify(st));
+  } catch (err) {
+    console.error(`Campaign ${id} could not be saved:`, err.message);
+    try {
+      fs.rmSync(path.join(campaignDir(id), `campaign.json.${process.pid}.tmp`), { force: true });
+    } catch {
+      /* nichts aufzuräumen */
+    }
+  }
 }
 
 export function flushAll() {

@@ -168,6 +168,11 @@ Ablauf:
 Öffnet der Pi seinen Einrichtungs-Hotspot, schreibt er Name und Passwort zusätzlich in
 **`kiosk-hotspot.txt`** auf die SD-Karte (Laufwerk „bootfs“ am PC).
 
+Das Passwort ist zufällig (12 Zeichen in Dreiergruppen, z. B. `k7m-pqr-2st-9wx`). Der Pi erzeugt es beim ersten Öffnen
+des Hotspots und speichert es in `kiosk.json` (`apPassword`) – danach bleibt es gleich. Wer ein eigenes Passwort möchte,
+trägt dort 12 bis 63 Zeichen ein. (Ältere Kiosk-Software leitete das Passwort aus der Geräte-ID ab, die im Hotspot-Namen
+teilweise sichtbar ist.)
+
 ## Fehlersuche ohne Bildschirm-Zugriff
 
 Weil das System im RAM läuft, sind Logs nach einem Neustart weg. Für die Fehlersuche:

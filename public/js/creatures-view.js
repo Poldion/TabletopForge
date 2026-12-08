@@ -1,5 +1,5 @@
 // Bereich „Kreaturen“: NPC- und Monster-Kartei mit Statblöcken, Hintergrund und Import.
-import { h, fill, uid, bindInput, sortBy, byOrder, fileUrl, uploadFiles, api, toast } from './util.js';
+import { h, fill, uid, bindInput, sortBy, byOrder, fileUrl, uploadFiles, api, toast, rawHtml } from './util.js';
 import { ABILITIES, SIZES, abilityMod, fmtMod, newCreature, parseStatblock, fromOpen5e, renderStatblock } from './statblock.js';
 import { toEnglishQuery, germanName, CREATURE_TYPES, CR_STEPS, crLabel } from './monster-names-de.js';
 import { generateNpc, npcName, npcBackground, templateForRole, ROLLERS, FIELD_LABELS, PEOPLES, GENDERS, ROLES, STAT_TEMPLATES, PEOPLE_LABELS_ALL } from './npc-gen.js';
@@ -267,7 +267,7 @@ function portraitPicker({ drawn = 4, libMax = 10 } = {}) {
         h(
           'button.npc-face',
           { type: 'button', class: i === chosen ? 'active' : '', title: e.kind === 'lib' ? `${RACE_LABELS[e.p.race] || e.p.race} – ${e.p.credit}` : tr('Gezeichnetes Porträt'), onclick: () => ((chosen = i), render()) },
-          e.kind === 'lib' ? h('img', { src: e.p.url, alt: '', loading: 'lazy' }) : h('span', { innerHTML: e.svg }),
+          e.kind === 'lib' ? h('img', { src: e.p.url, alt: '', loading: 'lazy' }) : h('span', { innerHTML: rawHtml(e.svg) }),
         ),
       ),
       h('button.npc-face.none', { type: 'button', class: chosen === -1 ? 'active' : '', title: tr('Ohne Bild'), onclick: () => ((chosen = -1), render()) }, tr('kein Bild')),

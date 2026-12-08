@@ -7,6 +7,8 @@ import { spellEffect } from './spellfx.js';
 import { visibilityPolygon } from './visibility.js';
 import { floorMap } from './floors.js';
 import { wallsWithDoors, doorState, drawDoor, drawLabel } from './doors.js';
+import { isHex, hexGeom, snapHex, traceHexGrid, forHexesIn, hexCorners } from './hexgrid.js';
+import { rulerLines, fmtMiles, fmtDays, FT_PER_MI } from './travel.js';
 
 // Wie viele Karten der Spieltisch mit ihren vorbereiteten Kacheln behält (je etwa ein bis zwei Bildschirme groß)
 const TILE_SETS = 3;
@@ -23,7 +25,12 @@ const FOG_SOFT_CELLS = 1.5;
  */
 export function gridOf(map) {
   const g = { size: 70, offsetX: 0, offsetY: 0, feet: 5, show: true, color: '#000000', opacity: 0.35, cols: 0, rows: 0, ...(map?.grid || {}) };
-  if (g.cols > 0 && g.rows > 0 && map?.width > 0 && map?.height > 0) {
+  // Sechsecke (hexgrid.js): Größe = Abstand der Feldmitten, Spalten/Zeilen gelten nicht. Reisekarten rechnen in
+  // Meilen je Feld (unit 'mi', per) – feet folgt daraus, damit Licht und Zauberradien den richtigen Maßstab haben.
+  if (g.unit === 'mi' && Number(g.per) > 0) g.feet = g.per * FT_PER_MI;
+  if (isHex(g)) {
+    g.sizeX = g.sizeY = g.size;
+  } else if (g.cols > 0 && g.rows > 0 && map?.width > 0 && map?.height > 0) {
     g.sizeX = (map.width - g.offsetX) / g.cols;
     g.sizeY = (map.height - g.offsetY) / g.rows;
     g.size = (g.sizeX + g.sizeY) / 2;
@@ -40,7 +47,7 @@ export function gridOf(map) {
  */
 export function snapViewCenter(map, cx, cy, extW, extH) {
   const g = gridOf(map);
-  if (!(g.sizeX > 0) || !(g.sizeY > 0)) return { cx, cy };
+  if (!(g.sizeX > 0) || !(g.sizeY > 0) || isHex(g)) return { cx, cy };
   const left = Math.round((cx - extW / 2 - g.offsetX) / g.sizeX) * g.sizeX + g.offsetX;
   const top = Math.round((cy - extH / 2 - g.offsetY) / g.sizeY) * g.sizeY + g.offsetY;
   return { cx: left + extW / 2, cy: top + extH / 2 };
@@ -56,6 +63,8 @@ export const feetToPx = (map, feet) => {
 /** Rastet einen Punkt auf Feldmitte (ungerade Größe) bzw. Kreuzung (gerade Größe) ein. */
 export function snapPoint(map, x, y, size = 1) {
   const g = gridOf(map);
+  // Sechsecke: immer auf die Feldmitte (auch große Figuren)
+  if (isHex(g)) return snapHex(g, x, y);
   const even = Math.round(size) % 2 === 0 && size >= 1;
   const ox = even ? 0 : g.sizeX / 2;
   const oy = even ? 0 : g.sizeY / 2;
@@ -443,13 +452,37 @@ export class MapRenderer {
       el.setAttribute('cy', p.y);
       el.setAttribute('r', lw * 1.6);
     }
-    // Beschriftung neben dem Endpunkt, gedreht wie die Karte (auf dem Tisch von der richtigen Seite lesbar)
-    const fs = Math.max(18, cell * 0.5);
-    text.setAttribute('x', b.x + fs * 0.6);
-    text.setAttribute('y', b.y - fs * 0.6);
+    // Beschriftung neben dem Endpunkt, gedreht wie die Karte (auf dem Tisch von der richtigen Seite lesbar).
+    // Reisekarten: Strecke, darunter Reisezeit und Felder (r.cells/r.mi schickt die DM-Ansicht mit)
+    const lines = rulerLines(r, dist);
+    const fs = Math.max(18, cell * (r.mi != null ? 0.32 : 0.5));
+    const lh = fs * 1.15;
     text.setAttribute('font-size', fs);
     text.setAttribute('transform', `rotate(${this.view.rotation || 0} ${b.x} ${b.y})`);
-    text.textContent = dist(r.ft);
+    text.textContent = '';
+    const spans = lines.map((l) => {
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+      t.textContent = l;
+      text.appendChild(t);
+      return t;
+    });
+    // Im sichtbaren Bereich halten: in Leserichtung rechts vom Endpunkt, sonst links; oberhalb, sonst darunter
+    const w = Math.max(...spans.map((t, i) => t.getComputedTextLength?.() || lines[i].length * fs * 0.55));
+    const rot = ((this.view.rotation || 0) * Math.PI) / 180;
+    const inside = (dx, dy) => {
+      const x = b.x + dx * Math.cos(rot) - dy * Math.sin(rot);
+      const y = b.y + dx * Math.sin(rot) + dy * Math.cos(rot);
+      return x >= 4 && x <= this.width - 4 && y >= 4 && y <= this.height - 4;
+    };
+    const gap = fs * 0.6;
+    const right = inside(gap + w, -gap) || !inside(-gap - w, -gap);
+    const up = inside(right ? gap + w : -gap - w, -gap - lh * lines.length);
+    text.setAttribute('text-anchor', right ? 'start' : 'end');
+    const y0 = up ? b.y - gap - lh * (lines.length - 1) : b.y + gap + fs;
+    spans.forEach((t, i) => {
+      t.setAttribute('x', right ? b.x + gap : b.x - gap);
+      t.setAttribute('y', y0 + i * lh);
+    });
   }
 
   /** Zusätzliche Ebenen über der Karte (zum Einhängen neben die Canvas). */
@@ -706,7 +739,7 @@ export class MapRenderer {
   baseKeyOf(map, img) {
     const v = this.view;
     const below = Object.values(map.drawings || {}).filter((d) => (d.layer || 'above') === 'below' && d.vis !== 'dm').map((d) => `${d.id}:${JSON.stringify(d).length}`).join();
-    return [img.src, decodedImages.has(img) ? 1 : 0, this.canvas.width, this.canvas.height, v.cx, v.cy, v.scale, v.rotation, v.aspect, JSON.stringify(map.doors || 0), JSON.stringify(gridOf(map)), JSON.stringify(map.labels || 0), JSON.stringify(map.aoes || 0), below].join('|');
+    return [img.src, decodedImages.has(img) ? 1 : 0, this.canvas.width, this.canvas.height, v.cx, v.cy, v.scale, v.rotation, v.aspect, JSON.stringify(map.doors || 0), JSON.stringify(gridOf(map)), JSON.stringify(map.labels || 0), JSON.stringify(map.aoes || 0), below, this.travelShown(map) ? JSON.stringify(map.travel) : 0].join('|');
   }
 
   /**
@@ -926,6 +959,7 @@ export class MapRenderer {
           for (const d of Object.values(map.doors || {})) drawDoor(b, d, { dm: this.dmLook });
           const g = gridOf(map);
           if (g.show && g.size > 4) this.drawGrid(b, map, W, H);
+          if (this.travelShown(map)) this.drawTravel(b, map);
           this.drawDrawings(b, map, 'below');
           for (const l of Object.values(map.labels || {})) drawLabel(b, l, { dm: this.dmLook });
           for (const aoe of Object.values(map.aoes || {})) this.drawAoe(b, map, aoe);
@@ -1032,6 +1066,19 @@ export class MapRenderer {
     ctx.globalAlpha = g.opacity ?? 0.35;
     ctx.strokeStyle = g.color || '#000';
     ctx.lineWidth = Math.max(1 / this.view.scale, g.size / 60);
+    if (isHex(g)) {
+      // Sechsecke: nur innerhalb des Kartenbilds, Pfad aus dem Zwischenspeicher. Winzige Felder (unter 5 Pixeln auf dem
+      // Bildschirm oder zu viele) zeichnet niemand mehr sinnvoll – das würde nur die Anzeige lahmlegen.
+      const path = g.size * this.view.scale >= 5 ? this.hexPath(g, W, H) : null;
+      if (path) {
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        ctx.clip();
+        ctx.stroke(path);
+      }
+      ctx.restore();
+      return;
+    }
     ctx.beginPath();
     const startX = ((g.offsetX % g.sizeX) + g.sizeX) % g.sizeX;
     const startY = ((g.offsetY % g.sizeY) + g.sizeY) % g.sizeY;
@@ -1044,6 +1091,102 @@ export class MapRenderer {
       ctx.lineTo(W, y);
     }
     ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Linien eines Sechseckrasters als Path2D – nur der sichtbare Teil der Karte (auf zwei Felder gerundet), gemerkt,
+   * bis sich Raster oder Ausschnitt ändern. So kostet ein Neuzeichnen der Kartenebene (Figur zieht) nur das
+   * Nachziehen der Linien, nicht das Berechnen; die schlanke Tischfassung zeichnet die Kartenebene ohnehin nur bei
+   * einem neuen Ausschnitt.
+   */
+  hexPath(g, W, H) {
+    const pts = [[0, 0], [this.width, 0], [0, this.height], [this.width, this.height]].map(([x, y]) => this.screenToMap(x, y));
+    const q = g.size * 2;
+    const x0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.x)) / q) * q);
+    const y0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y)) / q) * q);
+    const x1 = Math.min(W, Math.ceil(Math.max(...pts.map((p) => p.x)) / q) * q);
+    const y1 = Math.min(H, Math.ceil(Math.max(...pts.map((p) => p.y)) / q) * q);
+    const key = [g.size, g.orient, g.offsetX, g.offsetY, x0, y0, x1, y1].join('|');
+    if (this.hexCache?.key !== key) {
+      // höchstens etwa 60 000 Felder (ein voller Bildschirm mit Feldern von gut 5 Pixeln)
+      const many = ((x1 - x0) / (0.866 * g.size)) * ((y1 - y0) / (0.866 * g.size)) > 60000;
+      const path = many ? null : new Path2D();
+      if (path) traceHexGrid(g, path, x0, y0, x1, y1);
+      this.hexCache = { key, path };
+    }
+    return this.hexCache.path;
+  }
+
+  /** Reiseroute (DM-Werkzeug „Reise“): für den DM immer, auf Tisch und Spieler-Display nur, wenn sie gezeigt wird. */
+  travelShown(map) {
+    const t = map?.travel;
+    return !!(t?.path?.length > 0 && (this.dmLook || t.shown));
+  }
+
+  /** Reiseroute mit Wegpunkten, Tagesmarken („Ende Tag n“) und Gesamtstrecke am Ziel. */
+  drawTravel(ctx, map) {
+    const t = map.travel;
+    const g = gridOf(map);
+    const s = this.view.scale || 1;
+    const w = Math.max(3 / s, g.size / 18);
+    const line = (pts) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    };
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    line(t.path);
+    ctx.strokeStyle = 'rgba(25, 16, 6, 0.8)';
+    ctx.lineWidth = w * 2;
+    ctx.stroke();
+    ctx.setLineDash([w * 2.4, w * 1.6]);
+    ctx.strokeStyle = t.blocked ? '#ef5350' : '#ffd54a';
+    ctx.lineWidth = w;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const [x, y] of t.wps || []) {
+      ctx.beginPath();
+      ctx.arc(x, y, w * 1.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd54a';
+      ctx.fill();
+      ctx.lineWidth = w * 0.5;
+      ctx.strokeStyle = '#2a1d0b';
+      ctx.stroke();
+    }
+    const fs = Math.max(13 / s, g.size / 6);
+    ctx.font = `bold ${fs}px Georgia, serif`;
+    ctx.textBaseline = 'middle';
+    const tag = (x, y, text, fillStyle) => {
+      ctx.lineWidth = fs * 0.28;
+      ctx.strokeStyle = 'rgba(20, 14, 6, 0.9)';
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = fillStyle;
+      ctx.fillText(text, x, y);
+    };
+    for (const [x, y, day] of t.marks || []) {
+      // Lagerplatz am Ende eines Reisetags: Kreis mit der Nummer des Tags, daneben „Ende Tag n“
+      ctx.beginPath();
+      ctx.arc(x, y, fs * 0.75, 0, Math.PI * 2);
+      ctx.fillStyle = '#2a1d0b';
+      ctx.fill();
+      ctx.lineWidth = w * 0.6;
+      ctx.strokeStyle = '#ffd54a';
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd54a';
+      ctx.fillText(String(day), x, y + fs * 0.04);
+      ctx.textAlign = 'left';
+      tag(x + fs * 1.05, y, tr('Ende Tag {n}', { n: day }), '#fff3cf');
+    }
+    const end = t.path[t.path.length - 1];
+    if (t.total && end) {
+      // Gesamtstrecke am Ziel – nahe dem rechten Rand links davon
+      const right = end[0] > (map.width || Infinity) * 0.75;
+      ctx.textAlign = right ? 'right' : 'left';
+      tag(end[0] + (right ? -fs : fs), end[1] - fs * 1.1, `${fmtMiles(t.total.mi)} · ${fmtDays(t.blocked ? Infinity : t.total.days)}`, t.blocked ? '#ffb4a8' : '#ffd54a');
+    }
     ctx.restore();
   }
 
@@ -1060,7 +1203,17 @@ export class MapRenderer {
       const y1 = Math.ceil((aoe.y + size - g.offsetY) / g.sizeY);
       ctx.fillStyle = color;
       ctx.globalAlpha = 0.28;
-      for (let cx = x0; cx <= x1; cx++) {
+      if (isHex(g)) {
+        // Sechsecke: Felder, deren Mitte im Bereich liegt
+        const k = hexGeom(g);
+        ctx.beginPath();
+        forHexesIn(k, aoe.x - size, aoe.y - size, aoe.x + size, aoe.y + size, (q, r, x, y) => {
+          if (!inAoe(map, aoe, x, y)) return;
+          hexCorners(k, x, y, 0.94).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+          ctx.closePath();
+        });
+        ctx.fill();
+      } else for (let cx = x0; cx <= x1; cx++) {
         for (let cy = y0; cy <= y1; cy++) {
           const px = cx * g.sizeX + g.offsetX;
           const py = cy * g.sizeY + g.offsetY;

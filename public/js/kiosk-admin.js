@@ -27,6 +27,7 @@ export function createKioskAdmin(sync, cid) {
   const el = h('div');
   let kiosks = [];
   let campaigns = [];
+  let followTargets = []; // wem ein Kiosk folgen kann: Konten (ohne Konten: das gemeinsame Ziel „*“)
   let updates = []; // hochgeladene Update-Pakete (neueste zuerst)
   let uploading = null; // Fortschritt beim Hochladen eines Pakets (0–100)
   let globalTable = null; // globale Kalibrierung als Vorlage für eigene Monitordaten
@@ -199,7 +200,11 @@ export function createKioskAdmin(sync, cid) {
         h('button.small', {
           class: testing ? 'active' : '',
           title: tr('Testmuster mit 10-Felder-Linie auf diesem Gerät anzeigen'),
-          onclick: () => put(k.id, { display: { campaignId: k.display.campaignId, mode: testing ? 'table' : 'calibrate' } }),
+          // Zuweisung bleibt erhalten (folgt sie nachweislich einem gelöschten Konto, fällt sie weg)
+          onclick: () => {
+            const gone = k.display.follow && followTargets.length && !followTargets.some((f) => f.owner === k.display.follow);
+            put(k.id, { display: { campaignId: k.display.campaignId, follow: gone ? null : k.display.follow || null, mode: testing ? 'table' : 'calibrate' } });
+          },
         }, icon('ruler'), testing ? tr(' Testmuster beenden') : tr(' Testmuster zeigen')),
         measured,
         h('button.small', {
@@ -367,14 +372,32 @@ export function createKioskAdmin(sync, cid) {
   const card = (k) => {
     const name = h('input', { value: k.name, style: { fontWeight: 'bold', maxWidth: '260px' } });
     name.addEventListener('change', () => put(k.id, { name: name.value }));
-    const campSel = h('select', h('option', { value: '' }, tr('– keine Kampagne –')), ...campaigns.map((c) => h('option', { value: c.id, selected: c.id === k.display.campaignId }, c.name)));
+    // Feste Kampagne oder „folgt …“: dann zeigt der Kiosk, was dieses Konto gerade in der Spielleitung offen hat
+    const following = k.display.follow || null;
+    const followOption = (owner, account) =>
+      h('option', { value: `follow:${owner}`, selected: owner === following }, account ? tr('folgt {name}', { name: account }) : tr('folgt der Spielleitung (zuletzt geöffnete Kampagne)'));
+    const campSel = h(
+      'select',
+      h('option', { value: '' }, tr('– keine Kampagne –')),
+      h(
+        'optgroup',
+        { label: tr('Folgt der Spielleitung') },
+        followTargets.map((f) => followOption(f.owner, f.account)),
+        // Konto inzwischen gelöscht: Zuweisung sichtbar lassen, bis sie geändert wird
+        following && !followTargets.some((f) => f.owner === following) ? h('option', { value: `follow:${following}`, selected: true }, tr('folgt einem gelöschten Konto')) : null,
+      ),
+      h('optgroup', { label: tr('Feste Kampagne') }, campaigns.map((c) => h('option', { value: c.id, selected: !following && c.id === k.display.campaignId }, c.name))),
+    );
     const modeSel = h(
       'select',
       h('option', { value: 'table', selected: k.display.mode === 'table' }, tr('Spieltisch')),
       h('option', { value: 'player', selected: k.display.mode === 'player' }, tr('Spieler-Display')),
       h('option', { value: 'calibrate', selected: k.display.mode === 'calibrate' }, tr('Testmuster (Kalibrierung)')),
     );
-    const saveDisplay = () => put(k.id, { display: { campaignId: campSel.value || null, mode: modeSel.value } });
+    const saveDisplay = () => {
+      const f = campSel.value.startsWith('follow:') ? campSel.value.slice(7) : null;
+      put(k.id, { display: { campaignId: f ? null : campSel.value || null, follow: f, mode: modeSel.value } });
+    };
     campSel.addEventListener('change', saveDisplay);
     modeSel.addEventListener('change', saveDisplay);
     const isOpen = openSettings.has(k.id);
@@ -396,6 +419,17 @@ export function createKioskAdmin(sync, cid) {
         h('div', { style: { flex: 1, minWidth: '140px' } }, modeSel),
         k.display.campaignId !== cid ? h('button.small', { onclick: () => put(k.id, { display: { campaignId: cid, mode: modeSel.value } }), title: tr('Die aktuell geöffnete Kampagne zuweisen') }, tr('Diese Kampagne')) : null,
       ),
+      k.following
+        ? h(
+            'div.small.muted',
+            { style: { marginTop: '4px' } },
+            k.following.state === 'ok'
+              ? tr('Zeigt gerade: {campaign}', { campaign: k.following.campaign })
+              : k.following.state === 'waiting'
+                ? tr('Wartet, bis dort eine Kampagne geöffnet wird.')
+                : tr('Dieses Konto gibt es nicht mehr – bitte neu zuweisen.'),
+          )
+        : null,
       h(
         'div.row',
         { style: { marginTop: '8px' } },
@@ -433,7 +467,7 @@ export function createKioskAdmin(sync, cid) {
   const load = async () => {
     try {
       let settings;
-      [kiosks, campaigns, settings, updates] = await Promise.all([api('GET', '/api/kiosks'), api('GET', '/api/campaigns'), api('GET', '/api/settings'), api('GET', '/api/kiosk-updates')]);
+      [kiosks, campaigns, settings, updates, followTargets] = await Promise.all([api('GET', '/api/kiosks'), api('GET', '/api/campaigns'), api('GET', '/api/settings'), api('GET', '/api/kiosk-updates'), api('GET', '/api/follow/targets').catch(() => [])]);
       globalTable = settings.table;
       render();
     } catch {

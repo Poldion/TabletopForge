@@ -1,12 +1,9 @@
 // Anmeldeseite – und beim allerersten Start die Einrichtung des ersten Kontos (mit Code aus dem Server-Protokoll).
-import { $, h, fill, api, param } from './util.js';
+import { $, h, fill, api, safeNext } from './util.js';
 import { tr, languageSelect } from './i18n.js';
 
 // Nur Ziele auf diesem Server (kein Weiterleiten auf fremde Seiten über ?next=)
-const next = () => {
-  const n = param('next') || '/';
-  return n.startsWith('/') && !n.startsWith('//') ? n : '/';
-};
+const next = () => safeNext('/');
 
 const field = (label, attrs) => {
   const input = h('input', attrs);

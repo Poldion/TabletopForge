@@ -12,8 +12,40 @@ export const uid = () =>
 export const param = (name) => new URLSearchParams(location.search).get(name);
 
 /**
+ * Ziel aus ?next= – nur Adressen auf diesem Server (auch „/\host“ oder „/<Tab>/host“, die der Browser zu einer fremden
+ * Adresse macht, führen zum Standardziel).
+ */
+export function safeNext(fallback) {
+  try {
+    const u = new URL(param('next') || fallback, location.origin);
+    if (u.origin === location.origin) return u.pathname + u.search + u.hash;
+  } catch {
+    /* unbrauchbar */
+  }
+  return fallback;
+}
+
+// HTML, das h() als innerHTML einsetzen darf, muss mit rawHtml() markiert sein. So wird ein Objekt aus dem
+// Kampagnenzustand (z.B. ein per Op als { innerHTML: … } gesetzter Name) nie zu Markup – ein Symbol lässt sich
+// per JSON nicht erzeugen.
+const RAW_HTML = Symbol('rawHtml');
+/** Vertrauenswürdiges (selbst erzeugtes bzw. bereinigtes) HTML für h(tag, { innerHTML: rawHtml(…) }). */
+export const rawHtml = (html) => ({ [RAW_HTML]: String(html ?? '') });
+
+// Attribute mit Adressen: nur http(s), mailto, tel, blob, data:image und relative Adressen (kein javascript: usw.)
+const URL_ATTRS = new Set(['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'data', 'background', 'cite', 'ping']);
+const safeUrl = (v) => {
+  const u = String(v).replace(/[\u0000- \u007f]/g, '');
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(u)?.[1]?.toLowerCase();
+  return !scheme || ['http', 'https', 'mailto', 'tel', 'blob'].includes(scheme) || (scheme === 'data' && /^data:image\//i.test(u));
+};
+// Eigenschaften, die Markup erzeugen, nie direkt setzen
+const HTML_PROPS = new Set(['innerHTML', 'outerHTML', 'srcdoc']);
+
+/**
  * Erzeugt ein Element: h('button.primary', { onclick }, 'Text', kind...)
- * Attribute mit "on" werden als Event-Listener gesetzt, "style" darf ein Objekt sein.
+ * Attribute mit "on" werden als Event-Listener gesetzt (nur Funktionen), "style" darf ein Objekt sein,
+ * innerHTML nur mit rawHtml(…).
  */
 export function h(tag, attrs, ...children) {
   const [name, ...classes] = tag.split('.');
@@ -25,11 +57,18 @@ export function h(tag, attrs, ...children) {
   }
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    const key = k.toLowerCase();
+    if (key.startsWith('on')) {
+      // Ereignisse nur als Funktion – ein Text würde zum Inline-Skript
+      if (typeof v === 'function') el.addEventListener(k.slice(2), v);
+    } else if (k === 'innerHTML') {
+      if (typeof v === 'object' && RAW_HTML in v) el.innerHTML = v[RAW_HTML];
+    } else if (HTML_PROPS.has(k) || key === 'srcdoc') continue;
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (k === 'class') el.className += (el.className ? ' ' : '') + v;
     else if (k === 'dataset') Object.assign(el.dataset, v);
-    else if (k === 'innerHTML' || k === 'textContent') el[k] = v;
+    else if (k === 'textContent') el.textContent = v;
+    else if (URL_ATTRS.has(key) && !safeUrl(v)) continue;
     else if (k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }

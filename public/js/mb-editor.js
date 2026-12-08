@@ -4,16 +4,22 @@
 import { h, fill, api, toast, uid, uploadFiles, debounce, prompt2 } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { CELL, newScene, thin, roomAt, inRoom, buildingOutline, nearestWall, wallSegments, roomZones, isTimberWall, scatter, scatterHouses, cutStreets, inRects, UPPER_LISTS, LOWER_LISTS, ringAround, ringOutsides, shapeBox } from './mb-geom.js';
-import { BIOMES, CATALOG, CATEGORIES, biomeOf, previewUrl, variantsOf, sprite } from './mb-assets.js';
+import { CELL, newScene, thin, roomAt, inRoom, buildingOutline, nearestWall, wallSegments, roomZones, isTimberWall, roomThick, wallThick, hasThick, massPolys, openingDepth, inMass, scatter, scatterHouses, cutStreets, inRects, UPPER_LISTS, LOWER_LISTS, ringAround, ringOutsides, shapeBox, wallArc, bendFor, wallEndDir, wallPoints, wallLine, wallDist, moatStrokes, hashStr, inPoly, fieldDir, moveShape, simplify, autoLight, blockWalls, roomBox, roomMid, roomShape, roomRoofed, hullGeom, hullDims, hullAnchor, hullPlace, hullOutRot, polyDist, edgeNearest, edgeAt, SHIP_TYPES, HULL_BOWS, HULL_STERNS, endTowerR } from './mb-geom.js';
+import { BIOMES, CATALOG, CATEGORIES, biomeOf, previewUrl, variantsOf, sprite, moduleOpenings, MODULES } from './mb-assets.js';
 import { SceneRenderer, sceneSize, FLOORS, floorSwatch } from './mb-render.js';
 import { tableCells } from '/shared/calibration.js';
 import { sealDoor, zoneAt, drawLabel, labelAt, labelBox } from './doors.js';
-import { takeTemplate, takeWish, askWish, downloadScene, uploadScene } from './mb-templates.js';
+import { takeTemplate, takeWish, askWish, askGenerate, generateScene, downloadScene, uploadScene } from './mb-templates.js';
+import { genAlias } from './gen/index.js';
+import { mastV, mastInfo } from './gen/ship-dims.js';
 import { planToScene, themeFromPlan } from './mb-plan.js';
+// Umgebungen, in denen der Siedlungsgenerator baut (oberirdisch)
+const PLAN_BIOMES_SETTLE = ['meadow', 'shire', 'desert', 'tundra', 'swamp', 'magic'];
 import { ai } from './ai.js';
 import { floorLabel } from './floors.js';
 import { THEMES, PLACE, furnish } from './mb-themes.js';
+import { regionPlayData, regionOps, placeFromObject } from './region-play.js';
+import { placeControls } from './places-ui.js';
 
 const HALF = CELL / 2;
 const snap = (v) => Math.round(v / HALF) * HALF;
@@ -25,14 +31,24 @@ const TERRAIN = {
   ground: { label: tr('Untergrund'), color: '120,120,100', r: 130, key: 'grounds' },
   high: { label: tr('Erhöhung'), color: '182,184,147', r: 70, key: 'high' },
   cave: { label: tr('Höhle'), color: '133,122,98', r: 80, key: 'cave' },
+  field: { label: tr('Feld'), color: '205,182,104', r: 12, key: 'fields', lasso: true },
 };
+/** Feldarten (siehe drawFields in mb-render.js) und Feldränder. */
+const CROP_LABEL = { mixed: tr('Gewann (gemischt)'), grain: tr('Getreide'), plowed: tr('Gepflügt'), meadow: tr('Wiese'), fallow: tr('Brache'), beds: tr('Beete'), vineyard: tr('Weinberg') };
+const BORDER_LABEL = { none: tr('Kein Rand'), hedge: tr('Hecke'), stone: tr('Feldsteinmauer'), fence: tr('Zaun') };
 /** Maßstab: auf Übersichtskarten sind Bäume, Büsche und Felsen entsprechend kleiner. */
 const SCALES = { battle: 1, overview: 0.32 };
 const FLOOR_LABEL = { wood: tr('Dielen'), woodDark: tr('Dielen dunkel'), woodLight: tr('Dielen hell'), stone: tr('Steinplatten'), cobble: tr('Kopfstein'), earth: tr('Erde') };
 const THEME_LABEL = { tavern: tr('Schankraum'), kitchen: tr('Küche'), bedroom: tr('Schlafkammer'), storage: tr('Lager'), smithy: tr('Schmiede'), library: tr('Bibliothek'), chapel: tr('Kapelle'), barracks: tr('Wachstube'), crypt: tr('Gruft'), cell: tr('Kerkerzelle') };
+/** Schiffsarten, Bug- und Heckformen (SHIP_TYPES, HULL_BOWS, HULL_STERNS in mb-geom.js). */
+const SHIP_LABEL = { boat: tr('Ruderboot'), barge: tr('Flusskahn'), longship: tr('Langschiff'), cog: tr('Kogge'), caravel: tr('Karavelle'), carrack: tr('Karacke'), galleon: tr('Galeone'), galley: tr('Galeere'), airship: tr('Luftschiff') };
+const BOW_LABEL = { pointed: tr('Spitz (Doppelender)'), cog: tr('Gerader Steven (Kogge)'), fine: tr('Schlank (Karavelle)'), bluff: tr('Völlig (Karacke)'), galleon: tr('Galeone'), full: tr('Stumpf (Linienschiff)'), ram: tr('Mit Sporn (Galeere)'), pram: tr('Eckig (Prahm)'), barge: tr('Flusskahn'), airship: tr('Luftschiff'), boat: tr('Boot') };
+const STERN_LABEL = { pointed: tr('Spitz (Doppelender)'), post: tr('Achtersteven (Kogge)'), transom: tr('Spiegel (Karavelle)'), round: tr('Rund (Karacke)'), galleon: tr('Galeone'), full: tr('Breit (Linienschiff)'), galley: tr('Galeere'), pram: tr('Eckig (Prahm)'), barge: tr('Flusskahn'), airship: tr('Luftschiff'), boat: tr('Boot') };
 /** Bodenarten des Pinsels „Untergrund“. */
 const GROUND_LABEL = { forest: tr('Waldboden'), gravel: tr('Geröll'), ruin: tr('Ruinenboden'), mud: tr('Morast'), leaves: tr('Laub'), ash: tr('Asche'), snow: tr('Schnee'), gloom: tr('Düster') };
 const FILL_LABEL = { trees: tr('Bäume'), bushes: tr('Büsche'), rocks: tr('Felsen'), mixed: tr('Gemischt'), swamp: tr('Sumpf'), ruins: tr('Ruine'), deadwood: tr('Totholz'), graves: tr('Gräber'), houses: tr('Häuser') };
+// Füllarten der Regional- und Reisekarte (gen/assets-region.js): nur dort angeboten
+const REGION_FILL_LABEL = { rgForest: tr('Laubwald'), rgPinewood: tr('Nadelwald'), rgSwampland: tr('Sumpfland'), rgDesert: tr('Wüste'), rgTundraland: tr('Tundra'), rgRange: tr('Gebirgszug'), rgHills: tr('Hügelland') };
 const TOOLS = [
   ['select', 'cursor', tr('Auswählen')],
   ['terrain', 'pen', tr('Gelände')],
@@ -70,8 +86,9 @@ export function createBuilderView({ sync, cid, go, play }) {
     let chain = null; // angefangener Mauerzug: { start, last }
     let multi = []; // Mehrfachauswahl: [{ type, id }] (ab zwei Elementen; sonst gilt sel)
     let hover = null; // Mausposition in Kartenkoordinaten
+    let noSnap = false; // Alt gedrückt: Burgteile rasten nicht ein
     let baked = true; // entspricht das Kartenbild dem Stand der Szene?
-    const opt = { terrain: 'water', r: TERRAIN.water.r, erase: false, lvl: 1, room: 'rect', open: false, ruin: false, timber: false, search: '', floor: 'wood', wall: 'wood', opening: 'door', obj: 'tableRound', rot: 0, vary: true, rotMode: 'off', flipRand: false, fill: 'trees', density: 1, fillShape: 'ellipse', labelSize: 'm', labelKind: 'place' };
+    const opt = { terrain: 'water', r: TERRAIN.water.r, erase: false, lvl: 1, room: 'rect', open: false, ruin: false, timber: false, rail: false, shipType: 'caravel', shipSize: 'M', search: '', floor: 'wood', wall: 'wood', wallShape: 'straight', crop: 'mixed', fieldBorder: 'none', opening: 'door', obj: 'tableRound', rot: 0, vary: true, rotMode: 'off', flipRand: false, fill: 'trees', density: 1, fillShape: 'ellipse', labelSize: 'm', labelKind: 'place', thickRoom: 0, thickWall: 0 };
     // Setz-Optionen des Gegenstand-Werkzeugs: je Gerät gemerkt
     const PLACE = 'mb:place';
     try {
@@ -104,15 +121,18 @@ export function createBuilderView({ sync, cid, go, play }) {
     name.addEventListener('change', () => name.value.trim() && sync.set(['maps', mapId, 'name'], name.value.trim()));
     const cols = h('input', { type: 'number', min: 6, max: 80, style: { width: '62px' }, title: tr('Breite in Feldern') });
     const rows = h('input', { type: 'number', min: 6, max: 80, style: { width: '62px' }, title: tr('Höhe in Feldern') });
-    const biome = h('select', { title: tr('Umgebung') }, Object.entries(BIOMES).map(([k, b]) => h('option', { value: k }, b.label)));
+    const biome = h('select', { title: tr('Umgebung') }, Object.entries(BIOMES).filter(([, b]) => !b.hidden).map(([k, b]) => h('option', { value: k }, b.label)));
     const scale = h('select', { title: tr('Maßstab: Auf Übersichtskarten (Dorf, Stadt, Burg, Landstrich) werden Bäume, Büsche und Felsen klein gesetzt – passend zu Häusern mit Dach, Türmen und Mauern aus dem Katalog „Gebäude“.') }, h('option', { value: 'battle' }, tr('Kampfkarte')), h('option', { value: 'overview' }, tr('Übersichtskarte')));
     scale.addEventListener('change', () => {
       scene.scale = scale.value === 'overview' ? 'overview' : undefined;
-      if (scene.scale && CATALOG[opt.obj].cat !== 'building') opt.obj = 'houseTile';
+      if (scene.scale && !['building', 'fortress'].includes(CATALOG[opt.obj].cat)) opt.obj = 'houseTile';
       commit();
       renderSide();
     });
     const zoomOf = () => SCALES[scene?.scale] || 1;
+    // Kleinkram (Marktstand, Karren, Brunnen …) ist in Spielfeldgröße gezeichnet: auf Übersichtskarten schrumpft er
+    // auf den Kartenmaßstab – Gebäude und Burgteile sind schon für die Übersicht gemacht
+    const smallThing = (t) => !!scene?.scale && !['building', 'fortress'].includes(CATALOG[t]?.cat);
     // Stockwerk-Schalter: liegt über der Zeichenfläche, damit die Kopfzeile nicht überläuft
     const floorBar = h('div.mb-floors');
     stage.append(floorBar);
@@ -223,7 +243,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       renderSide();
       touched();
     }
-    const listOf = (type) => ({ object: scene.objects, room: scene.rooms, wall: scene.walls, opening: scene.openings, fill: scene.fills, label: scene.labels })[type];
+    const listOf = (type) => ({ object: scene.objects, room: scene.rooms, wall: scene.walls, opening: scene.openings, fill: scene.fills, label: scene.labels, field: scene.fields })[type];
     const find = (s) => (s ? listOf(s.type).find((x) => x.id === s.id) : null);
     /**
      * Nach dem Laden oder Zurückholen der Szene: Listen ergänzen und die weiteren Stockwerke anbinden. Größe, Umgebung
@@ -231,7 +251,7 @@ export function createBuilderView({ sync, cid, go, play }) {
      * Untergeschoss liegt immer im Fels (Umgebung „Dungeon“, Kampfmaßstab, unbewegt).
      */
     function link() {
-      for (const k of ['water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'cave', 'rooms', 'walls', 'openings', 'objects', 'fills', 'labels']) root[k] ||= [];
+      for (const k of ['water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'cave', 'fields', 'rooms', 'walls', 'openings', 'objects', 'fills', 'labels']) root[k] ||= [];
       // ein einzelnes „upper“ aus einem früheren Stand zählt als erstes Obergeschoss
       if (root.upper && typeof root.upper === 'object') root.uppers = [root.upper, ...(Array.isArray(root.uppers) ? root.uppers : [])];
       delete root.upper;
@@ -245,15 +265,17 @@ export function createBuilderView({ sync, cid, go, play }) {
         for (const k of UPPER_LISTS) up[k] = Array.isArray(up[k]) ? up[k] : [];
         for (const k of ['cols', 'rows', 'biome', 'seed', 'scale', 'still']) fromRoot(up, k);
         fixed(up, 'fills', []);
+        fixed(up, 'fields', []);
       }
       (root.lowers || []).forEach((low, i) => {
         for (const k of LOWER_LISTS) low[k] = Array.isArray(low[k]) ? low[k] : [];
         for (const k of ['cols', 'rows']) fromRoot(low, k);
-        fromRoot(low, 'biome', () => 'dungeon');
+        // unter dem Deck eines Schiffs liegt dunkles Wasser statt Fels
+        fromRoot(low, 'biome', () => ((low.rooms || []).some((r) => r.k === 'hull') ? 'hold' : 'dungeon'));
         fromRoot(low, 'scale', () => undefined);
         fromRoot(low, 'still', () => true);
         fromRoot(low, 'seed', () => ((root.seed | 0) + 7919 * (i + 1)) | 0);
-        for (const k of ['fills', 'water', 'paths', 'roads', 'dirt', 'grounds', 'high']) fixed(low, k, []);
+        for (const k of ['fills', 'water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'fields']) fixed(low, k, []);
       });
       floor = Math.max(-(root.lowers?.length || 0), Math.min(root.uppers?.length || 0, floor));
       scene = floor > 0 ? root.uppers[floor - 1] : floor < 0 ? root.lowers[-floor - 1] : root;
@@ -311,8 +333,11 @@ export function createBuilderView({ sync, cid, go, play }) {
       for (const sc of [root, ...root.uppers.slice(0, i - 1)]) {
         for (const r of sc.rooms) {
           if (r.k === 'circle') (dim.moveTo(r.cx + r.r + 8, r.cy), dim.arc(r.cx, r.cy, r.r + 8, 0, 7));
+          else if (r.k === 'hull') hullGeom(r).poly.forEach(([x, y], k) => (k ? dim.lineTo(x, y) : dim.moveTo(x, y)));
           else dim.rect(r.x - 8, r.y - 8, r.w + 16, r.h + 16);
         }
+        // massives Mauerwerk darunter liegt ebenso tiefer
+        for (const q of massPolys(sc.rooms, sc.walls, [])) q.pts.forEach(([x, y], k) => (k ? dim.lineTo(x, y) : dim.moveTo(x, y)));
       }
       return { img: i > 1 ? upR(i - 1).out : renderer.out, dim };
     }
@@ -323,10 +348,12 @@ export function createBuilderView({ sync, cid, go, play }) {
       biome.value = root.biome;
       alive.checked = !root.still;
       scale.value = root.scale || 'battle';
+      // Reisekarten haben eigenen Maßstab und eigene Farbwelt (Farbe/Pergament) – die Auswahl dafür passt nicht
+      scale.hidden = biome.hidden = root.scale === 'region';
     }
     /** Verschiebt den gesamten Inhalt der Karte. */
     function shiftScene(dx, dy) {
-      for (const key of ['water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'cave']) for (const st of root[key]) if (st.pts) st.pts = st.pts.map(([x, y]) => [x + dx, y + dy]);
+      for (const key of ['water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'cave', 'fields']) for (const st of root[key] || []) if (st.pts) st.pts = st.pts.map(([x, y]) => [x + dx, y + dy]);
       for (const low of root.lowers || []) for (const st of low.cave) if (st.pts) st.pts = st.pts.map(([x, y]) => [x + dx, y + dy]);
       for (const sc of [root, ...(root.uppers || []), ...(root.lowers || [])]) {
         for (const r of sc.rooms) {
@@ -338,8 +365,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       }
       for (const f of root.fills) {
         const sh = f.shape;
-        if (sh.k === 'rect') Object.assign(sh, { x: sh.x + dx, y: sh.y + dy });
-        else Object.assign(sh, { cx: sh.cx + dx, cy: sh.cy + dy });
+        moveShape(sh, dx, dy);
       }
     }
     const resize = () => {
@@ -461,6 +487,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         c.beginPath();
         for (const r of above.rooms) {
           if (r.k === 'circle') (c.moveTo(r.cx + r.r, r.cy), c.arc(r.cx, r.cy, r.r, 0, 7));
+          else if (r.k === 'hull') (hullGeom(r).poly.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))), c.closePath());
           else c.rect(r.x, r.y, r.w, r.h);
         }
         c.stroke();
@@ -523,15 +550,18 @@ export function createBuilderView({ sync, cid, go, play }) {
         } else if (sel.type === 'room') {
           shapePath(c, roomShape(it));
           c.stroke();
+          const t = roomThick(it);
+          if (t) (shapePath(c, it.k === 'circle' ? { k: 'ellipse', cx: it.cx, cy: it.cy, rx: it.r + t, ry: it.r + t } : { k: 'rect', x: it.x - t, y: it.y - t, w: it.w + 2 * t, h: it.h + 2 * t }), c.stroke());
           c.setLineDash([]);
           c.fillStyle = '#ffd54a';
           if (!multi.length) for (const [x, y] of handles(it)) c.fillRect(x - 5 * px, y - 5 * px, 10 * px, 10 * px);
         } else if (sel.type === 'wall') {
           c.beginPath();
-          c.moveTo(it.x1, it.y1);
-          c.lineTo(it.x2, it.y2);
+          wallPoints(it).forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
           c.lineWidth = 5 * px;
           c.stroke();
+          // massive Mauer: auch das Band zeigen
+          if (wallThick(it)) for (const q of massPolys([], [it])) (c.beginPath(), q.pts.forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy))), c.closePath(), (c.lineWidth = 2 * px), c.stroke());
         } else if (sel.type === 'opening') {
           c.beginPath();
           c.arc(it.x, it.y, it.w / 2 + 8, 0, 7);
@@ -545,6 +575,12 @@ export function createBuilderView({ sync, cid, go, play }) {
           c.restore();
         } else if (sel.type === 'fill' && multi.length) {
           shapePath(c, it.shape);
+          c.stroke();
+        } else if (sel.type === 'field') {
+          c.beginPath();
+          it.pts.forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
+          c.closePath();
+          c.lineWidth = 3 * px;
           c.stroke();
         }
         c.setLineDash([]);
@@ -560,8 +596,7 @@ export function createBuilderView({ sync, cid, go, play }) {
           c.lineWidth = 3 * px;
           c.setLineDash([8 * px, 6 * px]);
           c.beginPath();
-          c.moveTo(chain.last[0], chain.last[1]);
-          c.lineTo(snap(hover[0]), snap(hover[1]));
+          wallPoints(chainWall(chain, grabPoint(hover[0], hover[1]))).forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
           c.stroke();
           c.setLineDash([]);
         }
@@ -588,7 +623,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         c.arc(hover[0], hover[1], opt.r, 0, 7);
         c.stroke();
       } else if (hover && tool === 'object') {
-        const o = { ...ghostObj(hover[0], hover[1]), s: CATALOG[opt.obj].size ? zoomOf() : 1 };
+        const o = { ...ghostObj(hover[0], hover[1]), s: CATALOG[opt.obj].size || smallThing(opt.obj) ? zoomOf() : 1 };
         const sp = sprite(o, biomeOf(scene), 1);
         if (sp?.img) {
           c.save();
@@ -600,14 +635,13 @@ export function createBuilderView({ sync, cid, go, play }) {
           c.restore();
         } else sp?.promise.then(draw);
       } else if (hover && tool === 'opening') {
-        const w = wallAt(hover[0], hover[1]);
-        if (w) {
-          const len = opt.opening === 'window' ? 56 : opt.opening === 'gate' ? 140 : 70;
+        const o = openingAt(hover[0], hover[1], opt.opening);
+        if (o && !o.bad) {
           c.strokeStyle = '#ffd54a';
           c.lineWidth = 6 * px;
           c.beginPath();
-          c.moveTo(w.x - (Math.cos(w.a) * len) / 2, w.y - (Math.sin(w.a) * len) / 2);
-          c.lineTo(w.x + (Math.cos(w.a) * len) / 2, w.y + (Math.sin(w.a) * len) / 2);
+          c.moveTo(o.x - (Math.cos(o.a) * o.w) / 2, o.y - (Math.sin(o.a) * o.w) / 2);
+          c.lineTo(o.x + (Math.cos(o.a) * o.w) / 2, o.y + (Math.sin(o.a) * o.w) / 2);
           c.stroke();
         }
       } else if (hover && tool === 'floor') {
@@ -619,27 +653,474 @@ export function createBuilderView({ sync, cid, go, play }) {
         }
       }
     }
-    const roomShape = (r) => (r.k === 'circle' ? { k: 'ellipse', cx: r.cx, cy: r.cy, rx: r.r, ry: r.r } : r);
     function shapePath(c, s) {
       c.beginPath();
       if (s.k === 'ellipse') c.ellipse(s.cx, s.cy, s.rx, s.ry, 0, 0, 7);
+      else if (s.k === 'poly') (s.pts.forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy))), c.closePath());
       else c.rect(s.x, s.y, s.w, s.h);
     }
-    const handles = (r) => (r.k === 'circle' ? [[r.cx + r.r, r.cy]] : [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]);
+    const handles = (r) => (r.k === 'circle' ? [[r.cx + r.r, r.cy]] : r.k === 'hull' ? [] : [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]]);
     /**
      * Wandfackel und Ähnliches: nahe einer Wand rastet das Stück mit dem Rücken an sie und dreht sich zum Raum
      * (auf die Seite, auf der der Mauszeiger steht). Sonst bleibt es, wo es ist.
      */
     function mounted(t, x, y, rot) {
-      const depth = CATALOG[t].wallMount;
-      const w = depth && nearestWall(buildingOutline(scene.rooms), scene.walls, x, y);
+      if (CATALOG[t].snap && !noSnap) return snapModule(t, x, y, rot) || { x, y, rot };
+      let depth = CATALOG[t].wallMount;
+      const outline = depth && buildingOutline(scene.rooms);
+      const w = depth && nearestWall(outline, scene.walls, x, y);
       if (!w || w.d > 45) return { x, y, rot };
+      // an einer massiven freistehenden Mauer hängt das Stück an ihrer Seite, nicht auf der Mittellinie
+      const tw = scene.walls.find((q) => wallThick(q) && wallDist({ ...q, thick: 0 }, w.x, w.y) < 1);
+      if (tw) depth += wallThick(tw) / 2;
+      // massive Raummauer: sie reicht vom Raumrand nach außen – draußen hängt das Stück an ihrer Außenseite
+      else if (!roomAt(scene.rooms, x, y)) {
+        const rw = [...outline.segs, ...outline.arcs].find((q) => q.thick > 0 && (q.r ? Math.abs(Math.hypot(w.x - q.cx, w.y - q.cy) - q.r) < 1 : wallDist({ x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2 }, w.x, w.y) < 1));
+        if (rw) depth += rw.thick;
+      }
       let nx = x - w.x;
       let ny = y - w.y;
       const L = Math.hypot(nx, ny);
       if (L < 2) [nx, ny] = [-Math.sin(w.a), Math.cos(w.a)];
       else [nx, ny] = [nx / L, ny / L];
       return { x: Math.round(w.x + nx * (depth + 5)), y: Math.round(w.y + ny * (depth + 5)), rot: Math.round((Math.atan2(-nx, ny) * 180) / Math.PI + 360) % 360 };
+    }
+    /** Feindseite einer freistehenden Mauer an der Stelle (x, y): bei geschlossenen Ringen außen, sonst zur Seite von
+     * (cx, cy) – dort, wo man das Teil hinzieht. Liefert den Einheitsvektor. */
+    function enemySide(w, x, y, cx, cy, inward = false) {
+      const pts = wallLine(w, 6);
+      let i = 0;
+      for (let k = 1; k < pts.length; k++) if (Math.hypot(pts[k][0] - x, pts[k][1] - y) < Math.hypot(pts[i][0] - x, pts[i][1] - y)) i = k;
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+      const ring = ringOutsides(scene.walls.filter((q) => q.kind === w.kind)).get(w);
+      // ohne Ring: die Feindseite ist dort, wo man klickt – bei Teilen für die Hofseite (inward) gegenüber
+      const sign = ring ? Math.sign(ring[0] * n[0] + ring[1] * n[1]) || 1 : (Math.sign((cx - x) * n[0] + (cy - y) * n[1]) || 1) * (inward ? -1 : 1);
+      return [n[0] * sign, n[1] * sign];
+    }
+    /** Drehwinkel (Grad), bei dem die Bildoberseite eines Teils in Richtung out zeigt. */
+    const faceRot = (out) => Math.round((Math.atan2(out[0], -out[1]) * 180) / Math.PI + 360) % 360;
+    /**
+     * Burg-Baukasten: Lage eines Burgteils an den freistehenden Mauern (MODULES in mb-assets.js) – Türme auf Mauerenden,
+     * Torhaus, Schalenturm & Co. auf der Mauerlinie (Torhaus und Pforte mittig zwischen zwei Türmen, wenn man nah dran
+     * ist), Zugbrücke und Barbakane vor ein Tor. Liefert { x, y, rot } oder null, wenn nichts in Reichweite ist.
+     */
+    function snapModule(t, x, y, rot, self = null) {
+      const m = CATALOG[t];
+      if (SHIP_SNAP.has(m.snap)) return snapShip(t, m, x, y, rot, self);
+      const walls = scene.walls;
+      const tol = Math.max(60, 24 / view.k);
+      if (m.snap === 'end') {
+        let best = null;
+        for (const w of walls) {
+          for (const start of [true, false]) {
+            const q = start ? [w.x1, w.y1] : [w.x2, w.y2];
+            const d = Math.hypot(q[0] - x, q[1] - y);
+            if (d < tol && (!best || d < best.d)) best = { d, q };
+          }
+        }
+        if (!best) return null;
+        const [ex, ey] = best.q;
+        // alle Mauern an diesem Punkt und die Richtungen, in die sie von hier weglaufen
+        const at = [];
+        for (const w of walls) {
+          if (Math.hypot(w.x1 - ex, w.y1 - ey) < 1) at.push([w, wallEndDir(w, true) + Math.PI]);
+          else if (Math.hypot(w.x2 - ex, w.y2 - ey) < 1) at.push([w, wallEndDir(w) + Math.PI]);
+        }
+        let r = rot;
+        if (m.align) r = Math.round(((at[0]?.[1] ?? 0) * 180) / Math.PI + 360) % 360;
+        // an massiven Mauern wächst der Turm mit, bis er Mauerenden und Gehrungsecken deckt
+        const need = endTowerR(walls, ex, ey, 0);
+        const half = need ? (sprite({ t, v: 0, rot: 0 }, biomeOf(scene), 1)?.w || 0) / 2 : 0;
+        const grow = half && need > half * 0.92 ? { s: Math.ceil((need / (half * 0.92)) * 20) / 20 } : {};
+        if (m.face) {
+          // Feindseite: bei Ringen der Mittelwert der Außenseiten, sonst weg von den anschließenden Mauern
+          const sides = at.map(([w]) => enemySide(w, ex, ey, x, y));
+          let out = sides.reduce((a, q) => [a[0] + q[0], a[1] + q[1]], [0, 0]);
+          if (at.length >= 2 && !at.some(([w]) => ringOutsides(walls.filter((q) => q.kind === w.kind)).has(w))) {
+            const away = at.reduce((a, [, d]) => [a[0] + Math.cos(d), a[1] + Math.sin(d)], [0, 0]);
+            if (Math.hypot(...away) > 0.3) out = [-away[0], -away[1]];
+          }
+          const L = Math.hypot(...out) || 1;
+          out = [out[0] / L, out[1] / L];
+          r = faceRot(out);
+          return { x: Math.round(ex + out[0] * (m.off || 0)), y: Math.round(ey + out[1] * (m.off || 0)), rot: r, ...grow };
+        }
+        return { x: ex, y: ey, rot: r, ...grow };
+      }
+      if (m.snap === 'line') {
+        let best = null;
+        // Teile, die neben der Mauer stehen (Burggebäude, Treppe), klickt man dorthin, wo sie hin sollen
+        const reach = tol + Math.abs(m.off || 0);
+        for (const w of walls) {
+          const d = wallDist(w, x, y);
+          if (d < reach && (!best || d < best.d)) best = { d, w };
+        }
+        if (!best) return null;
+        const w = best.w;
+        const pts = wallLine(w, 4);
+        const len = [0];
+        for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        const L = len.at(-1);
+        let i = 0;
+        for (let k = 1; k < pts.length; k++) if (Math.hypot(pts[k][0] - x, pts[k][1] - y) < Math.hypot(pts[i][0] - x, pts[i][1] - y)) i = k;
+        let s = len[i];
+        if (m.cut) {
+          // Durchgänge: mittig einrasten, wenn nah an der Mitte, und Abstand zu den Türmen an den Enden halten
+          if (Math.abs(s - L / 2) < Math.max(50, L * 0.12)) s = L / 2;
+          // Abstand zum Turm an jedem Ende: dessen Halbmesser (wächst mit der Mauerstärke, Burgteile dort zählen mit)
+          const B = biomeOf(scene);
+          const endR = (ex, ey) => Math.max(endTowerR(walls, ex, ey), ...scene.objects.filter((o) => o !== self && CATALOG[o.t]?.snap === 'end' && Math.hypot(o.x - ex, o.y - ey) < 30).map((o) => ((sprite({ v: 0, rot: 0, ...o }, B, 1)?.w || 0) / 2) * 0.92));
+          const m0 = m.cut / 2 + endR(w.x1, w.y1) + 6;
+          const m1 = m.cut / 2 + endR(w.x2, w.y2) + 6;
+          if (L < m0 + m1) return null;
+          s = Math.max(m0, Math.min(L - m1, s));
+        }
+        if (m.row) {
+          // Burggebäude reihen sich bündig an andere an derselben Mauer: liegt das neue mit einem anderen überlappend
+          // oder dicht daneben, rückt es Kante an Kante (auf die Seite, auf der es schon steht)
+          const B = biomeOf(scene);
+          const half = (o) => (sprite({ v: 0, rot: 0, ...o }, B, 1)?.w || 0) / 2;
+          const hw = half(self || { t, s: 1 });
+          const at = (q) => {
+            let j = 0;
+            for (let k = 1; k < pts.length; k++) if (Math.hypot(pts[k][0] - q.x, pts[k][1] - q.y) < Math.hypot(pts[j][0] - q.x, pts[j][1] - q.y)) j = k;
+            return j;
+          };
+          for (const o of scene.objects) {
+            if (o === self || !CATALOG[o.t]?.row) continue;
+            const j = at(o);
+            // nur Gebäude, die wirklich an dieser Mauer lehnen
+            if (Math.hypot(pts[j][0] - o.x, pts[j][1] - o.y) > Math.abs(CATALOG[o.t].off || 0) + 12) continue;
+            const gap = hw + half(o);
+            if (Math.abs(s - len[j]) < gap + 40) s = len[j] + (s >= len[j] ? gap : -gap);
+          }
+          s = Math.max(0, Math.min(L, s));
+        }
+        i = len.findIndex((v) => v >= s);
+        const [px, py] = pts[Math.max(0, i)];
+        const out = enemySide(w, px, py, x, y, (m.off || 0) < 0);
+        // an einer massiven Mauer rücken Teile neben der Mauer um ihre halbe Stärke weiter hinaus
+        const off = m.off ? m.off + Math.sign(m.off) * (wallThick(w) / 2) : 0;
+        return { x: Math.round(px + out[0] * off), y: Math.round(py + out[1] * off), rot: m.face ? faceRot(out) : rot };
+      }
+      if (m.snap === 'front') {
+        // Tore, vor die man etwas setzen kann: Toröffnungen und Teile mit eigenem Tor
+        const gates = [];
+        for (const o of scene.openings) {
+          if (o.k !== 'gate') continue;
+          const w = walls.find((q) => wallDist(q, o.x, o.y) < 8);
+          if (w) gates.push({ x: o.x, y: o.y, out: enemySide(w, o.x, o.y, x, y), depth: wallThick(w) ? wallThick(w) / 2 : 15 }); // halbe Stärke der Burgmauer
+        }
+        for (const o of scene.objects) {
+          const g = CATALOG[o.t]?.gate;
+          if (!g || o === self) continue;
+          const a = ((o.rot || 0) * Math.PI) / 180;
+          const out = [Math.sin(a), -Math.cos(a)];
+          gates.push({ x: o.x + out[0] * g[0], y: o.y + out[1] * g[0], out, depth: g[1] });
+        }
+        let best = null;
+        for (const g of gates) {
+          const d = Math.hypot(g.x - x, g.y - y);
+          if (d < Math.max(tol, 260) && (!best || d < best.d)) best = { d, g };
+        }
+        if (!best) return null;
+        const { g } = best;
+        const k = g.depth + m.depth - 4;
+        return { x: Math.round(g.x + g.out[0] * k), y: Math.round(g.y + g.out[1] * k), rot: faceRot(m.back ? [-g.out[0], -g.out[1]] : g.out) };
+      }
+      return null;
+    }
+    // --- Schiffsbaukasten ---------------------------------------------------------------------------------------------
+    // Ein Schiff besteht aus Rümpfen (Räume k: 'hull') auf mehreren Stockwerken mit demselben Vorsteven und Kurs:
+    // Hauptdeck im Erdgeschoss, Back, Achterdeck und Poop darüber, Batterie- und Orlopdeck darunter. Ändert man Breite,
+    // Länge oder Form, ändern sich alle Decks mit, und was daran hängt (Masten, Luken, Kanonen, Wanten, Türen, Schotten)
+    // wandert an die entsprechende Stelle.
+    const SHIP_SNAP = new Set(['axis', 'rail', 'bow', 'stern', 'break']);
+    const sameShip = (a, b) => a.x === b.x && a.y === b.y && (a.rot || 0) === (b.rot || 0);
+    /** Alle Decks eines Schiffs auf allen Stockwerken. */
+    function shipDecks(anchor) {
+      const out = [];
+      for (const sc of [root, ...(root.uppers || []), ...(root.lowers || [])]) for (const q of sc.rooms) if (q.k === 'hull' && sameShip(q, anchor)) out.push({ sc, r: q });
+      return out;
+    }
+    /** Der ganze Rumpf (ohne Teilstück und Einzug) – Bezug für alles, was am Schiff hängt. */
+    const fullHull = (r) => hullGeom({ k: 'hull', x: r.x, y: r.y, rot: r.rot, beam: r.beam, n: r.n, bow: r.bow, stern: r.stern, taper: r.taper });
+    const dist = (g, x, y) => (inPoly(g.poly, x, y) ? 0 : polyDist(g.poly, x, y));
+    const r1 = (v) => Math.round(v * 10) / 10;
+    /**
+     * Liegt ein Stück am Rumpf g: darauf oder knapp außerhalb (Wanten, Rüsten), Bug- und Heckteile (Bugspriet, Ruder) an
+     * ihrem Ende – gemessen an der Ausführung, die das Stück wirklich hat.
+     */
+    function atHull(g, x, y, o = null) {
+      if (dist(g, x, y) < 45) return true;
+      const sn = o && CATALOG[o.t]?.snap;
+      if (sn !== 'bow' && sn !== 'stern') return false;
+      const end = sn === 'bow' ? g.stem : g.sternPt;
+      const sp = sprite({ t: o.t, v: o.v ?? 0, s: o.s || 1, rot: 0 }, biomeOf(root), 1);
+      return Math.hypot(x - end[0], y - end[1]) < Math.max(sp?.w || 0, sp?.h || 0) / 2 + 40;
+    }
+    /**
+     * Was auf einem Stockwerk zum Schiff gehört: Gegenstände mit seiner Kennung (ship: Kennung eines seiner Decks – so
+     * setzen sie der Erzeuger und das Einrasten), sonst alles am Rumpf (atHull), dazu Türen und Pforten, Innenwände,
+     * Namen und Räume (Mastkorb). Was näher an einem anderen Rumpf liegt, gehört zu dem.
+     */
+    function shipParts(sc, anchor) {
+      const g = fullHull(anchor);
+      const others = sc.rooms.filter((q) => q.k === 'hull' && !sameShip(q, anchor)).map(fullHull);
+      const ids = new Set(shipDecks(anchor).map((d) => d.r.id));
+      const hulls = new Set();
+      for (const st of [root, ...(root.uppers || []), ...(root.lowers || [])]) for (const q of st.rooms) if (q.k === 'hull') hulls.add(q.id);
+      const mine = (x, y, o = null) => {
+        if (o?.ship && hulls.has(o.ship)) return ids.has(o.ship);
+        if (!atHull(g, x, y, o)) return false;
+        const d = dist(g, x, y);
+        return !others.some((q) => dist(q, x, y) < d);
+      };
+      return {
+        objects: sc.objects.filter((o) => !o.fill && mine(o.x, o.y, o)),
+        openings: sc.openings.filter((o) => mine(o.x, o.y)),
+        walls: sc.walls.filter((w) => mine(w.x1, w.y1) && mine(w.x2, w.y2)),
+        labels: (sc.labels || []).filter((l) => mine(l.x, l.y)),
+        rooms: sc.rooms.filter((q) => q.k !== 'hull' && mine(...roomMid(q))),
+      };
+    }
+    /** Ein Gegenstand, den man vom Schiff weggezogen hat, gehört nicht mehr dazu. */
+    function leaveShip(o) {
+      let hull = null;
+      for (const st of [root, ...(root.uppers || []), ...(root.lowers || [])]) hull ||= st.rooms.find((q) => q.k === 'hull' && q.id === o.ship);
+      if (!hull || !atHull(fullHull(hull), o.x, o.y, o)) delete o.ship;
+    }
+    const normA = (a) => {
+      while (a > Math.PI / 2) a -= Math.PI;
+      while (a <= -Math.PI / 2) a += Math.PI;
+      return Math.round(a * 1000) / 1000;
+    };
+    /** Teile eines Schiffs mit pt(x, y) → [x, y] versetzen; turn: Drehung um ein Vielfaches von 90°. */
+    function mapParts(parts, pt, turn = 0) {
+      for (const o of [...parts.objects, ...parts.labels]) {
+        const [x, y] = pt(o.x, o.y);
+        Object.assign(o, { x: Math.round(x), y: Math.round(y) });
+        if (turn && parts.objects.includes(o)) o.rot = (((o.rot || 0) + turn) % 360 + 360) % 360;
+      }
+      for (const o of parts.openings) {
+        const [x, y] = pt(o.x, o.y);
+        Object.assign(o, { x: Math.round(x), y: Math.round(y), a: turn ? normA(o.a + (turn * Math.PI) / 180) : o.a });
+      }
+      // Wandenden genauer: ein Schott endet auf der Bordwand, ganzzahlig gerundet ließe es dort einen Lichtspalt
+      for (const w of parts.walls) {
+        const [x1, y1] = pt(w.x1, w.y1);
+        const [x2, y2] = pt(w.x2, w.y2);
+        Object.assign(w, { x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2) });
+      }
+      for (const q of parts.rooms) {
+        const [mx, my] = roomMid(q);
+        const [nx, ny] = pt(mx, my);
+        if (q.k === 'circle') Object.assign(q, { cx: snap(nx), cy: snap(ny) });
+        else {
+          const quarter = Math.abs(turn) % 180 === 90;
+          const [w, hh] = quarter ? [q.h, q.w] : [q.w, q.h];
+          Object.assign(q, { w, h: hh, x: snap(nx - w / 2), y: snap(ny - hh / 2) });
+        }
+      }
+    }
+    /**
+     * Schiff auf den anderen Stockwerken mitverschieben (das jetzige ist schon bewegt – die anderen Decks dort hängen am
+     * gezogenen Rumpf, siehe attached); here: das jetzige Stockwerk auch.
+     */
+    function shiftShipFloors(anchor, dx, dy, here = false) {
+      if (!dx && !dy) return;
+      const decks = shipDecks(anchor).filter((d) => here || d.sc !== scene);
+      // erst alle Teile bestimmen, dann bewegen – ein schon versetztes Deck zählte sonst als fremder Rumpf
+      const parts = [...new Set(decks.map((d) => d.sc))].map((sc) => shipParts(sc, anchor));
+      for (const p of parts) mapParts(p, (x, y) => [x + dx, y + dy]);
+      for (const { r } of decks) Object.assign(r, { x: r.x + dx, y: r.y + dy });
+    }
+    /** Umriss aller Decks eines Schiffs: [x0, y0, x1, y1]. */
+    function shipBox(r) {
+      const b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const { r: q } of shipDecks(r)) {
+        const [x, y, w, hh] = roomBox(q);
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x + w);
+        b[3] = Math.max(b[3], y + hh);
+      }
+      return b;
+    }
+    /**
+     * Nach Drehen oder Umformen: Ragt das Schiff aus der Karte, wandert es (möglichst in halben Feldern) zurück hinein.
+     * Passt es gar nicht hinein und ist größer geworden, wird die Änderung zurückgenommen (before: Szene davor, box0: Umriss
+     * davor). Liefert, ob die Änderung bleibt.
+     */
+    function fitShip(r, before, box0) {
+      const { W, H } = sceneSize(root);
+      const b = shipBox(r);
+      const move = [0, 0];
+      for (const [i, max] of [[0, W], [1, H]]) {
+        const [lo, hi] = [b[i], b[i + 2]];
+        if (hi - lo > max) {
+          if (hi - lo <= box0[i + 2] - box0[i] + 1) continue; // war schon zu groß und ist nicht gewachsen
+          root = JSON.parse(before);
+          link();
+          renderSide();
+          recompose();
+          toast(tr('Das Schiff passt so nicht auf die Karte.'));
+          return false;
+        }
+        const need = lo < 0 ? -lo : hi > max ? max - hi : 0;
+        const grid = Math.sign(need) * Math.ceil(Math.abs(need) / HALF) * HALF;
+        move[i] = lo + grid >= 0 && hi + grid <= max ? grid : Math.sign(need) * Math.ceil(Math.abs(need));
+      }
+      shiftShipFloors({ ...r }, move[0], move[1], true);
+      return true;
+    }
+    /** Schiff samt allen Decks um 90° drehen (dir = 1 rechts, −1 links); der Vorsteven bleibt auf dem Raster. */
+    function turnShip(r, dir) {
+      const before = JSON.stringify(root);
+      const box0 = shipBox(r);
+      const anchor = { ...r };
+      const decks = shipDecks(anchor);
+      const g = fullHull(anchor);
+      const [cx, cy] = g.world(g.L / 2, 0);
+      const s = dir;
+      const rotPt = (x, y) => [cx - (y - cy) * s, cy + (x - cx) * s];
+      const ns = rotPt(r.x, r.y);
+      const shift = [snap(ns[0]) - ns[0], snap(ns[1]) - ns[1]];
+      const pt = (x, y) => {
+        const q = rotPt(x, y);
+        return [q[0] + shift[0], q[1] + shift[1]];
+      };
+      const all = [...new Set(decks.map((d) => d.sc))].map((sc) => shipParts(sc, anchor));
+      for (const parts of all) mapParts(parts, pt, dir * 90);
+      for (const { r: q } of decks) {
+        const [x, y] = pt(q.x, q.y);
+        Object.assign(q, { x: Math.round(x), y: Math.round(y), rot: (((q.rot || 0) + dir * 90) % 360 + 360) % 360 });
+      }
+      return fitShip(r, before, box0);
+    }
+    /**
+     * Form eines Schiffs ändern (change: beam, n, bow, stern, taper, ship): alle Decks gleich, und alles, was am Schiff
+     * hängt, wandert mit – Teile an der Reling bleiben an der Reling. Liefert, ob die Änderung bleibt (siehe fitShip).
+     */
+    function reshapeShip(r, change) {
+      const before = JSON.stringify(root);
+      const box0 = shipBox(r);
+      const anchor = { ...r };
+      const decks = shipDecks(anchor);
+      const g0 = fullHull(anchor);
+      const g1 = fullHull({ ...anchor, ...change });
+      // Alles wandert gleich: Punkte nach ihrem Abschnitt (Bug, Mitte, Heck), die Kanten der Aufbauten (Ende von Back und
+      // Achterdeck, Schott darunter) ebenso; was nahe an einer Kante liegt (Schott, Leiter, Tür, Lücke), behält seinen
+      // Abstand zu ihr
+      const mapU = (u) => g1.local(...hullPlace(g1, hullAnchor(g0, ...g0.world(u, 0))))[0];
+      const edges = [];
+      for (const { r: q } of decks) {
+        if (q.part === 'fore' && q.len) edges.push(Math.min(g0.L, q.len));
+        if (q.part === 'aft' && q.len) edges.push(Math.max(0, g0.L - q.len));
+        if (Array.isArray(q.encl) && q.encl[0]) edges.push(q.encl[0]);
+        if (Array.isArray(q.encl) && q.encl[1]) edges.push(g0.L - q.encl[1]);
+      }
+      const A = (x, y) => {
+        const a = hullAnchor(g0, x, y);
+        const u = g0.local(x, y)[0];
+        let e = null;
+        if (u >= 0 && u <= g0.L) for (const k of edges) if (Math.abs(k - u) < 210 && (e === null || Math.abs(k - u) < Math.abs(e - u))) e = k;
+        return e === null ? a : { ...a, edge: e, du: u - e };
+      };
+      const floors = [...new Set(decks.map((d) => d.sc))].map((sc) => {
+        const p = shipParts(sc, anchor);
+        return { sc, objs: p.objects.map((o) => [o, A(o.x, o.y)]), labels: p.labels.map((o) => [o, A(o.x, o.y)]), ops: p.openings.map((o) => [o, A(o.x, o.y)]), walls: p.walls.map((w) => [w, A(w.x1, w.y1), A(w.x2, w.y2)]), rooms: p.rooms.map((q) => [q, A(...roomMid(q))]) };
+      });
+      for (const { r: q } of decks) {
+        Object.assign(q, change);
+        if (q.part === 'fore' && q.len) q.len = Math.max(HALF, r1(mapU(Math.min(g0.L, q.len))));
+        if (q.part === 'aft' && q.len) q.len = Math.max(HALF, r1(g1.L - mapU(Math.max(0, g0.L - q.len))));
+        if (Array.isArray(q.encl)) q.encl = [q.encl[0] ? Math.max(HALF, r1(mapU(q.encl[0]))) : 0, q.encl[1] ? Math.max(HALF, r1(g1.L - mapU(g0.L - q.encl[1]))) : 0];
+      }
+      const at = (a) => {
+        if (a.edge === undefined) return hullPlace(g1, a);
+        const u = mapU(a.edge) + a.du;
+        const hu = Math.max(1, g1.h(Math.max(0, Math.min(g1.L, u))));
+        return g1.world(u, a.side ? a.side * Math.max(0, hu - a.e) : a.f * hu);
+      };
+      for (const f of floors) {
+        for (const [o, a] of [...f.objs, ...f.labels]) {
+          [o.x, o.y] = at(a).map(Math.round);
+          if (a.side && CATALOG[o.t]?.snap === 'rail') o.rot = hullOutRot(g1, g1.local(o.x, o.y)[0], a.side);
+        }
+        for (const [w, a, b] of f.walls) [w.x1, w.y1, w.x2, w.y2] = [...at(a), ...at(b)].map(r1);
+        for (const [q, a] of f.rooms) {
+          const [mx, my] = roomMid(q);
+          const [nx, ny] = at(a);
+          if (q.k === 'circle') Object.assign(q, { cx: snap(q.cx + nx - mx), cy: snap(q.cy + ny - my) });
+          else Object.assign(q, { x: snap(q.x + nx - mx), y: snap(q.y + ny - my) });
+        }
+        // Türen und Pforten liegen wieder auf ihrer Kante, in deren Richtung
+        const outline = buildingOutline(f.sc.rooms);
+        for (const [o, a] of f.ops) {
+          [o.x, o.y] = at(a).map(Math.round);
+          const w = nearestWall(outline, f.sc.walls, o.x, o.y);
+          if (w && w.d < 30) Object.assign(o, { x: Math.round(w.x), y: Math.round(w.y), a: normA(w.a) });
+        }
+      }
+      return fitShip(r, before, box0);
+    }
+    /** Lage eines Schiffsteils (Baukasten: snap axis, rail, bow, stern, break) am nächsten Rumpf dieses Stockwerks. */
+    function snapShip(t, m, x, y, rot, self) {
+      const hulls = scene.rooms.filter((r) => r.k === 'hull');
+      if (!hulls.length) return null;
+      const reach = Math.max(80, 24 / view.k) + (m.snap === 'bow' || m.snap === 'stern' ? 260 : 0);
+      let best = null;
+      for (const r of hulls) {
+        const g = hullGeom(r);
+        const d = dist(g, x, y);
+        if (d < reach && (!best || d < best.d)) best = { d, r, g };
+      }
+      if (!best) return null;
+      const { r, g } = best;
+      const sp = sprite({ v: ghostV, rot: 0, ...(self || { t }), s: 1 }, biomeOf(scene), 1);
+      const len = sp?.h || CELL;
+      const wid = sp?.w || CELL;
+      const [u0, v0] = g.local(x, y);
+      const rr = r.rot || 0;
+      const clampU = (u, half) => Math.max(g.ua + half, Math.min(g.ub - half, u));
+      const out = (u, v, deg) => {
+        const [px, py] = g.world(u, v);
+        return { x: Math.round(px), y: Math.round(py), rot: ((Math.round(deg) % 360) + 360) % 360, ship: r.id };
+      };
+      if (m.snap === 'axis') {
+        const o = out(clampU(snap(u0), Math.min(len / 2, (g.ub - g.ua) / 2)), 0, rr + (m.turn || 0));
+        // Mast: Rah passend zum Rumpf (Rahsegel gut eine Breite, Lateinrah gut ein Drittel der Länge)
+        if (t === 'shipMast') {
+          const lateen = mastInfo((self || { v: ghostV }).v).lateen;
+          o.v = mastV(lateen ? 0.4 * g.L : 1.15 * g.B, lateen);
+        }
+        return o;
+      }
+      if (m.snap === 'rail') {
+        const side = v0 >= 0 ? 1 : -1;
+        const u = clampU(snap(u0), Math.min(wid / 2, (g.ub - g.ua) / 2));
+        return out(u, side * (g.h(u) - (m.in != null ? m.in - len / 2 : m.off ?? len / 2)), hullOutRot(g, u, side));
+      }
+      if (m.snap === 'bow') return out(-(len / 2 - (m.off || 0)), 0, rr);
+      if (m.snap === 'stern') return out(g.L + len / 2 - (m.off || 0), 0, rr);
+      // Kante eines Aufbaus: Schott unter Back und Achterdeck (encl) oder das Ende eines Decks darüber
+      const lines = [];
+      if (g.ef) lines.push([g.ef, -1]);
+      if (g.ea) lines.push([g.L - g.ea, 1]);
+      for (const { r: q } of shipDecks(r)) {
+        if (q === r) continue;
+        if (q.part === 'aft' && q.len) lines.push([g.L - Math.min(g.L, q.len), 1]);
+        if (q.part === 'fore' && q.len) lines.push([Math.min(g.L, q.len), -1]);
+      }
+      if (!lines.length) return null;
+      const [lu, dir] = lines.reduce((a, b) => (Math.abs(b[0] - u0) < Math.abs(a[0] - u0) ? b : a));
+      const u = lu - dir * (len / 2 - (m.off || 0));
+      const lim = Math.max(0, g.h(u) - wid / 2 - 6);
+      return out(u, Math.max(-lim, Math.min(lim, snap(v0))), rr + (dir > 0 ? 180 : 0));
     }
     /**
      * Stelle auf der Wand so verschieben, dass eine Öffnung der Breite width Abstand zu den Enden des Wandstücks hält
@@ -654,7 +1135,28 @@ export function createBuilderView({ sync, cid, go, play }) {
         const t = Math.max(0, Math.min(1, ((w.x - q.x1) * dx + (w.y - q.y1) * dy) / L2));
         return Math.hypot(q.x1 + dx * t - w.x, q.y1 + dy * t - w.y) < 2 ? t : -1;
       };
-      const seg = [...scene.walls, ...outline.segs].find((q) => on(q) >= 0);
+      const bent = scene.walls.find((q) => wallArc(q) && wallDist(q, w.x, w.y) < 2);
+      if (bent) {
+        const a = wallArc(bent);
+        const L = (a.a1 - a.a0) * a.r;
+        const margin = kind === 'gate' && bent.kind === 'rampart' ? 134 : width / 2 + (kind === 'gate' ? 12 : 6);
+        if (L < 2 * margin) return null;
+        let t = Math.atan2(w.y - a.cy, w.x - a.cx);
+        while (t < a.a0) t += 2 * Math.PI;
+        t = Math.max(a.a0 + margin / a.r, Math.min(a.a1 - margin / a.r, t));
+        return [a.cx + Math.cos(t) * a.r, a.cy + Math.sin(t) * a.r];
+      }
+      // Kante eines Schiffsrumpfs: entlang des ganzen Kantenzugs, nicht des kurzen Stücks
+      const hs = outline.segs.find((q) => q.hull && on(q) >= 0);
+      if (hs) {
+        const e = hs.edge;
+        const p = edgeNearest(e, w.x, w.y);
+        const margin = width / 2 + 6;
+        if (!e.closed && e.L < 2 * margin) return null;
+        const q = edgeAt(e, e.closed ? p.s : Math.max(margin, Math.min(e.L - margin, p.s)));
+        return [q.x, q.y];
+      }
+      const seg = [...scene.walls.filter((q) => !wallArc(q)), ...outline.segs].find((q) => on(q) >= 0);
       if (!seg) {
         // runde Wand: Tore nur in weiten Bögen
         const arc = outline.arcs.find((c) => Math.abs(Math.hypot(w.x - c.cx, w.y - c.cy) - c.r) < 3);
@@ -665,6 +1167,93 @@ export function createBuilderView({ sync, cid, go, play }) {
       if (L < 2 * margin) return null;
       const t = Math.max(margin / L, Math.min(1 - margin / L, on(seg)));
       return [seg.x1 + (seg.x2 - seg.x1) * t, seg.y1 + (seg.y2 - seg.y1) * t];
+    }
+    /**
+     * Punkt für eine neue Mauer: an einem vorhandenen Mauerende (Turm) einrasten, sonst aufs halbe Feld. Am Mauerende
+     * trägt der Punkt die Richtung, in der die Mauer dort weiterliefe (dir) – gebogene Mauern schließen so glatt an.
+     */
+    function grabPoint(x, y) {
+      let best = null;
+      const tol = Math.max(16 / view.k, 24);
+      for (const w of scene.walls) {
+        for (const start of [true, false]) {
+          const q = start ? [w.x1, w.y1] : [w.x2, w.y2];
+          const d = Math.hypot(q[0] - x, q[1] - y);
+          if (d < tol && (!best || d < best.d)) best = { d, q, w, start };
+        }
+      }
+      if (!best) return [snap(x), snap(y)];
+      const p = [...best.q];
+      p.dir = wallEndDir(best.w, best.start);
+      return p;
+    }
+    /** Nächste Strecke eines Mauerzugs von from.last nach p – im Modus „gebogen“ in Richtung from.dir losgehend. */
+    function chainWall(from, p) {
+      const w = { x1: from.last[0], y1: from.last[1], x2: p[0], y2: p[1] };
+      if (opt.wallShape === 'curved' && from.dir != null && Math.hypot(p[0] - w.x1, p[1] - w.y1) >= HALF) {
+        const bend = bendFor(from.last, p, from.dir);
+        if (Math.abs(bend) >= 1) w.bend = bend;
+      }
+      return w;
+    }
+    /** Mauerstärke für eine neue Wand aus dem Wand-Werkzeug (nur Stein und Burgmauer können massiv sein). */
+    const wallThickOpt = () => (opt.thickWall > 0 && (opt.wall === 'stone' || opt.wall === 'rampart') ? { thick: opt.thickWall } : {});
+    /** Stärke in Feldern lesbar: 1½, ¾ … */
+    const squares = (px) => {
+      const q = Math.round((px / CELL) * 4) / 4;
+      const whole = Math.floor(q);
+      const frac = ['', '¼', '½', '¾'][Math.round((q - whole) * 4)];
+      return `${whole || !frac ? whole : ''}${frac}`;
+    };
+    /**
+     * Schieber für die Mauerstärke: 0 = gewöhnliche dünne Wand, sonst massives Mauerwerk bis vier Felder (in Vierteln).
+     * set(v) setzt den Wert, live() zeichnet neu (beim Ziehen), done() übernimmt (beim Loslassen).
+     */
+    function thickControl(get, set, live, done, room) {
+      const val = h('span');
+      const show = () => (val.textContent = get() > 0 ? (Math.abs(get() - CELL) < 1 ? tr('Mauerstärke: 1 Feld') : tr('Mauerstärke: {n} Felder', { n: squares(get()) })) : tr('Mauerstärke: dünne Wand'));
+      const r = h('input', { type: 'range', min: 0, max: 4 * CELL, step: CELL / 4, value: get() || 0 });
+      r.addEventListener('input', () => (set(Number(r.value)), show(), live?.()));
+      r.addEventListener('change', () => done?.());
+      show();
+      return h('div', { title: room ? tr('Massive Mauer rund um den Raum (Burgturm, Bergfried, Torbau): sie liegt außen vor der Raumfläche. Türen, Tore, Fenster (als Schießscharten) und Durchgänge gehen ganz hindurch; Licht und Sicht enden an beiden Mauerseiten.') : tr('Massive Mauer (Burgmauer, Wehrmauer): so dick liegt sie mittig auf ihrer Linie. Türen, Tore, Fenster (als Schießscharten) und Durchgänge gehen ganz hindurch; Licht und Sicht enden an beiden Mauerseiten.') }, h('label.small.muted', val), r);
+    }
+    /** Runde Mauer um c mit Halbmesser R: Bögen von Turm zu Turm, etwa alle vier Felder ein Turm. */
+    function roundWalls(c, R, kind) {
+      const n = Math.max(4, Math.min(24, Math.round((2 * Math.PI * R) / (4 * CELL))));
+      const pts = Array.from({ length: n }, (_, i) => {
+        const t = -Math.PI / 2 + (2 * Math.PI * i) / n;
+        return [Math.round(c[0] + Math.cos(t) * R), Math.round(c[1] + Math.sin(t) * R)];
+      });
+      // Pfeilhöhe nach außen (die Punkte laufen im Uhrzeigersinn, „links“ der Richtung ist innen)
+      const bend = -Math.round(R * (1 - Math.cos(Math.PI / n)) * 10) / 10;
+      return pts.map((q, i) => ({ id: uid(), x1: q[0], y1: q[1], x2: pts[(i + 1) % n][0], y2: pts[(i + 1) % n][1], bend, kind }));
+    }
+    /**
+     * Wo eine Tür, ein Fenster oder ein Tor bei (x, y) säße: auf der nächsten Wand, mit Abstand zu deren Enden; ein Tor
+     * in einer freistehenden Mauer rastet mittig zwischen den Türmen ein, wenn man nah an der Mitte ist. Liefert
+     * { x, y, a, w } – { bad: true }, wenn das Wandstück zu kurz ist – oder null ohne Wand in der Nähe.
+     */
+    function openingAt(x, y, kind) {
+      const w = wallAt(x, y);
+      if (!w) return null;
+      const width = kind === 'window' ? 56 : kind === 'gate' ? 140 : 70;
+      let at = awayFromEnds(w, width, kind);
+      if (!at) return { bad: true };
+      if (kind === 'gate') {
+        const own = scene.walls.find((q) => wallDist(q, at[0], at[1]) < 3);
+        if (own) {
+          const pts = wallLine(own, 4);
+          const mid = pts[Math.round((pts.length - 1) / 2)];
+          const L = pts.slice(1).reduce((sum, q, k) => sum + Math.hypot(q[0] - pts[k][0], q[1] - pts[k][1]), 0);
+          if (Math.hypot(mid[0] - at[0], mid[1] - at[1]) < Math.max(50, L * 0.12)) at = mid;
+        }
+      }
+      // Die Zeichnung liegt immer „richtig herum“: Winkel auf −90° … 90° bringen
+      let a = nearestWall(buildingOutline(scene.rooms), scene.walls, at[0], at[1]).a;
+      while (a > Math.PI / 2) a -= Math.PI;
+      while (a <= -Math.PI / 2) a += Math.PI;
+      return { x: at[0], y: at[1], a, w: width };
     }
     const wallAt = (x, y) => {
       const w = nearestWall(buildingOutline(scene.rooms), scene.walls, x, y);
@@ -688,18 +1277,40 @@ export function createBuilderView({ sync, cid, go, play }) {
       });
       if (best) return best;
       for (const o of scene.openings) if (Math.hypot(o.x - x, o.y - y) < o.w / 2) return { type: 'opening', id: o.id };
-      for (const w of scene.walls) {
-        const n = nearestWall({ segs: [w], arcs: [] }, [], x, y);
-        if (n.d < 8) return { type: 'wall', id: w.id };
+      const thickOn = hasThick(scene.rooms, scene.walls);
+      if (thickOn) {
+        // Öffnung in massiver Mauer: der ganze Durchgang zählt
+        const outline = buildingOutline(scene.rooms);
+        for (const o of scene.openings) {
+          const d = openingDepth(outline, scene.walls, o);
+          if (!d) continue;
+          const t = (x - o.x) * Math.cos(o.a) + (y - o.y) * Math.sin(o.a);
+          const n = -(x - o.x) * Math.sin(o.a) + (y - o.y) * Math.cos(o.a);
+          if (Math.abs(t) < o.w / 2 && n > d.lo - 4 && n < d.hi + 4) return { type: 'opening', id: o.id };
+        }
+      }
+      for (const w of scene.walls) if (wallDist(w, x, y) < 8) return { type: 'wall', id: w.id };
+      // Mauerwerk eines Raums mit massiver Mauer wählt den Raum
+      if (thickOn && !roomAt(scene.rooms, x, y)) {
+        const own = [...scene.rooms].reverse().find((q) => roomThick(q) && inRoom(q, x, y, -roomThick(q)) && !inRoom(q, x, y));
+        if (own && inMass(massPolys(scene.rooms, [], []), x, y, 2)) return { type: 'room', id: own.id };
       }
       // Namen erst jetzt: was unter einem breiten Viertelnamen steht, bleibt anklickbar
       const label = labelAt(scene.labels, x, y);
       if (label) return { type: 'label', id: label.id };
       const r = roomAt(scene.rooms, x, y);
       if (r) return { type: 'room', id: r.id };
-      for (let i = scene.fills.length - 1; i >= 0; i--) {
-        const [bx, by, bw, bh] = shapeBox(scene.fills[i].shape);
-        if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return { type: 'fill', id: scene.fills[i].id };
+      // Felder genau (Umriss) vor den Füllbereichen, deren Rahmen oft große Teile der Karte überdecken
+      for (let i = (scene.fields || []).length - 1; i >= 0; i--) if (inPoly(scene.fields[i].pts, x, y)) return { type: 'field', id: scene.fields[i].id };
+      // Vielecke (Stadtviertel) genau, kleine Flächen vor großen
+      const hits = scene.fills.filter((f) => {
+        if (f.shape.k === 'poly') return inPoly(f.shape.pts, x, y);
+        const [bx, by, bw, bh] = shapeBox(f.shape);
+        return x >= bx && x <= bx + bw && y >= by && y <= by + bh;
+      });
+      if (hits.length) {
+        const area = (f) => (([, , bw, bh]) => bw * bh)(shapeBox(f.shape));
+        return { type: 'fill', id: hits.sort((a, b) => area(a) - area(b))[0].id };
       }
       return null;
     }
@@ -719,7 +1330,11 @@ export function createBuilderView({ sync, cid, go, play }) {
       ghostFlip = !!opt.flipRand && Math.random() < 0.5;
     }
     /** Das Stück, das als Nächstes gesetzt wird – so, wie es die Vorschau am Mauszeiger zeigt. */
-    const ghostObj = (x, y) => ({ t: opt.obj, ...mounted(opt.obj, x, y, (opt.rot + ghostRot + 360) % 360), v: ghostV, ...(ghostFlip && !CATALOG[opt.obj].lit ? { flip: true } : {}) });
+    const ghostObj = (x, y) => {
+      // ein eingerastetes Schiffsteil kann seine Ausführung mitbringen (Rah passend zur Breite des Rumpfs)
+      const m = mounted(opt.obj, x, y, (opt.rot + ghostRot + 360) % 360);
+      return { t: opt.obj, ...m, v: m.v ?? ghostV, ...(ghostFlip && !CATALOG[opt.obj].lit ? { flip: true } : {}) };
+    };
     let spaceDown = false;
     const pointers = new Map();
     let pinch = null;
@@ -737,6 +1352,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     }, { passive: false });
     canvas.addEventListener('pointerdown', (e) => {
       if (!scene) return;
+      noSnap = e.altKey;
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
@@ -761,6 +1377,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     });
     canvas.addEventListener('pointermove', (e) => {
       if (!scene) return;
+      noSnap = e.altKey;
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.clientX, e.clientY]);
       if (pinch && pointers.size === 2) {
         const [a, b] = [...pointers.values()];
@@ -815,9 +1432,9 @@ export function createBuilderView({ sync, cid, go, play }) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') (e.preventDefault(), duplicate());
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') copySelection();
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') paste();
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && tool === 'select') (e.preventDefault(), setSelection([...scene.fills.map((f) => ({ type: 'fill', id: f.id })), ...scene.objects.filter((o) => !o.fill).map((o) => ({ type: 'object', id: o.id })), ...(scene.labels || []).map((l) => ({ type: 'label', id: l.id })), ...scene.openings.map((o) => ({ type: 'opening', id: o.id })), ...scene.walls.map((w) => ({ type: 'wall', id: w.id })), ...scene.rooms.map((r) => ({ type: 'room', id: r.id }))]));
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && tool === 'select') (e.preventDefault(), setSelection([...scene.fills.map((f) => ({ type: 'fill', id: f.id })), ...scene.objects.filter((o) => !o.fill).map((o) => ({ type: 'object', id: o.id })), ...(scene.labels || []).map((l) => ({ type: 'label', id: l.id })), ...scene.openings.map((o) => ({ type: 'opening', id: o.id })), ...scene.walls.map((w) => ({ type: 'wall', id: w.id })), ...scene.rooms.map((r) => ({ type: 'room', id: r.id })), ...(scene.fields || []).map((f) => ({ type: 'field', id: f.id }))]));
       else if (e.key === 'Delete' || e.key === 'Backspace') remove();
-      else if (e.key === 'Enter' && chain) ((chain = null), draw());
+      else if (e.key === 'Enter' && chain) ((chain = null), renderSide(), draw());
       else if (e.key.toLowerCase() === 'r') rotate(e.shiftKey ? -15 : 15);
       else if (e.key.toLowerCase() === 'f') flip();
       else if (e.key === 'PageUp') (e.preventDefault(), reorder(1));
@@ -858,6 +1475,42 @@ export function createBuilderView({ sync, cid, go, play }) {
         }
       }
       if (tool === 'select') return startSelect(x, y, e);
+      if (tool === 'terrain' && TERRAIN[opt.terrain].lasso) {
+        // Feld: Umriss frei zeichnen (Lasso); Radieren entfernt das Feld unter dem Klick
+        if (opt.erase || e.altKey) {
+          const i = scene.fields.findLastIndex((f) => inPoly(f.pts, x, y));
+          if (i >= 0) (scene.fields.splice(i, 1), commit());
+          return null;
+        }
+        const pts = [[Math.round(x), Math.round(y)]];
+        return {
+          move: (mx, my) => {
+            const [lx, ly] = pts.at(-1);
+            if (Math.hypot(mx - lx, my - ly) > 10 / view.k) pts.push([Math.round(mx), Math.round(my)]);
+          },
+          preview: (c, px) => {
+            c.fillStyle = 'rgba(205,182,104,.25)';
+            c.strokeStyle = 'rgba(205,182,104,.95)';
+            c.lineWidth = 2.5 * px;
+            c.beginPath();
+            pts.forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
+            c.closePath();
+            c.fill();
+            c.stroke();
+          },
+          up: () => {
+            const ring = simplify(thin(pts, 8), 3).map(([qx, qy]) => [Math.round(qx), Math.round(qy)]);
+            const xs = ring.map((q) => q[0]);
+            const ys = ring.map((q) => q[1]);
+            if (ring.length < 3 || Math.max(...xs) - Math.min(...xs) < 40 || Math.max(...ys) - Math.min(...ys) < 40) return;
+            const f = { id: uid(), pts: ring, crop: opt.crop, border: opt.fieldBorder, seed: Math.floor(Math.random() * 1e9) };
+            scene.fields.push(f);
+            sel = { type: 'field', id: f.id };
+            commit();
+            renderSide();
+          },
+        };
+      }
       if (tool === 'terrain') {
         const def = TERRAIN[opt.terrain];
         const stroke = { k: 'brush', pts: [[x, y]], r: opt.r, ...(opt.erase || e.altKey ? { sub: true } : {}), ...(opt.terrain === 'high' ? { lvl: opt.lvl } : {}), ...(opt.terrain === 'ground' && !(opt.erase || e.altKey) ? { g: opt.ground || 'forest' } : {}) };
@@ -878,6 +1531,42 @@ export function createBuilderView({ sync, cid, go, play }) {
             if (stroke.sub && !scene[def.key].length) return;
             scene[def.key].push(stroke);
             commit();
+          },
+        };
+      }
+      if (tool === 'room' && opt.room === 'hull') {
+        // Schiffsrumpf: vom Bug zum Heck ziehen – die Richtung legt den Kurs fest (in 90°-Schritten), die Länge die Zahl
+        // der Mittelstücke; ein Klick setzt das Schiff in der gewählten Größe mit dem Bug nach rechts
+        const type = SHIP_TYPES[opt.shipType] || SHIP_TYPES.caravel;
+        const [beam, n0] = type.sizes[opt.shipSize] || type.sizes.M;
+        const base = { k: 'hull', x: snap(x), y: snap(y), rot: 90, beam, n: n0, bow: type.bow, stern: type.stern, ...(type.taper === false ? { taper: false } : {}), ship: opt.shipType, wall: floor < 0 ? 'hull' : 'rail', floor: 'wood' };
+        let room = { ...base };
+        return {
+          move: (mx, my) => {
+            const dx = mx - base.x;
+            const dy = my - base.y;
+            const L = Math.hypot(dx, dy);
+            if (L < CELL) return (room = { ...base });
+            const rot = Math.round((Math.atan2(-dx, dy) * 180) / Math.PI / 90) * 90;
+            const d = hullDims({ ...base, n: 0 });
+            room = { ...base, rot: ((rot % 360) + 360) % 360, n: Math.max(0, Math.min(30, Math.round((L - d.bowLen - d.sternLen) / (2 * CELL)))) };
+          },
+          preview: (c, px) => {
+            c.fillStyle = 'rgba(255,213,74,.25)';
+            c.strokeStyle = '#ffd54a';
+            c.lineWidth = 2 * px;
+            shapePath(c, roomShape(room));
+            c.fill();
+            c.stroke();
+          },
+          up: () => {
+            const id = uid();
+            scene.rooms.push({ id, ...room });
+            sel = { type: 'room', id };
+            setTool('select');
+            sel = { type: 'room', id };
+            commit();
+            renderSide();
           },
         };
       }
@@ -908,7 +1597,7 @@ export function createBuilderView({ sync, cid, go, play }) {
           up: () => {
             if (!room) return;
             const id = uid();
-            scene.rooms.push({ id, ...room, floor: opt.floor, ...(opt.open ? { open: true } : {}), ...(opt.ruin ? { ruin: true } : {}), ...(opt.timber ? { timber: true } : {}) });
+            scene.rooms.push({ id, ...room, floor: opt.floor, ...(opt.open ? { open: true } : {}), ...(opt.ruin ? { ruin: true } : {}), ...(opt.timber ? { timber: true } : {}), ...(opt.rail && !opt.open ? { wall: 'rail' } : {}), ...(opt.thickRoom > 0 && !opt.open && !opt.rail && !opt.timber && room.k !== 'hull' ? { thick: opt.thickRoom } : {}) });
             sel = { type: 'room', id };
             commit();
             renderSide();
@@ -924,9 +1613,31 @@ export function createBuilderView({ sync, cid, go, play }) {
         return null;
       }
       if (tool === 'wall') {
+        if (opt.wallShape === 'round') {
+          // Rundmauer: vom Mittelpunkt aus aufziehen – ein Ring aus Bögen, an jeder Fuge ein Turm
+          const c0 = grabPoint(x, y);
+          let R = 0;
+          return {
+            move: (mx, my) => (R = snap(Math.hypot(mx - c0[0], my - c0[1]))),
+            preview: (c, px) => {
+              if (!R) return;
+              c.strokeStyle = '#ffd54a';
+              c.lineWidth = 5 * px;
+              c.beginPath();
+              c.arc(c0[0], c0[1], R, 0, 7);
+              c.stroke();
+            },
+            up: () => {
+              if (R < CELL) return;
+              scene.walls.push(...roundWalls(c0, R, opt.wall).map((q) => ({ ...q, ...wallThickOpt() })));
+              commit();
+            },
+          };
+        }
         // Mauerzug: Klick für Klick weiter vom letzten Punkt; Ziehen zieht eine einzelne Strecke. Ein Klick auf den
         // letzten Punkt (Doppelklick) oder Esc/Enter beendet den Zug, ein Klick auf den Anfang schließt den Ring.
-        let p = [snap(x), snap(y)];
+        // Neue Mauern rasten an vorhandenen Mauerenden (Türmen) ein; gebogen schließt jede Strecke glatt an.
+        let p = grabPoint(x, y);
         // Fangbereich in Bildschirmpixeln: mit dem Finger trifft man den Punkt sonst kaum
         const near = (q) => Math.hypot(q[0] - x, q[1] - y) < 16 / view.k;
         if (chain && near(chain.last)) {
@@ -937,31 +1648,30 @@ export function createBuilderView({ sync, cid, go, play }) {
         }
         if (chain && near(chain.start)) p = chain.start;
         const chained = !!chain;
-        const from = chain ? chain.last : p;
-        const w = { x1: from[0], y1: from[1], x2: p[0], y2: p[1] };
+        const from = chain || { last: p, dir: p.dir };
+        let w = chainWall(from, p);
         return {
-          move: (mx, my) => ((w.x2 = snap(mx)), (w.y2 = snap(my))),
+          move: (mx, my) => (w = chainWall(from, grabPoint(mx, my))),
           preview: (c, px) => {
             c.strokeStyle = '#ffd54a';
             c.lineWidth = 5 * px;
             c.beginPath();
-            c.moveTo(w.x1, w.y1);
-            c.lineTo(w.x2, w.y2);
+            wallPoints(w).forEach(([qx, qy], i) => (i ? c.lineTo(qx, qy) : c.moveTo(qx, qy)));
             c.stroke();
           },
           up: () => {
             if (Math.hypot(w.x2 - w.x1, w.y2 - w.y1) < HALF) {
-              // Klick ohne Ziehen: hier beginnt ein Zug
-              if (!chain) chain = { start: p, last: p };
+              // Klick ohne Ziehen: hier beginnt ein Zug (an einem Mauerende in dessen Richtung weiter)
+              if (!chain) chain = { start: p, last: p, dir: p.dir };
               renderSide();
               return draw();
             }
-            scene.walls.push({ id: uid(), ...w, kind: opt.wall });
+            scene.walls.push({ id: uid(), ...w, kind: opt.wall, ...wallThickOpt() });
             // Nur ein angefangener Zug geht weiter – eine einzeln gezogene Wand bleibt für sich
             if (chained) {
               const end = [w.x2, w.y2];
               // Ring geschlossen? Dann ist der Zug fertig
-              chain = end[0] === chain.start[0] && end[1] === chain.start[1] ? null : { start: chain.start, last: end };
+              chain = end[0] === chain.start[0] && end[1] === chain.start[1] ? null : { start: chain.start, last: end, dir: wallEndDir(w) };
               if (!chain) renderSide();
             }
             commit();
@@ -982,23 +1692,17 @@ export function createBuilderView({ sync, cid, go, play }) {
         return null;
       }
       if (tool === 'opening') {
-        const w = wallAt(x, y);
-        if (!w) return toast(tr('Türen und Fenster sitzen auf einer Wand – erst einen Raum oder eine Wand anlegen.')), null;
-        // Die Zeichnung liegt immer „richtig herum“: Winkel auf −90° … 90° bringen
-        let a = w.a;
-        while (a > Math.PI / 2) a -= Math.PI;
-        while (a <= -Math.PI / 2) a += Math.PI;
-        const width = opt.opening === 'window' ? 56 : opt.opening === 'gate' ? 140 : 70;
-        const at = awayFromEnds(w, width, opt.opening);
-        if (!at) return toast(opt.opening === 'gate' ? tr('Für ein Tor ist dieses Mauerstück zu kurz oder zu stark gebogen.') : tr('Dieses Wandstück ist dafür zu kurz.')), null;
-        scene.openings.push({ id: uid(), k: opt.opening, x: Math.round(at[0]), y: Math.round(at[1]), a: Math.round(a * 1000) / 1000, w: width });
+        const o = openingAt(x, y, opt.opening);
+        if (!o) return toast(tr('Türen und Fenster sitzen auf einer Wand – erst einen Raum oder eine Wand anlegen.')), null;
+        if (o.bad) return toast(opt.opening === 'gate' ? tr('Für ein Tor ist dieses Mauerstück zu kurz oder zu stark gebogen.') : tr('Dieses Wandstück ist dafür zu kurz.')), null;
+        scene.openings.push({ id: uid(), k: opt.opening, x: Math.round(o.x), y: Math.round(o.y), a: Math.round(o.a * 1000) / 1000, w: o.w });
         commit();
         return null;
       }
       if (tool === 'object') {
         const def = CATALOG[opt.obj];
         used(opt.obj);
-        scene.objects.push({ id: uid(), ...ghostObj(Math.round(x), Math.round(y)), s: def.size ? Math.round((0.8 + Math.random() * 0.5) * zoomOf() * 100) / 100 : 1 });
+        scene.objects.push({ id: uid(), ...ghostObj(Math.round(x), Math.round(y)), s: def.size ? Math.round((0.8 + Math.random() * 0.5) * zoomOf() * 100) / 100 : smallThing(opt.obj) ? zoomOf() : 1 });
         nextGhost();
         commit();
         return null;
@@ -1040,7 +1744,10 @@ export function createBuilderView({ sync, cid, go, play }) {
     /** Inhalt eines Füllbereichs (neu) erzeugen – nur auf freiem Boden. */
     function refill(f, quiet = false) {
       scene.objects = scene.objects.filter((o) => o.fill !== f.id);
-      renderer.compose(scene); // Gelände und Gebäude aktuell, damit das Streuen weiß, wo Platz ist
+      // Gelände und Gebäude aktuell, damit das Streuen weiß, wo Platz ist – nur diese beiden Ebenen (zwischengespeichert);
+      // das ganze Bild samt Gegenständen neu zu zeichnen kostete bei großen Städten je Füllbereich über eine halbe Sekunde
+      renderer.renderTerrain(scene);
+      renderer.renderBuild(scene);
       // Wo schon etwas steht (Häuser, Möbel, andere Bäume), bleibt frei
       const taken = scene.objects.map((o) => {
         const sp = sprite(o, biomeOf(scene), 1);
@@ -1145,7 +1852,8 @@ export function createBuilderView({ sync, cid, go, play }) {
             for (const l of scene.labels || []) if (inBox(l.x, l.y)) group.push({ type: 'label', id: l.id });
             for (const o of scene.openings) if (inBox(o.x, o.y)) group.push({ type: 'opening', id: o.id });
             for (const w of scene.walls) if (inBox((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2)) group.push({ type: 'wall', id: w.id });
-            for (const r of scene.rooms) if (r.k === 'circle' ? inBox(r.cx, r.cy) : inBox(r.x + r.w / 2, r.y + r.h / 2)) group.push({ type: 'room', id: r.id });
+            for (const f of scene.fields || []) if (f.pts.every(([qx, qy]) => inBox(qx, qy))) group.push({ type: 'field', id: f.id });
+            for (const r of scene.rooms) if (inBox(...roomMid(r))) group.push({ type: 'room', id: r.id });
             setSelection(group);
           },
         };
@@ -1160,7 +1868,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       const members = sel.type === 'fill' ? scene.objects.filter((o) => o.fill === it.id).map((o) => [o, o.x, o.y]) : [];
       // Raum: Türen, Fenster, Innenwände und Einrichtung wandern mit
       const att = sel.type === 'room' || sel.type === 'wall' ? attached(it, sel.type) : { points: [], walls: [] };
-      const att0 = { points: att.points.map((o) => [o, o.x, o.y]), walls: att.walls.map((w) => [w, w.x1, w.y1, w.x2, w.y2]) };
+      const att0 = { points: att.points.map((o) => [o, o.x, o.y]), walls: att.walls.map((w) => [w, w.x1, w.y1, w.x2, w.y2]), rooms: (att.rooms || []).map((q) => [q, JSON.parse(JSON.stringify(q))]) };
       let moved = false;
       return {
         move: (mx, my) => {
@@ -1168,7 +1876,11 @@ export function createBuilderView({ sync, cid, go, play }) {
           let dy = my - y;
           if (!moved && Math.hypot(dx, dy) < 4 / view.k) return;
           moved = true;
-          if (sel.type === 'object' || sel.type === 'label') Object.assign(it, { x: Math.round(o0.x + dx), y: Math.round(o0.y + dy) });
+          if (sel.type === 'object' && CATALOG[it.t]?.snap && !noSnap) {
+            // Burgteile rasten beim Verschieben an der Mauer ein (Alt hält das Einrasten an)
+            const sn = snapModule(it.t, o0.x + dx, o0.y + dy, it.rot || 0, it);
+            Object.assign(it, sn || { x: Math.round(o0.x + dx), y: Math.round(o0.y + dy) });
+          } else if (sel.type === 'object' || sel.type === 'label') Object.assign(it, { x: Math.round(o0.x + dx), y: Math.round(o0.y + dy) });
           else if (sel.type === 'room') {
             dx = snap(dx);
             dy = snap(dy);
@@ -1176,6 +1888,7 @@ export function createBuilderView({ sync, cid, go, play }) {
             else Object.assign(it, { x: o0.x + dx, y: o0.y + dy });
             for (const [o, ox, oy] of att0.points) Object.assign(o, { x: ox + dx, y: oy + dy });
             for (const [w, x1, y1, x2, y2] of att0.walls) Object.assign(w, { x1: x1 + dx, y1: y1 + dy, x2: x2 + dx, y2: y2 + dy });
+            for (const [q, q0] of att0.rooms) q.k === 'circle' ? Object.assign(q, { cx: q0.cx + dx, cy: q0.cy + dy }) : Object.assign(q, { x: q0.x + dx, y: q0.y + dy });
           } else if (sel.type === 'wall') {
             dx = snap(dx);
             dy = snap(dy);
@@ -1191,8 +1904,11 @@ export function createBuilderView({ sync, cid, go, play }) {
           } else if (sel.type === 'fill') {
             const s = it.shape;
             if (s.k === 'rect') Object.assign(s, { x: Math.round(o0.shape.x + dx), y: Math.round(o0.shape.y + dy) });
+            else if (s.k === 'poly') s.pts = o0.shape.pts.map(([qx, qy]) => [Math.round(qx + dx), Math.round(qy + dy)]);
             else Object.assign(s, { cx: Math.round(o0.shape.cx + dx), cy: Math.round(o0.shape.cy + dy) });
             for (const [o, ox, oy] of members) Object.assign(o, { x: Math.round(ox + dx), y: Math.round(oy + dy) });
+          } else if (sel.type === 'field') {
+            it.pts = o0.pts.map(([qx, qy]) => [Math.round(qx + dx), Math.round(qy + dy)]);
           }
           if (slow) {
             ghost = sel.type === 'object' ? it : null;
@@ -1201,6 +1917,9 @@ export function createBuilderView({ sync, cid, go, play }) {
         },
         up: () => {
           ghost = null;
+          // ein Schiff zieht seine Decks auf den anderen Stockwerken mit
+          if (moved && sel.type === 'room' && it.k === 'hull') shiftShipFloors(o0, it.x - o0.x, it.y - o0.y);
+          if (moved && sel.type === 'object' && it.ship) leaveShip(it);
           if (moved && JSON.stringify(it) !== orig) commit();
         },
       };
@@ -1232,9 +1951,8 @@ export function createBuilderView({ sync, cid, go, play }) {
     /** Mitte der nächsten Küche im Stockwerk (dorthin rückt der Tresen) oder null. */
     function kitchenNear(room) {
       const isKitchen = (r) => r !== room && (r.theme === 'kitchen' || (r.theme === 'custom' && ['wall', 'center'].some((k) => (r.themeDef?.[k] || []).some((e) => e[0] === 'stove'))));
-      const mid = (r) => (r.k === 'circle' ? [r.cx, r.cy] : [r.x + r.w / 2, r.y + r.h / 2]);
-      const [cx, cy] = mid(room);
-      const k = scene.rooms.filter(isKitchen).map(mid).sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0];
+      const [cx, cy] = roomMid(room);
+      const k = scene.rooms.filter(isKitchen).map(roomMid).sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0];
       return k || null;
     }
     function furnishRoom(room, theme, reroll = true, quiet = false) {
@@ -1257,7 +1975,11 @@ export function createBuilderView({ sync, cid, go, play }) {
         size: box,
         known: (t) => !!CATALOG[t] && !CATALOG[t].size,
         openings: scene.openings,
-        walls: scene.walls.map((w) => [w.x1, w.y1, w.x2, w.y2, w.kind === 'rampart' ? 15 : w.kind === 'stone' ? 7 : w.kind === 'palisade' ? 8 : 4]),
+        walls: scene.walls.flatMap((w) => {
+          const t = w.kind === 'rampart' ? 15 : w.kind === 'stone' ? 7 : w.kind === 'palisade' ? 8 : 4;
+          const pts = wallPoints(w);
+          return pts.slice(1).map((q, i) => [...pts[i], ...q, t]);
+        }),
         isWall: (x, y) => (nearestWall(outline, scene.walls, x, y)?.d ?? 99) < 6,
         taken,
         toward: kitchenNear(room),
@@ -1308,7 +2030,26 @@ export function createBuilderView({ sync, cid, go, play }) {
     }
     /** Bauplan der KI als Szene übernehmen: Räume und Gelände anlegen, Füllbereiche füllen, Räume einrichten. */
     function applyPlan(plan) {
-      const made = planToScene(plan, { known: (t) => !!CATALOG[t], sized: (t) => !!CATALOG[t]?.size, indoor: indoorItem, floors: FLOORS, themes: Object.keys(THEMES), uid, seed: Math.floor(Math.random() * 1e9), natureScale: plan.scale === 'overview' ? SCALES.overview : 1 });
+      // Generator: die KI wählt nur Art und Eckdaten, gebaut wird nach den Regeln des Generators
+      const gen = typeof plan.generate === 'string' ? { kind: plan.generate } : plan.generate;
+      const alias = gen && typeof gen === 'object' ? genAlias(gen.kind) : null;
+      if (alias) {
+        const { kind: _raw, ...given } = gen;
+        // was das Wort meint („village“ → Größe Dorf), überschreibt aber keine ausdrückliche Angabe
+        const params = { ...alias.preset, ...given };
+        if (plan.biome && params.biome == null) params.biome = plan.biome;
+        if (alias.kind === 'settlement' && !params.name) params.name = plan.name || '';
+        return generateMap(alias.kind, params).then(() => ({ scene: root, rooms: [] }));
+      }
+      // Generator gewünscht, aber unbekannte Art und keine eigenen Räume: nichts ersetzen, lieber melden
+      if (plan.generate && ![plan.rooms, plan.objects, plan.areas, plan.grounds].some((l) => Array.isArray(l) && l.length)) throw new Error(tr('Die KI hat eine unbekannte Kartenart gewählt – bitte noch einmal versuchen.'));
+      // ältere Form: nur die Eckdaten einer Siedlung
+      if (plan.settlement && typeof plan.settlement === 'object') {
+        const params = { ...plan.settlement, biome: PLAN_BIOMES_SETTLE.includes(plan.biome) ? plan.biome : 'meadow', name: plan.settlement.name || plan.name || '' };
+        // erst nach dem Erzeugen zurückmelden (aiMap prüft, ob etwas entstanden ist)
+        return generateMap('settlement', params).then(() => ({ scene: root, rooms: [] }));
+      }
+      const made = planToScene(plan, { known: (t) => !!CATALOG[t], sized: (t) => !!CATALOG[t]?.size, indoor: indoorItem, floors: FLOORS, themes: Object.keys(THEMES), uid, seed: Math.floor(Math.random() * 1e9), natureScale: plan.scale === 'overview' ? SCALES.overview : 1, small: (t) => !['building', 'fortress'].includes(CATALOG[t]?.cat) });
       root = made.scene;
       floor = 0;
       link();
@@ -1332,13 +2073,58 @@ export function createBuilderView({ sync, cid, go, play }) {
       renderSide();
       return made;
     }
+    /**
+     * Karte erzeugen (gen/index.js): Art und Eckdaten im Dialog wählen, die Szene ersetzt den Inhalt (Strg+Z
+     * rückgängig). Erneut erzeugen mit denselben Eckdaten ergibt eine andere Variante.
+     */
+    let lastGenKind = 'settlement';
+    const genLast = {};
+    async function generateMap(kind, params) {
+      if (aiBusy && !params) return toast(tr('Die KI arbeitet gerade – bitte warten, bis der Entwurf fertig ist.'));
+      if (!params) {
+        const pick = await askGenerate(lastGenKind, genLast);
+        if (!pick) return;
+        ({ kind, params } = pick);
+      }
+      lastGenKind = kind;
+      genLast[kind] = params;
+      status.textContent = tr('Karte entsteht …');
+      await new Promise((r) => setTimeout(r, 30)); // Hinweis erst zeigen, dann rechnen
+      try {
+        root = await generateScene(kind, params);
+        floor = 0;
+        link();
+        sel = null;
+        multi = [];
+        chain = null;
+        syncTop();
+        populate();
+        commit();
+        fit();
+        renderSide();
+      } catch (err) {
+        // vom Knopf aus: Fehler zeigen (der KI-Weg meldet über withAi selbst)
+        if (!aiBusy) toast(err.message || String(err), 6000);
+        else throw err;
+      } finally {
+        if (status.textContent === tr('Karte entsteht …')) status.textContent = '';
+      }
+    }
+    /** Nach dem Erzeugen: leere Füllbereiche füllen, gemeldete Räume nach Thema einrichten. */
+    function populate() {
+      for (const f of root.fills) if (!root.objects.some((o) => o.fill === f.id)) refill(f, true);
+      const todo = (root._furnish || []).map((t) => [root.rooms.find((r) => r.id === t.id), t.theme]).filter(([r, t]) => r && THEMES[t]);
+      delete root._furnish;
+      for (const [room, theme] of todo) room.theme = theme;
+      for (const [room, theme] of todo) furnishRoom(room, theme, true, true);
+    }
     /** Ganze Karte von der KI entwerfen lassen (ersetzt den Inhalt; mit Strg+Z rückgängig). */
     async function aiMap(wish) {
       wish ||= await askWish();
       if (!wish) return;
       await withAi(tr('Die KI entwirft die Karte …'), async ({ aiPlan }) => {
         const plan = await aiPlan(wish);
-        const made = applyPlan(plan);
+        const made = await applyPlan(plan);
         if (!made.scene.rooms.length && !made.scene.cave.length && !made.scene.objects.length && !made.scene.fills.length) toast(tr('Der Entwurf der KI war leer – bitte noch einmal versuchen oder genauer beschreiben.'), 6000);
         else if (plan.name && /^(Neue Karte|New map)$/i.test(S().maps[mapId]?.name || '')) sync.set(['maps', mapId, 'name'], String(plan.name).slice(0, 60));
       });
@@ -1352,7 +2138,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     }
     /** Alles, was mit einer Auswahl wandert – jedes Stück nur einmal, auch wenn ein Raum samt Einrichtung gewählt ist. */
     function movers(group) {
-      const mv = { pts: new Set(), rooms: new Set(), walls: new Set(), shapes: new Set() };
+      const mv = { pts: new Set(), rooms: new Set(), walls: new Set(), shapes: new Set(), fields: new Set() };
       for (const g of group) {
         const it = find(g);
         if (!it) continue;
@@ -1362,10 +2148,12 @@ export function createBuilderView({ sync, cid, go, play }) {
         if (g.type === 'room') mv.rooms.add(it);
         else if (g.type === 'wall') mv.walls.add(it);
         else if (g.type === 'fill') mv.shapes.add(it.shape);
+        else if (g.type === 'field') mv.fields.add(it);
         else mv.pts.add(it);
         const att = attached(it, g.type);
         att.points.forEach((q) => mv.pts.add(q));
         att.walls.forEach((q) => mv.walls.add(q));
+        (att.rooms || []).forEach((q) => mv.rooms.add(q));
       }
       return mv;
     }
@@ -1373,18 +2161,17 @@ export function createBuilderView({ sync, cid, go, play }) {
       if (!dx && !dy) return;
       for (const o of mv.pts) Object.assign(o, { x: o.x + dx, y: o.y + dy });
       for (const r of mv.rooms) {
+        if (r.k === 'hull') shiftShipFloors({ ...r }, dx, dy);
         if (r.k === 'circle') Object.assign(r, { cx: r.cx + dx, cy: r.cy + dy });
         else Object.assign(r, { x: r.x + dx, y: r.y + dy });
       }
       for (const w of mv.walls) Object.assign(w, { x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy });
-      for (const sh of mv.shapes) {
-        if (sh.k === 'rect') Object.assign(sh, { x: sh.x + dx, y: sh.y + dy });
-        else Object.assign(sh, { cx: sh.cx + dx, cy: sh.cy + dy });
-      }
+      for (const sh of mv.shapes) moveShape(sh, dx, dy);
+      for (const f of mv.fields) f.pts = f.pts.map(([x, y]) => [x + dx, y + dy]);
     }
     /** Auswahl samt Anhang als eigenständige Daten (für Verdoppeln und die Zwischenablage). */
     function snapshot(group) {
-      const out = { objects: [], rooms: [], walls: [], openings: [], fills: [], labels: [] };
+      const out = { objects: [], rooms: [], walls: [], openings: [], fills: [], labels: [], fields: [] };
       const seen = new Set();
       const add = (key, it) => {
         if (seen.has(it)) return;
@@ -1395,10 +2182,11 @@ export function createBuilderView({ sync, cid, go, play }) {
         const it = find(g);
         if (!it) continue;
         if (g.type === 'opening' && group.length > 1) continue; // kommt nur mit ihrer Wand mit
-        add({ object: 'objects', room: 'rooms', wall: 'walls', opening: 'openings', fill: 'fills', label: 'labels' }[g.type], it);
+        add({ object: 'objects', room: 'rooms', wall: 'walls', opening: 'openings', fill: 'fills', label: 'labels', field: 'fields' }[g.type], it);
         const att = attached(it, g.type);
-        for (const q of att.points) add(scene.objects.includes(q) ? 'objects' : 'openings', q);
+        for (const q of att.points) add(scene.objects.includes(q) ? 'objects' : scene.openings.includes(q) ? 'openings' : 'labels', q);
         for (const q of att.walls) add('walls', q);
+        for (const q of att.rooms || []) add('rooms', q);
       }
       return out;
     }
@@ -1411,8 +2199,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         const id = uid();
         fills.set(f.id, id);
         const sh = f.shape;
-        if (sh.k === 'rect') Object.assign(sh, { x: sh.x + dx, y: sh.y + dy });
-        else Object.assign(sh, { cx: sh.cx + dx, cy: sh.cy + dy });
+        moveShape(sh, dx, dy);
         scene.fills.push({ ...f, id });
         group.push({ type: 'fill', id });
       }
@@ -1441,6 +2228,8 @@ export function createBuilderView({ sync, cid, go, play }) {
         else delete copy.fill;
         if (rooms.has(o.theme)) copy.theme = rooms.get(o.theme);
         else delete copy.theme;
+        if (rooms.has(o.ship)) copy.ship = rooms.get(o.ship);
+        else delete copy.ship;
         scene.objects.push(copy);
         if (!copy.fill) group.push({ type: 'object', id });
       }
@@ -1448,6 +2237,12 @@ export function createBuilderView({ sync, cid, go, play }) {
         const id = uid();
         scene.labels.push({ ...l, id, x: l.x + dx, y: l.y + dy });
         group.push({ type: 'label', id });
+      }
+      // Felder sind Gelände: nur im Erdgeschoss
+      for (const f of floor ? [] : data.fields || []) {
+        const id = uid();
+        scene.fields.push({ ...f, id, pts: f.pts.map(([x, y]) => [x + dx, y + dy]), seed: Math.floor(Math.random() * 1e9) });
+        group.push({ type: 'field', id });
       }
       return group;
     }
@@ -1458,7 +2253,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       if (!group.length) return;
       const data = snapshot(group);
       // Bezugspunkt: Mitte aller Stücke
-      const pts = [...data.objects, ...data.openings, ...data.labels].map((o) => [o.x, o.y]).concat(data.rooms.map((r) => (r.k === 'circle' ? [r.cx, r.cy] : [r.x + r.w / 2, r.y + r.h / 2])), data.walls.map((w) => [(w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2]), data.fills.map((f) => { const b = shapeBox(f.shape); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; }));
+      const pts = [...data.objects, ...data.openings, ...data.labels].map((o) => [o.x, o.y]).concat(data.rooms.map(roomMid), data.walls.map((w) => [(w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2]), data.fills.map((f) => { const b = shapeBox(f.shape); return [b[0] + b[2] / 2, b[1] + b[3] / 2]; }), (data.fields || []).map((f) => f.pts[0]));
       if (!pts.length) return;
       data.at = [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length];
       try {
@@ -1486,8 +2281,13 @@ export function createBuilderView({ sync, cid, go, play }) {
       const box = [Infinity, Infinity, -Infinity, -Infinity];
       const grow = (x, y) => ((box[0] = Math.min(box[0], x)), (box[1] = Math.min(box[1], y)), (box[2] = Math.max(box[2], x)), (box[3] = Math.max(box[3], y)));
       for (const o of [...(data.objects || []), ...(data.openings || []), ...(data.labels || [])]) grow(o.x, o.y);
-      for (const r of data.rooms || []) r.k === 'circle' ? (grow(r.cx - r.r, r.cy - r.r), grow(r.cx + r.r, r.cy + r.r)) : (grow(r.x, r.y), grow(r.x + r.w, r.y + r.h));
+      for (const r of data.rooms || []) {
+        const [bx, by, bw, bh] = roomBox(r);
+        grow(bx, by);
+        grow(bx + bw, by + bh);
+      }
       for (const w of data.walls || []) (grow(w.x1, w.y1), grow(w.x2, w.y2));
+      for (const f of data.fields || []) for (const [x, y] of f.pts) grow(x, y);
       for (const f of data.fills || []) {
         const b = shapeBox(f.shape);
         grow(b[0], b[1]);
@@ -1535,6 +2335,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         return draw();
       }
       const it = find(sel);
+      if (it && sel.type === 'room' && it.k === 'hull') return void (turnShip(it, deg > 0 ? 1 : -1) && commit());
       if (!it || (sel.type !== 'object' && sel.type !== 'label')) return;
       it.rot = ((it.rot || 0) + deg + 360) % 360;
       commit();
@@ -1578,19 +2379,27 @@ export function createBuilderView({ sync, cid, go, play }) {
         if (it.k === 'circle') Object.assign(it, { cx: it.cx + dx, cy: it.cy + dy });
         else Object.assign(it, { x: it.x + dx, y: it.y + dy });
       } else if (type === 'wall') Object.assign(it, { x1: it.x1 + dx, y1: it.y1 + dy, x2: it.x2 + dx, y2: it.y2 + dy });
+      else if (type === 'field') it.pts = it.pts.map(([qx, qy]) => [qx + dx, qy + dy]);
       else if (type === 'fill') {
         const sh = it.shape;
-        if (sh.k === 'rect') Object.assign(sh, { x: sh.x + dx, y: sh.y + dy });
-        else Object.assign(sh, { cx: sh.cx + dx, cy: sh.cy + dy });
+        moveShape(sh, dx, dy);
       }
       for (const o of att.points) Object.assign(o, { x: o.x + dx, y: o.y + dy });
       for (const w of att.walls) Object.assign(w, { x1: w.x1 + dx, y1: w.y1 + dy, x2: w.x2 + dx, y2: w.y2 + dy });
+      for (const q of att.rooms || []) q.k === 'circle' ? Object.assign(q, { cx: q.cx + dx, cy: q.cy + dy }) : Object.assign(q, { x: q.x + dx, y: q.y + dy });
+      if (type === 'room' && it.k === 'hull') shiftShipFloors({ ...it, x: it.x - dx, y: it.y - dy }, dx, dy);
     }
     /** Was an einem Element hängt und mitwandert. */
     function attached(it, type) {
       if (type === 'fill') return { points: scene.objects.filter((o) => o.fill === it.id), walls: [] };
       if (type === 'wall') return { points: scene.openings.filter((o) => (nearestWall({ segs: [it], arcs: [] }, [], o.x, o.y)?.d ?? 99) < 8), walls: [] };
       if (type !== 'room') return { points: [], walls: [] };
+      if (it.k === 'hull') {
+        const p = shipParts(scene, it);
+        // Back und Achterdeck auf demselben Stockwerk gehören dazu
+        const decks = scene.rooms.filter((q) => q !== it && q.k === 'hull' && sameShip(q, it));
+        return { points: [...p.objects, ...p.openings, ...p.labels], walls: p.walls, rooms: [...p.rooms, ...decks] };
+      }
       return {
         points: [...scene.objects.filter((o) => !o.fill && inRoom(it, o.x, o.y)), ...scene.openings.filter((o) => inRoom(it, o.x, o.y, -10))],
         walls: scene.walls.filter((w) => inRoom(it, w.x1, w.y1, -4) && inRoom(it, w.x2, w.y2, -4)),
@@ -1671,6 +2480,7 @@ export function createBuilderView({ sync, cid, go, play }) {
                   }
                 },
               }, icon('upload'), tr(' Szene laden')),
+              !floor ? h('button.small', { title: tr('Reisekarte, Stadt, Dorf, Stadtviertel, Burg, Turm, Taverne, Schiff, Dungeon, Gruft, Höhle, Ruine oder Begegnung im Freien aus wenigen Eckdaten erzeugen – nach Regeln echter Vorbilder und guter Spielkarten. Ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig); erneut erzeugen ergibt eine andere Variante.'), onclick: () => generateMap() }, icon('home'), tr(' Karte erzeugen …')) : null,
               ai.text && !floor ? h('button.small', { title: tr('Beschreibe, was die Karte zeigen soll – das Sprachmodell entwirft Räume, Einrichtung und Gelände. Der Entwurf ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig).'), onclick: () => aiMap() }, icon('sparkles'), tr(' Karte mit KI entwerfen …')) : null,
             ),
           );
@@ -1682,12 +2492,18 @@ export function createBuilderView({ sync, cid, go, play }) {
           scale.addEventListener('change', () => commit());
           out.push(
             title(CATALOG[it.t].label),
-            h('div.row', h('button.small', { title: tr('Nach links drehen'), onclick: () => rotate(-15) }, icon('rotateLeft')), h('button.small', { title: tr('Nach rechts drehen (R)'), onclick: () => rotate(15) }, icon('rotateRight')), h('button.small', { title: tr('Andere Variante'), onclick: () => ((it.v = Math.floor(Math.random() * 1e6)), commit()) }, icon('d20')), h('button.small', { title: tr('Verdoppeln (Strg+D)'), onclick: duplicate }, icon('copy')), h('button.small.danger', { title: tr('Löschen (Entf)'), onclick: remove }, icon('trash'))),
+            h('div.row', h('button.small', { title: tr('Nach links drehen'), onclick: () => rotate(-15) }, icon('rotateLeft')), h('button.small', { title: tr('Nach rechts drehen (R)'), onclick: () => rotate(15) }, icon('rotateRight')), h('button.small', { title: tr('Andere Variante'), onclick: () => ((it.v = CATALOG[it.t]?.vary ? CATALOG[it.t].vary(it.v, Math.floor(Math.random() * 1e6)) : Math.floor(Math.random() * 1e6)), commit()) }, icon('d20')), h('button.small', { title: tr('Verdoppeln (Strg+D)'), onclick: duplicate }, icon('copy')), h('button.small.danger', { title: tr('Löschen (Entf)'), onclick: remove }, icon('trash'))),
             h('div.row', CATALOG[it.t].lit ? null : h('button.small', { title: tr('Spiegeln (F)'), onclick: flip }, tr('Spiegeln')), h('button.small', { title: tr('Über alle anderen legen (Bild auf)'), onclick: () => reorder(1) }, tr('Nach vorn')), h('button.small', { title: tr('Unter alle anderen legen (Bild ab)'), onclick: () => reorder(-1) }, tr('Nach hinten'))),
             h('label.small.muted', tr('Größe')),
             scale,
           );
+          // Siedlung oder Ort einer Regionalkarte: Stadtkarte erzeugen bzw. öffnen, Karte verknüpfen (places-ui.js)
+          if (it.settle || it.place) out.push(title(it.settle?.name || it.place?.name || tr('Ort')), ...placeControls({ sync, regionId: mapId, entry: { ...placeFromObject(it), mapId: S().maps[mapId]?.places?.[it.id]?.mapId || null }, open: (id) => leave(S().maps[id]?.built ? `builder/${id}` : `maps/${id}`), edit: (id) => leave(S().maps[id]?.built ? `builder/${id}` : `maps/${id}`), changed: () => renderSide() }));
+        } else if (sel.type === 'room' && it.k === 'hull') {
+          out.push(...hullSide(it));
         } else if (sel.type === 'room') {
+          const rail = h('input', { type: 'checkbox', checked: it.wall === 'rail' });
+          rail.addEventListener('change', () => ((it.wall = rail.checked ? 'rail' : undefined), commit()));
           const open = h('input', { type: 'checkbox', checked: !!it.open });
           open.addEventListener('change', () => ((it.open = open.checked || undefined), commit()));
           const ruin = h('input', { type: 'checkbox', checked: !!it.ruin });
@@ -1698,13 +2514,72 @@ export function createBuilderView({ sync, cid, go, play }) {
           if (it.theme === 'custom') theme.append(h('option', { value: 'custom' }, `✦ ${it.themeName || tr('KI-Entwurf')}`));
           theme.value = it.theme || '';
           theme.addEventListener('change', () => (furnishRoom(it, theme.value), renderSide()));
-          out.push(title(tr('Raum')), hint(tr('Ziehen verschiebt, die Griffe ändern die Größe.')), floorPicker(() => it.floor, (f) => ((it.floor = f), commit())),
+          const thickRow = it.open || it.wall === 'rail' || it.timber ? null : thickControl(() => it.thick || 0, (v) => (v > 0 ? (it.thick = v) : delete it.thick), () => (slow ? draw() : recompose()), () => commit(), true);
+          out.push(title(tr('Raum')), hint(tr('Ziehen verschiebt, die Griffe ändern die Größe.')), floorPicker(() => it.floor, (f) => ((it.floor = f), commit())), thickRow,
             h('label.small.muted', tr('Einrichten als')),
             theme,
             ai.text ? h('button.small', { title: tr('Beschreibe den Raum in eigenen Worten – das Sprachmodell wählt passende Möbel aus dem Katalog, gestellt werden sie nach den üblichen Regeln'), onclick: () => aiFurnish(it) }, icon('sparkles'), tr(' Mit KI einrichten …')) : null,
-            it.theme ? h('div.row', h('button.small', { onclick: () => furnishRoom(it, it.theme) }, icon('d20'), tr(' Neu würfeln')), h('button.small', { title: tr('Die Möbel behalten und einzeln weiterbearbeiten'), onclick: () => ((scene.objects.forEach((o) => o.theme === it.id && delete o.theme)), delete it.theme, commit(), renderSide()) }, tr('Auflösen'))) : null, h('label.inline', open, tr('Offen (ohne Wände, z. B. Veranda oder Steg)')), h('label.inline', ruin, tr('Ruine (verfallene Mauern, überwucherter Boden)')), h('label.inline', timber, tr('Holzwände (Blockhaus, Scheune, Hütte)')), h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Raum löschen')));
+            it.theme ? h('div.row', h('button.small', { onclick: () => furnishRoom(it, it.theme) }, icon('d20'), tr(' Neu würfeln')), h('button.small', { title: tr('Die Möbel behalten und einzeln weiterbearbeiten'), onclick: () => ((scene.objects.forEach((o) => o.theme === it.id && delete o.theme)), delete it.theme, commit(), renderSide()) }, tr('Auflösen'))) : null, h('label.inline', open, tr('Offen (ohne Wände, z. B. Veranda oder Steg)')), h('label.inline', { title: tr('Niedrige Brüstung statt Wand: hält Figuren auf, die Sicht bleibt frei (halbe Deckung) – für Balkon, Turmplattform, Wehrgang') }, rail, tr('Brüstung statt Wand')), h('label.inline', ruin, tr('Ruine (verfallene Mauern, überwucherter Boden)')), h('label.inline', timber, tr('Holzwände (Blockhaus, Scheune, Hütte)')), h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Raum löschen')));
         } else if (sel.type === 'wall') {
-          out.push(title(tr('Wand')), choice([['wood', tr('Holz')], ['stone', tr('Stein')], ['rampart', tr('Burgmauer')], ['palisade', tr('Palisade')]], () => it.kind || 'wood', (v) => ((it.kind = v), commit())),
+          // Biegung in Prozent der Länge: ±50 % ist ein Halbkreis
+          const L = Math.hypot(it.x2 - it.x1, it.y2 - it.y1) || 1;
+          const bend = h('input', { type: 'range', min: -50, max: 50, step: 1, value: Math.round(((it.bend || 0) / L) * 100) });
+          // Was auf der Wand sitzt (Türen, Tore, eingerastete Burgteile), wandert beim Biegen mit: gleicher Anteil der
+          // Länge, gleicher Abstand zur Wand
+          const riders = () => {
+            const pts = wallLine(it, 4);
+            const at = (x, y) => {
+              let i = 0;
+              for (let k = 1; k < pts.length; k++) if (Math.hypot(pts[k][0] - x, pts[k][1] - y) < Math.hypot(pts[i][0] - x, pts[i][1] - y)) i = k;
+              return i / (pts.length - 1);
+            };
+            const list = [];
+            for (const o of scene.openings) if (wallDist(it, o.x, o.y) < 8) list.push({ o, f: at(o.x, o.y), off: 0, opening: true });
+            for (const o of scene.objects) {
+              const m = CATALOG[o.t];
+              if (m?.snap !== 'line' || wallDist(it, o.x, o.y) > Math.abs(m.off || 0) + 10) continue;
+              list.push({ o, f: at(o.x, o.y), off: m.off || 0 });
+            }
+            return list;
+          };
+          let ride = null;
+          const placeRiders = () => {
+            const pts = wallLine(it, 4);
+            for (const r of ride) {
+              const i = Math.max(1, Math.min(pts.length - 1, Math.round(r.f * (pts.length - 1))));
+              const [x, y] = pts[i];
+              const t = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
+              if (r.opening) {
+                let a = t;
+                while (a > Math.PI / 2) a -= Math.PI;
+                while (a <= -Math.PI / 2) a += Math.PI;
+                Object.assign(r.o, { x: Math.round(x), y: Math.round(y), a: Math.round(a * 1000) / 1000 });
+              } else {
+                // Seite behalten: der Abstand zeigt weiter dorthin, wo das Teil vorher stand
+                const rad = ((r.o.rot || 0) * Math.PI) / 180;
+                const out = [Math.sin(rad), -Math.cos(rad)];
+                const nrm = [-Math.sin(t), Math.cos(t)];
+                const sg = Math.sign(out[0] * nrm[0] + out[1] * nrm[1]) || 1;
+                const o2 = [nrm[0] * sg, nrm[1] * sg];
+                Object.assign(r.o, { x: Math.round(x + o2[0] * r.off), y: Math.round(y + o2[1] * r.off), rot: Math.round(((Math.atan2(o2[0], -o2[1]) * 180) / Math.PI + 360) % 360) });
+              }
+            }
+          };
+          bend.addEventListener('input', () => {
+            ride ||= riders();
+            const v = (Number(bend.value) / 100) * L;
+            if (Math.abs(v) < 1) delete it.bend;
+            else it.bend = Math.round(v * 10) / 10;
+            placeRiders();
+            slow ? draw() : recompose();
+          });
+          bend.addEventListener('change', () => commit());
+          out.push(title(tr('Wand')), choice([['wood', tr('Holz')], ['stone', tr('Stein')], ['rampart', tr('Burgmauer')], ['palisade', tr('Palisade')], ['rail', tr('Brüstung')]], () => it.kind || 'wood', (v) => ((it.kind = v), commit())),
+            it.kind === 'rail' ? h('div', h('label.small.muted', tr('Brüstung aus')), choice([['wood', tr('Holz')], ['stone', tr('Stein')]], () => it.mat || 'wood', (v) => ((it.mat = v === 'stone' ? 'stone' : undefined), commit()))) : null,
+            it.kind === 'rail' ? hint(tr('Brüstung (Reling, Geländer, Zinnenbrüstung): hält Figuren auf, die Sicht bleibt frei – halbe Deckung.')) : null,
+            it.kind === 'stone' || it.kind === 'rampart' ? thickControl(() => it.thick || 0, (v) => (v > 0 ? (it.thick = v) : delete it.thick), () => (slow ? draw() : recompose()), () => commit()) : null,
+            h('label.small.muted', tr('Biegung')),
+            h('div.row', bend, h('button.small', { title: tr('Wieder gerade'), onclick: () => ((ride = riders()), delete it.bend, placeRiders(), commit(), renderSide()) }, tr('Gerade'))),
             // der Graben ist Gelände: nur im Erdgeschoss
             !floor && (it.kind === 'rampart' || it.kind === 'palisade')
               ? h('button.small', {
@@ -1712,7 +2587,7 @@ export function createBuilderView({ sync, cid, go, play }) {
                   onclick: () => {
                     const ring = ringAround(scene.walls.filter((w) => w.kind === it.kind), it, 124);
                     if (!ring) return toast(tr('Ein Graben braucht einen geschlossenen Mauerring.'));
-                    scene.water.push({ k: 'brush', r: 44, pts: ring });
+                    scene.water.push(...moatStrokes(ring, 44, hashStr(`moat${it.id}`)));
                     commit();
                   },
                 }, icon('plus'), tr(' Graben um den Ring'))
@@ -1720,7 +2595,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         } else if (sel.type === 'opening') {
           const locked = h('input', { type: 'checkbox', checked: !!it.locked });
           locked.addEventListener('change', () => ((it.locked = locked.checked || undefined), commit()));
-          out.push(title(it.k === 'door' ? tr('Tür') : it.k === 'secret' ? tr('Geheimtür') : it.k === 'gate' ? tr('Tor') : tr('Fenster')), hint(tr('Ziehen verschiebt entlang der Wände.')), it.k === 'window' ? null : h('label.inline', { title: tr('Gilt, wenn die Karte zum ersten Mal übernommen wird – im Spiel lässt sich jede Tür auf- und zuschließen') }, locked, tr('Zu Beginn verschlossen')), h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Löschen')));
+          out.push(title(it.k === 'door' ? tr('Tür') : it.k === 'secret' ? tr('Geheimtür') : it.k === 'gate' ? tr('Tor') : it.k === 'gap' ? tr('Wanddurchbruch') : tr('Fenster')), hint(tr('Ziehen verschiebt entlang der Wände.')), it.k === 'window' || it.k === 'gap' ? null : h('label.inline', { title: tr('Gilt, wenn die Karte zum ersten Mal übernommen wird – im Spiel lässt sich jede Tür auf- und zuschließen') }, locked, tr('Zu Beginn verschlossen')), h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Löschen')));
         } else if (sel.type === 'label') {
           const text = h('input', { type: 'text', value: it.text });
           text.addEventListener('input', () => ((it.text = text.value), draw()));
@@ -1733,12 +2608,31 @@ export function createBuilderView({ sync, cid, go, play }) {
             hint(tr('Ziehen verschiebt, R dreht. Namen stehen nicht im Kartenbild: Im Spiel lässt sich jeder einzeln für die Spieler zeigen oder verbergen.')),
             h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Löschen')),
           );
+        } else if (sel.type === 'field') {
+          const auto = !Number.isFinite(it.dir);
+          const dir = h('input', { type: 'range', min: 0, max: 175, step: 5, value: ((fieldDir(it) % 180) + 180) % 180 });
+          // Gelände neu malen ist auf großen Karten teuer: erst beim Loslassen
+          dir.addEventListener('change', () => ((it.dir = Number(dir.value)), commit(), renderSide()));
+          const strip = h('input', { type: 'range', min: 0.4, max: 2.5, step: 0.1, value: it.strip || 1 });
+          strip.addEventListener('change', () => ((it.strip = Number(strip.value)), commit()));
+          out.push(
+            title(tr('Feld')),
+            choice(Object.entries(CROP_LABEL), () => it.crop || 'mixed', (v) => ((it.crop = v), (opt.crop = v), commit())),
+            h('label.small.muted', tr('Rand')),
+            choice(Object.entries(BORDER_LABEL), () => it.border || 'none', (v) => ((it.border = v), (opt.fieldBorder = v), commit())),
+            h('label.small.muted', auto ? tr('Richtung der Streifen (automatisch längs des Felds)') : tr('Richtung der Streifen')),
+            h('div.row', dir, auto ? null : h('button.small', { title: tr('Richtung wieder aus der Form des Felds ableiten'), onclick: () => (delete it.dir, commit(), renderSide()) }, tr('Auto'))),
+            h('label.small.muted', tr('Streifenbreite')),
+            strip,
+            h('div.row', h('button.small', { title: tr('Andere Aufteilung der Streifen und Früchte'), onclick: () => ((it.seed = Math.floor(Math.random() * 1e9)), commit()) }, icon('d20'), tr(' Neu würfeln')), h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Löschen'))),
+            hint(tr('Ziehen verschiebt das Feld. Ein Gewann besteht aus langen, schmalen Streifen mit je eigener Frucht – wie die mittelalterliche Flur. Mehrere Felder nebeneinander mit verschiedenen Richtungen wirken am natürlichsten.')),
+          );
         } else if (sel.type === 'fill') {
           const dens = h('input', { type: 'range', min: 0.3, max: 2, step: 0.1, value: it.density });
           dens.addEventListener('change', () => ((it.density = Number(dens.value)), refill(it), commit()));
           out.push(
             title(tr('Füllbereich')),
-            choice(Object.entries(FILL_LABEL), () => it.kind, (v) => ((it.kind = v), refill(it), commit())),
+            choice(Object.entries(REGION_FILL_LABEL[it.kind] ? REGION_FILL_LABEL : FILL_LABEL), () => it.kind, (v) => ((it.kind = v), refill(it), commit())),
             h('label.small.muted', tr('Dichte')),
             dens,
             ...(it.kind === 'houses'
@@ -1758,16 +2652,19 @@ export function createBuilderView({ sync, cid, go, play }) {
       } else if (tool === 'terrain') {
         const size = h('input', { type: 'range', min: 8, max: 200, step: 2, value: opt.r });
         size.addEventListener('input', () => (opt.r = Number(size.value)));
+        if (scene?.scale === 'region' && ['dirt', 'high', 'cave'].includes(opt.terrain)) (opt.terrain = 'water'), (opt.r = TERRAIN.water.r);
         const def = TERRAIN[opt.terrain];
         out.push(
           title(tr('Gelände malen')),
-          choice(Object.entries(TERRAIN).filter(([k]) => floor >= 0 || k === 'cave').map(([k, t]) => [k, t.label]), () => opt.terrain, (v) => ((opt.terrain = v), (opt.r = TERRAIN[v].r))),
+          // Reisekarten malen Erde, Erhöhung und Höhle nicht (gen/region-paint.js): dort nicht anbieten
+          choice(Object.entries(TERRAIN).filter(([k]) => (floor >= 0 || k === 'cave') && (!floor || k !== 'field') && !(scene?.scale === 'region' && ['dirt', 'high', 'cave'].includes(k))).map(([k, t]) => [k, t.label]), () => opt.terrain, (v) => ((opt.terrain = v), (opt.r = TERRAIN[v].r))),
           opt.terrain === 'high' ? h('div', h('label.small.muted', tr('Höhenstufe')), choice([[1, '1'], [2, '2'], [3, '3']], () => opt.lvl, (v) => (opt.lvl = v))) : null,
           opt.terrain === 'ground' ? h('div', h('label.small.muted', tr('Bodenart')), choice(Object.entries(GROUND_LABEL), () => opt.ground || 'forest', (v) => (opt.ground = v))) : null,
-          h('label.small.muted', tr('Pinselgröße')),
-          size,
+          def.lasso ? h('div', h('label.small.muted', tr('Feldart')), choice(Object.entries(CROP_LABEL), () => opt.crop, (v) => (opt.crop = v)), h('label.small.muted', tr('Rand')), choice(Object.entries(BORDER_LABEL), () => opt.fieldBorder, (v) => (opt.fieldBorder = v))) : null,
+          def.lasso ? null : h('label.small.muted', tr('Pinselgröße')),
+          def.lasso ? null : size,
           choice([[false, tr('Malen')], [true, tr('Radieren')]], () => opt.erase, (v) => (opt.erase = v)),
-          hint(opt.terrain === 'ground' ? tr('Untergrund legt eine andere Bodenart über die Fläche, die weich in die Umgebung übergeht: Waldboden, Geröll, zerbrochene Bodenplatten einer Ruine, Morast, Laub, Asche oder Schnee. „Düster“ dunkelt alles darin ab, auch Bäume und Gegenstände. Radieren nimmt jede Bodenart weg.') : opt.terrain === 'cave' ? tr('Höhlenboden: In den Umgebungen „Dungeon“ und „Höhle“ ist die Karte massiver Fels – hiermit malst du Gänge und Kavernen hinein. Die Felswand hält Licht auf. Anderswo entsteht eine Senke.') : opt.terrain === 'high' ? tr('Erhöhungen werden zu Felsplateaus mit Kante und Schatten. Stufe 2 und 3 legen Terrassen darauf.') : opt.terrain === 'road' ? tr('Straßen und Plätze sind gepflastert, mit sauberem Rand – für Städte und Burghöfe. Mit großem Pinsel entsteht ein Platz. Häuser aus dem Füllbereich halten Abstand.') : opt.terrain === 'path' ? tr('Wege sind schmale Trampelpfade mit ausgefranstem Rand; „Erde“ ergibt weiche, festgetretene Flächen.') : tr('Mit gedrückter Maustaste malen. Alt radiert.')),
+          hint(opt.terrain === 'field' ? tr('Feld: Umriss mit gedrückter Maus oder dem Finger frei umfahren – beim Loslassen schließt er sich. Die Fläche wird zu Ackerstreifen (Gewann) mit Furchen und weichem Rand; die Streifen laufen längs der Form. Angeklickt lassen sich Feldart, Richtung, Streifenbreite und Rand ändern. Radieren entfernt ein Feld.') : opt.terrain === 'ground' ? tr('Untergrund legt eine andere Bodenart über die Fläche, die weich in die Umgebung übergeht: Waldboden, Geröll, zerbrochene Bodenplatten einer Ruine, Morast, Laub, Asche oder Schnee. „Düster“ dunkelt alles darin ab, auch Bäume und Gegenstände. Radieren nimmt jede Bodenart weg.') : opt.terrain === 'cave' ? tr('Höhlenboden: In den Umgebungen „Dungeon“ und „Höhle“ ist die Karte massiver Fels – hiermit malst du Gänge und Kavernen hinein. Die Felswand hält Licht auf. Anderswo entsteht eine Senke.') : opt.terrain === 'high' ? tr('Erhöhungen werden zu Felsplateaus mit Kante und Schatten. Stufe 2 und 3 legen Terrassen darauf.') : opt.terrain === 'road' ? tr('Straßen und Plätze sind gepflastert, mit sauberem Rand – für Städte und Burghöfe. Mit großem Pinsel entsteht ein Platz. Häuser aus dem Füllbereich halten Abstand.') : opt.terrain === 'path' ? tr('Wege sind schmale Trampelpfade mit ausgefranstem Rand; „Erde“ ergibt weiche, festgetretene Flächen.') : tr('Mit gedrückter Maustaste malen. Alt radiert.')),
           scene[def.key].length ? h('button.small', { onclick: () => confirm(tr('Alles von „{label}“ entfernen?', { label: def.label })) && ((scene[def.key] = []), commit(), renderSide()) }, icon('trash'), tr(' {label} leeren', { label: def.label })) : null,
         );
       } else if (tool === 'room') {
@@ -1777,13 +2674,21 @@ export function createBuilderView({ sync, cid, go, play }) {
         ruin.addEventListener('change', () => (opt.ruin = ruin.checked));
         const timber = h('input', { type: 'checkbox', checked: opt.timber });
         timber.addEventListener('change', () => (opt.timber = timber.checked));
-        out.push(title(tr('Raum aufziehen')), choice([['rect', tr('Rechteck')], ['circle', tr('Kreis')]], () => opt.room, (v) => (opt.room = v)), floorPicker(() => opt.floor, (f) => (opt.floor = f)), h('label.inline', open, tr('Offen (ohne Wände)')), h('label.inline', ruin, tr('Ruine (verfallene Mauern, überwucherter Boden)')), h('label.inline', timber, tr('Holzwände (Blockhaus, Scheune, Hütte)')), hint(tr('Räume rasten auf halbe Felder ein. Überlappende und angrenzende Räume verschmelzen zu einem Gebäude; die Außenwand läuft um den gemeinsamen Umriss.')));
+        const rail = h('input', { type: 'checkbox', checked: opt.rail });
+        rail.addEventListener('change', () => (opt.rail = rail.checked));
+        const shapes = choice([['rect', tr('Rechteck')], ['circle', tr('Kreis')], ['hull', tr('Schiffsrumpf')]], () => opt.room, (v) => (opt.room = v));
+        if (opt.room === 'hull') {
+          const type = h('select', { title: tr('Schiffsart: legt Bug- und Heckform fest') }, Object.keys(SHIP_TYPES).map((k) => h('option', { value: k }, SHIP_LABEL[k])));
+          type.value = opt.shipType;
+          type.addEventListener('change', () => ((opt.shipType = type.value), renderSide()));
+          out.push(title(tr('Raum aufziehen')), shapes, h('label.small.muted', tr('Schiffsart')), type, h('label.small.muted', tr('Größe')), choice(Object.keys(SHIP_TYPES[opt.shipType].sizes).map((k) => [k, k]), () => opt.shipSize, (v) => (opt.shipSize = v)), hint(tr('Vom Bug zum Heck ziehen: die Richtung legt den Kurs fest, die Länge die Zahl der Mittelstücke. Ein Klick setzt das Schiff mit dem Bug nach rechts. Danach lassen sich Art, Bug, Heck, Breite und Länge in der Seitenleiste ändern; Masten, Luken, Kanonen, Wanten, Ruder und Bugspriet aus dem Katalog „Schiff & Hafen“ rasten am Rumpf ein.')));
+        } else out.push(title(tr('Raum aufziehen')), shapes, floorPicker(() => opt.floor, (f) => (opt.floor = f)), thickControl(() => opt.thickRoom, (v) => (opt.thickRoom = v), null, null, true), h('label.inline', open, tr('Offen (ohne Wände)')), h('label.inline', { title: tr('Niedrige Brüstung statt Wand: hält Figuren auf, die Sicht bleibt frei (halbe Deckung) – für Balkon, Turmplattform, Wehrgang') }, rail, tr('Brüstung statt Wand')), h('label.inline', ruin, tr('Ruine (verfallene Mauern, überwucherter Boden)')), h('label.inline', timber, tr('Holzwände (Blockhaus, Scheune, Hütte)')), hint(tr('Räume rasten auf halbe Felder ein. Überlappende und angrenzende Räume verschmelzen zu einem Gebäude; die Außenwand läuft um den gemeinsamen Umriss.')));
       } else if (tool === 'floor') {
         out.push(title(tr('Boden festlegen')), floorPicker(() => opt.floor, (f) => (opt.floor = f)), hint(tr('Boden wählen und einen Raum anklicken.')));
       } else if (tool === 'wall') {
-        out.push(title(tr('Wand ziehen')), choice([['wood', tr('Holz')], ['stone', tr('Stein')], ['rampart', tr('Burgmauer')], ['palisade', tr('Palisade')]], () => opt.wall, (v) => (opt.wall = v)), chain ? h('button.small', { onclick: () => ((chain = null), renderSide(), draw()) }, icon('check'), tr(' Mauerzug beenden')) : null, hint(tr('Ziehen zieht eine einzelne Wand. Für einen langen Mauerzug Punkt für Punkt klicken: jeder Klick setzt die nächste Ecke, ein Klick auf den Anfang schließt den Ring, Doppelklick, Enter oder Esc beendet. Außenwände entstehen von selbst um jeden Raum. Burgmauern haben Zinnen und an jeder Ecke einen Turm, Palisaden sind Reihen aus Stämmen; ein Tor entsteht mit „Tür“ auf der Mauer.')));
+        out.push(title(tr('Wand ziehen')), choice([['wood', tr('Holz')], ['stone', tr('Stein')], ['rampart', tr('Burgmauer')], ['palisade', tr('Palisade')], ['rail', tr('Brüstung')]], () => opt.wall, (v) => (opt.wall = v)), opt.wall === 'stone' || opt.wall === 'rampart' ? thickControl(() => opt.thickWall, (v) => (opt.thickWall = v)) : null, choice([['straight', tr('Gerade')], ['curved', tr('Gebogen')], ['round', tr('Rund')]], () => opt.wallShape, (v) => ((opt.wallShape = v), (chain = null), renderSide(), draw())), chain ? h('button.small', { onclick: () => ((chain = null), renderSide(), draw()) }, icon('check'), tr(' Mauerzug beenden')) : null, hint(tr('Ziehen zieht eine einzelne Wand. Für einen langen Mauerzug Punkt für Punkt klicken: jeder Klick setzt die nächste Ecke, ein Klick auf den Anfang schließt den Ring, Doppelklick, Enter oder Esc beendet. Außenwände entstehen von selbst um jeden Raum. Burgmauern haben Zinnen und an jeder Ecke einen Turm, Palisaden sind Reihen aus Stämmen; ein Tor entsteht mit „Tür“ auf der Mauer.')), hint(opt.wallShape === 'round' ? tr('Rund: vom Mittelpunkt aus aufziehen – das ergibt einen Mauerring aus Bögen mit gleichmäßig verteilten Türmen.') : opt.wallShape === 'curved' ? tr('Gebogen: Jede Strecke schließt glatt an die vorige an – wie bei einem Mauerzug Punkt für Punkt klicken. An einem vorhandenen Mauerende angesetzt, läuft die neue Mauer in dessen Richtung weiter. Jede Wand lässt sich nachträglich über „Biegung“ krümmen.') : tr('Neue Mauern rasten an vorhandenen Mauerenden und Türmen ein.')));
       } else if (tool === 'opening') {
-        out.push(title(tr('Tür oder Fenster setzen')), choice([['door', tr('Tür')], ['window', tr('Fenster')], ['secret', tr('Geheimtür')], ['gate', tr('Tor')]], () => opt.opening, (v) => (opt.opening = v)), hint(tr('Auf eine Wand klicken. Türen öffnen die Wand, Fenster sitzen darauf. Eine Geheimtür sieht aus wie Wand, bis die Spielleitung sie im Spiel öffnet. Ein Tor ist zwei Felder breit und hat zwei Flügel – in der Burgmauer mit zwei Tortürmen.')));
+        out.push(title(tr('Tür oder Fenster setzen')), choice([['door', tr('Tür')], ['window', tr('Fenster')], ['secret', tr('Geheimtür')], ['gate', tr('Tor')], ['gap', tr('Durchgang')]], () => opt.opening, (v) => (opt.opening = v)), hint(tr('Auf eine Wand klicken. Türen öffnen die Wand, Fenster sitzen darauf. Eine Geheimtür sieht aus wie Wand, bis die Spielleitung sie im Spiel öffnet. Ein Tor ist zwei Felder breit und hat zwei Flügel – in der Burgmauer mit zwei Tortürmen.')), hint(tr('Durchgang: offene Lücke ohne Tür (Fallreep in der Reling, Bresche). Ein Fenster in der Bordwand eines Schiffs wird zur Stückpforte.')));
       } else if (tool === 'object') {
         const list = h('div.mb-cats');
         const search = h('input', { type: 'search', placeholder: tr('Katalog durchsuchen …'), value: opt.search });
@@ -1794,7 +2699,8 @@ export function createBuilderView({ sync, cid, go, play }) {
           const button = ([t, d]) => h('button', { class: opt.obj === t ? 'active' : '', title: d.label, onclick: () => ((opt.obj = t), renderList(), renderVariants(), draw()) }, h('img', { src: previewUrl(t, B), alt: '', loading: 'lazy' }), h('span', d.label));
           if (!q && recent.length) groups.push(h('div.small.muted', tr('Zuletzt benutzt')), h('div.mb-palette', recent.map((t) => button([t, CATALOG[t]]))));
           // Auf Übersichtskarten stehen die Gebäude vorn
-          const cats = Object.entries(CATEGORIES).sort(([a], [b]) => (scene.scale ? (b === 'building') - (a === 'building') : 0));
+          const front = (c) => (c === 'building' ? 2 : c === 'fortress' ? 1 : 0);
+          const cats = Object.entries(CATEGORIES).sort(([a], [b]) => (scene.scale ? front(b) - front(a) : 0));
           for (const [cat, label] of cats) {
             const items = Object.entries(CATALOG).filter(([, d]) => d.cat === cat && (!q || d.label.toLowerCase().includes(q) || label.toLowerCase().includes(q)));
             if (!items.length) continue;
@@ -1820,6 +2726,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         out.push(
           title(tr('Gegenstand setzen')),
           hint(tr('Auswählen und auf die Karte klicken. R dreht vor dem Setzen.')),
+          SHIP_SNAP.has(CATALOG[opt.obj]?.snap) ? hint(tr('Schiffs-Baukasten: Masten, Luken, Gangspill und Pumpen rasten auf der Mittellinie des nächsten Rumpfs ein, Kanonen, Drehbassen und Wanten an der Reling (nach außen gedreht), Bugspriet und Galionsfigur am Bug, Ruder und Hecklaterne am Heck, Leitern an der Kante von Back und Achterdeck. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : CATALOG[opt.obj]?.snap ? hint(tr('Burg-Baukasten: Türme und Bastionen rasten auf Mauerenden ein und ersetzen dort den Standardturm, Torhaus und Pforte setzen sich mittig in die Mauer und öffnen sie, Schalenturm, Pechnase und Treppe sitzen an der richtigen Mauerseite, Zugbrücke und Barbakane vor einem Tor. Burggebäude lehnen innen an der Mauer und reihen sich bündig aneinander. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : null,
           h('label.inline.small', { title: tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.') }, vary, tr('Ausführung nach jedem Setzen wechseln')),
           variants,
           h('div.small.muted', tr('Drehung beim Setzen')),
@@ -1833,11 +2740,141 @@ export function createBuilderView({ sync, cid, go, play }) {
       } else if (tool === 'fill') {
         const dens = h('input', { type: 'range', min: 0.3, max: 2, step: 0.1, value: opt.density });
         dens.addEventListener('input', () => (opt.density = Number(dens.value)));
-        out.push(title(tr('Fläche füllen')), choice(Object.entries(FILL_LABEL), () => opt.fill, (v) => (opt.fill = v)), choice([['ellipse', tr('Kreis')], ['rect', tr('Rechteck')]], () => opt.fillShape, (v) => (opt.fillShape = v)), h('label.small.muted', tr('Dichte')), dens, hint(opt.fill === 'houses' ? tr('Fläche aufziehen: sie füllt sich mit Häuserzeilen – Straßen, Wege, Wasser und Mauern bleiben frei. Danach lassen sich Ausrichtung, Dichte und Hausgröße des Viertels einstellen und jedes Haus einzeln verschieben.') : tr('Fläche aufziehen: sie füllt sich von selbst – nur auf freiem Boden, nicht in Wasser, Gebäuden oder auf Wegen. Danach lässt sich jedes Stück einzeln verschieben.')));
+        // Reisekarten füllen mit Landkarten-Symbolen (Wald, Gebirge …), alle anderen mit Bäumen, Felsen, Häusern
+        const fillKinds = root.scale === 'region' ? REGION_FILL_LABEL : FILL_LABEL;
+        if (!fillKinds[opt.fill]) opt.fill = Object.keys(fillKinds)[0];
+        out.push(title(tr('Fläche füllen')), choice(Object.entries(fillKinds), () => opt.fill, (v) => (opt.fill = v)), choice([['ellipse', tr('Kreis')], ['rect', tr('Rechteck')]], () => opt.fillShape, (v) => (opt.fillShape = v)), h('label.small.muted', tr('Dichte')), dens, hint(opt.fill === 'houses' ? tr('Fläche aufziehen: sie füllt sich mit Häuserzeilen – Straßen, Wege, Wasser und Mauern bleiben frei. Danach lassen sich Ausrichtung, Dichte und Hausgröße des Viertels einstellen und jedes Haus einzeln verschieben.') : tr('Fläche aufziehen: sie füllt sich von selbst – nur auf freiem Boden, nicht in Wasser, Gebäuden oder auf Wegen. Danach lässt sich jedes Stück einzeln verschieben.')));
       }
       fill(side, out);
     }
 
+    /**
+     * Weiteres Deck desselben Schiffs anlegen: Back oder Achterdeck auf dem Stockwerk darüber (darunter wird der Raum
+     * überdacht und bekommt ein Schott mit Tür an der Kante) oder ein Unterdeck mit Bordwand darunter.
+     */
+    function addDeck(it, where) {
+      const d = hullDims(it);
+      const up = where !== 'below';
+      const target = floor + (up ? 1 : -1);
+      if (up ? target > MAX_UP : -target > MAX_DOWN) return toast(tr('Hier ist kein weiteres Stockwerk mehr frei.'));
+      // ein Unterdeck hängt unter dem Hauptdeck, auf einem Aufbau sitzt nur ein kürzerer am selben Ende (Poop auf dem
+      // Achterdeck), und jedes Deck gibt es je Stockwerk nur einmal
+      if (!up && floor > 0) return toast(tr('Ein Unterdeck legt man vom Hauptdeck aus an.'));
+      if (up && it.part && it.part !== where) return toast(tr('Auf einem Aufbau sitzt nur ein weiterer am selben Ende (etwa die Poop auf dem Achterdeck).'));
+      const there = target > 0 ? root.uppers?.[target - 1] : target < 0 ? root.lowers?.[-target - 1] : root;
+      if ((there?.rooms || []).some((q) => q.k === 'hull' && sameShip(q, it) && (!up || !q.part || q.part === where))) return toast(tr('Dieses Deck hat das Schiff dort schon.'));
+      root.uppers ||= [];
+      root.lowers ||= [];
+      if (up && target > root.uppers.length) root.uppers.push(Object.fromEntries(UPPER_LISTS.map((k) => [k, []])));
+      if (!up && -target > root.lowers.length) root.lowers.push(Object.fromEntries(LOWER_LISTS.map((k) => [k, []])));
+      const sc = target > 0 ? root.uppers[target - 1] : target < 0 ? root.lowers[-target - 1] : root;
+      const full = where === 'fore' ? snap(Math.max(2 * CELL, d.L * 0.15)) : snap(Math.max(d.sternLen + CELL, d.L * 0.3));
+      const len = it.part && it.len ? Math.max(CELL, snap(Math.min(full, it.len * 0.5))) : full;
+      const keys = ['k', 'x', 'y', 'rot', 'beam', 'n', 'bow', 'stern', 'taper', 'ship'];
+      const base = Object.fromEntries(keys.filter((k) => it[k] !== undefined).map((k) => [k, it[k]]));
+      sc.rooms.push({ id: uid(), ...base, floor: it.floor || 'wood', wall: up ? 'rail' : 'hull', ...(up ? { part: where, len } : {}) });
+      if (up) {
+        const e = Array.isArray(it.encl) ? [...it.encl] : [0, 0];
+        e[where === 'fore' ? 0 : 1] = len;
+        it.encl = e;
+        const g = hullGeom(it);
+        const u = where === 'fore' ? len : d.L - len;
+        const [x1, y1] = g.world(u, -g.h(u));
+        const [x2, y2] = g.world(u, g.h(u));
+        scene.walls.push({ id: uid(), x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), kind: 'wood' });
+        const [dx, dy] = g.world(u, 0);
+        scene.openings.push({ id: uid(), k: 'door', x: Math.round(dx), y: Math.round(dy), a: normA(((it.rot || 0) * Math.PI) / 180), w: 70 });
+      }
+      link();
+      commit();
+      renderSide();
+      toast(up ? tr('Deck auf dem Stockwerk darüber angelegt – Leitern aus dem Katalog rasten an der Kante ein.') : tr('Unterdeck auf dem Stockwerk darunter angelegt – eine offene Luke hier und eine Leiter darunter verbinden die Decks.'), 4000);
+    }
+    /** Seitenleiste eines Schiffsrumpfs: Art, Bug, Heck, Breite, Länge (für alle Decks) und was nur dieses Deck betrifft. */
+    function hullSide(it) {
+      const title = (t) => h('div.section-title', t);
+      const hint = (t) => h('p.small.muted', t);
+      const sq = (v) => Math.round(((v || 0) / CELL) * 2) / 2;
+      const num = (value, min, max, step, set, title) => {
+        const inp = h('input', { type: 'number', min, max, step, value, style: { width: '64px' }, title });
+        inp.addEventListener('change', () => {
+          const v = Number(inp.value);
+          if (!Number.isFinite(v)) return;
+          if (set(Math.max(min, Math.min(max, Math.round(v / step) * step))) === false) return; // abgelehnt (fitShip)
+          commit();
+          renderSide();
+        });
+        return inp;
+      };
+      const reshape = (change) => (reshapeShip(it, change) && commit(), renderSide());
+      const type = SHIP_TYPES[it.ship];
+      const typeSel = h('select', { title: tr('Schiffsart: setzt Bug- und Heckform') }, h('option', { value: '' }, tr('– eigene Form –')), Object.keys(SHIP_TYPES).map((k) => h('option', { value: k }, SHIP_LABEL[k])));
+      typeSel.value = type ? it.ship : '';
+      typeSel.addEventListener('change', () => {
+        const t = SHIP_TYPES[typeSel.value];
+        if (!t) return reshape({ ship: undefined });
+        reshape({ ship: typeSel.value, bow: t.bow, stern: t.stern, taper: t.taper === false ? false : undefined });
+      });
+      const bowSel = h('select', { title: tr('Form des Bugs') }, Object.keys(HULL_BOWS).map((k) => h('option', { value: k }, BOW_LABEL[k])));
+      bowSel.value = HULL_BOWS[it.bow] ? it.bow : 'fine';
+      bowSel.addEventListener('change', () => reshape({ bow: bowSel.value, ship: undefined }));
+      const sternSel = h('select', { title: tr('Form des Hecks') }, Object.keys(HULL_STERNS).map((k) => h('option', { value: k }, STERN_LABEL[k])));
+      sternSel.value = HULL_STERNS[it.stern] ? it.stern : 'transom';
+      sternSel.addEventListener('change', () => reshape({ stern: sternSel.value, ship: undefined }));
+      const d = hullDims(it);
+      const taper = h('input', { type: 'checkbox', checked: it.taper !== false });
+      taper.addEventListener('change', () => reshape({ taper: taper.checked ? undefined : false }));
+      const ruin = h('input', { type: 'checkbox', checked: !!it.ruin });
+      ruin.addEventListener('change', () => ((it.ruin = ruin.checked || undefined), commit()));
+      const encl = Array.isArray(it.encl) ? it.encl : [0, 0];
+      const setEncl = (i, v) => {
+        const e = [...encl];
+        e[i] = v * CELL;
+        it.encl = e[0] || e[1] ? e : undefined;
+      };
+      return [
+        title(tr('Schiffsrumpf')),
+        hint(tr('Bug + Mittelstücke (je zwei Felder) + Heck. Art, Form, Breite und Länge gelten für alle Decks des Schiffs (gleicher Bug auf allen Stockwerken); Masten, Kanonen, Türen und Schotten wandern mit. R dreht das Schiff um 90°.')),
+        h('label.small.muted', tr('Schiffsart')),
+        typeSel,
+        type ? choice(Object.entries(type.sizes).map(([k]) => [k, k]), () => Object.entries(type.sizes).find(([, [b, n]]) => b === d.B && n === d.n)?.[0], (k) => reshape({ beam: type.sizes[k][0], n: type.sizes[k][1] })) : null,
+        h('label.small.muted', tr('Bug')),
+        bowSel,
+        h('label.small.muted', tr('Heck')),
+        sternSel,
+        h('div.row', { style: { gap: '6px', alignItems: 'center', flexWrap: 'wrap' } },
+          h('label.small.muted', tr('Breite (Felder)')), num(sq(d.B), 1, 12, 0.5, (v) => reshapeShip(it, { beam: v * CELL }), tr('Größte Breite des Rumpfs')),
+          h('label.small.muted', tr('Mittelstücke')),
+          h('button.small', { title: tr('Ein Mittelstück weniger (zwei Felder kürzer)'), onclick: () => d.n > 0 && reshape({ n: d.n - 1 }) }, '−'),
+          h('span', String(d.n)),
+          h('button.small', { title: tr('Ein Mittelstück mehr (zwei Felder länger)'), onclick: () => d.n < 30 && reshape({ n: d.n + 1 }) }, '+')),
+        hint(tr('Länge {l} × Breite {b} Felder', { l: sq(d.L), b: sq(d.B) })),
+        h('label.inline', { title: tr('Ab drei Mittelstücken laufen die äußeren leicht ein – so wirkt der Rumpf nicht wie eine Wurst. Lastkähne und Galeeren sind ganz parallel.') }, taper, tr('Mittelstücke laufen leicht ein')),
+        h('div.row', h('button.small', { title: tr('Nach links drehen'), onclick: () => turnShip(it, -1) && commit() }, icon('rotateLeft')), h('button.small', { title: tr('Nach rechts drehen (R)'), onclick: () => turnShip(it, 1) && commit() }, icon('rotateRight'))),
+        h('div.section-title', tr('Dieses Deck')),
+        h('label.small.muted', tr('Kante')),
+        choice([['rail', tr('Reling')], ['hull', tr('Bordwand')], ['none', tr('Keine')]], () => it.wall || 'rail', (v) => ((it.wall = v), commit())),
+        hint(tr('Reling: hält Figuren auf, die Sicht bleibt frei (halbe Deckung). Bordwand (unter Deck): sperrt auch Licht und Sicht; Fenster darin werden zu Stückpforten.')),
+        h('label.small.muted', tr('Teil des Rumpfs')),
+        choice([['', tr('Ganz')], ['fore', tr('Vorn (Back)')], ['aft', tr('Achtern (Achterdeck, Poop)')]], () => it.part || '', (v) => {
+          it.part = v || undefined;
+          if (v) it.len = it.len || (v === 'fore' ? d.bowLen : d.sternLen + 2 * CELL);
+          else delete it.len;
+          commit();
+        }),
+        it.part ? h('div.row', { style: { gap: '6px', alignItems: 'center' } }, h('label.small.muted', tr('Länge (Felder)')), num(sq(it.len || d.L), 0.5, sq(d.L), 0.5, (v) => (it.len = v * CELL), tr('Länge des Decks von Bug bzw. Heck aus'))) : null,
+        h('div.row', { style: { gap: '6px', alignItems: 'center' } }, h('label.small.muted', tr('Einzug (Felder)')), num(sq(it.inset), 0, 3, 0.5, (v) => (it.inset = v ? v * CELL : undefined), tr('Deck an allen Seiten schmaler als der Rumpf: Aufbauten (Einzug der Bordwand nach oben) oder Laderaum'))),
+        h('div.row', { style: { gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, h('label.small.muted', { title: tr('So weit von Bug bzw. Heck ist die Seite geschlossene Bordwand und das Deck überdacht – der Raum unter Back und Achterdeck') }, tr('Überdacht vorn / achtern')), num(sq(encl[0]), 0, sq(d.L), 0.5, (v) => setEncl(0, v)), num(sq(encl[1]), 0, sq(d.L), 0.5, (v) => setEncl(1, v))),
+        floorPicker(() => it.floor, (f) => ((it.floor = f), commit())),
+        h('label.inline', ruin, tr('Wrack: Reling und Bordwand mit Lücken')),
+        h('div.small.muted', tr('Weiteres Deck dieses Schiffs')),
+        h('div.row', { style: { flexWrap: 'wrap', gap: '6px' } },
+          h('button.small', { title: tr('Back auf dem Stockwerk darüber; hier wird der Raum darunter überdacht und bekommt ein Schott mit Tür'), onclick: () => addDeck(it, 'fore') }, tr('+ Back darüber')),
+          h('button.small', { title: tr('Achterdeck auf dem Stockwerk darüber; hier wird der Raum darunter überdacht und bekommt ein Schott mit Tür'), onclick: () => addDeck(it, 'aft') }, tr('+ Achterdeck darüber')),
+          h('button.small', { title: tr('Unterdeck mit Bordwand auf dem Stockwerk darunter'), onclick: () => addDeck(it, 'below') }, tr('+ Deck darunter'))),
+        h('button.small.danger', { onclick: remove }, icon('trash'), tr(' Raum löschen')),
+      ];
+    }
     // --- Kartenbild übernehmen -----------------------------------------------------------------------------------------
     let baking = false;
     /**
@@ -1857,8 +2894,12 @@ export function createBuilderView({ sync, cid, go, play }) {
             lights[`mb${o.id}`] = { id: `mb${o.id}`, x: Math.round(o.x + fx * Math.cos(ra) - ay * Math.sin(ra)), y: Math.round(o.y + fx * Math.sin(ra) + ay * Math.cos(ra)), on: true, seed: (o.v % 97) / 10, ...l };
           }
           // Türen: Zustand (offen/zu, verschlossen) bleibt über das erneute Übernehmen hinweg erhalten
-          const walls = wallSegments(sc.rooms, sc.walls, sc.openings, loops);
+          const walls = wallSegments(sc.rooms, sc.walls, sc.openings, loops, moduleOpenings(sc.objects));
+          walls.push(...blockWalls(sc.objects, (o) => sprite(o, biomeOf(root), 1), (t) => !!CATALOG[t]?.block));
           const zones = roomZones(sc.rooms, sc.walls, loops, W, H);
+          // Massive Mauern: ihr Mauerwerk zählt weder als Raum noch als Hof
+          const thickOn = hasThick(sc.rooms, sc.walls);
+          const massP = thickOn ? massPolys(sc.rooms, sc.walls, [], { ruin: false }) : [];
           // Unter freiem Himmel: Flächen, die nur von Mauerzügen umschlossen sind (Burghof, ummauerte Stadt). Sie lassen
           // sich aufdecken wie Räume, gelten für „nur innen dunkel“ aber als draußen.
           for (const z of zones) {
@@ -1871,9 +2912,10 @@ export function createBuilderView({ sync, cid, go, play }) {
               const px = x0 + ((k * 0.618034) % 1) * (x1 - x0);
               const py = y0 + ((k * 0.414214) % 1) * (y1 - y0);
               if (!zoneAt({ zones: [{ id: z.id, pts: z.in, holes: z.holes }] }, px, py)) continue;
+              if (massP.length && inMass(massP, px, py)) continue;
               inside++;
               const room = roomAt(sc.rooms, px, py);
-              if ((room && !room.open && !room.ruin) || isCave(px, py)) roofed++;
+              if ((room && roomRoofed(room, px, py)) || isCave(px, py)) roofed++;
             }
             if (inside && roofed * 2 < inside) z.out = true;
           }
@@ -1891,7 +2933,8 @@ export function createBuilderView({ sync, cid, go, play }) {
           const doors = {};
           let orphans = 0;
           for (const o of sc.openings) {
-            if (o.k === 'window') continue;
+            // Fenster und Wandlücken (gap) sind keine Türen
+            if (o.k === 'window' || o.k === 'gap') continue;
             // Eine Tür, die an keiner Wand mehr liegt, würde mitten im Raum das Licht sperren
             if ((nearestWall(outline, sc.walls, o.x, o.y)?.d ?? 99) > 8) {
               orphans++;
@@ -1899,15 +2942,23 @@ export function createBuilderView({ sync, cid, go, play }) {
             }
             const prev = map.doors?.[o.id];
             const inner = sc.walls.find((w) => (nearestWall({ segs: [w], arcs: [] }, [], o.x, o.y)?.d ?? 99) < 8);
-            const d = { id: o.id, x: o.x, y: o.y, a: o.a, w: o.w, open: !!prev?.open, locked: prev ? !!prev.locked : !!o.locked, secret: o.k === 'secret', gate: o.k === 'gate', found: !!prev?.found, wall: inner ? inner.kind || 'wood' : isTimberWall(sc.rooms, o.x, o.y) ? 'timber' : 'stone' };
+            // Tür in Reling, Brüstung oder Bordwand eines Schiffs
+            const edge = !inner && [...outline.segs.filter((q) => q.hull || q.rail), ...outline.arcs.filter((q) => q.rail)].find((q) => (nearestWall(q.r ? { segs: [], arcs: [q] } : { segs: [q], arcs: [] }, [], o.x, o.y)?.d ?? 99) < 8);
+            const d = { id: o.id, x: o.x, y: o.y, a: o.a, w: o.w, open: !!prev?.open, locked: prev ? !!prev.locked : !!o.locked, secret: o.k === 'secret', gate: o.k === 'gate', found: !!prev?.found, wall: inner ? inner.kind || 'wood' : edge ? (edge.hull === 'hull' ? 'hull' : 'rail') : isTimberWall(sc.rooms, o.x, o.y) ? 'timber' : 'stone' };
+            // Tür in massiver Mauer: Laibung zu beiden Seiten (für die Räume dahinter und die Geheimtür im Spiel)
+            const dep = thickOn ? openingDepth(outline, sc.walls, o) : null;
+            if (dep) d.deep = [Math.round(dep.lo), Math.round(dep.hi)];
             d.seg = sealDoor(d, walls);
+            // Geheimtür in massiver Mauer: zu wirkt sie wie Mauerwerk – sie sperrt an beiden Mauerseiten
+            if (d.secret && dep) d.segs = [sealDoor(d, walls, undefined, dep.lo), sealDoor(d, walls, undefined, dep.hi)];
             if (d.gate && inner) {
               // Tor im Mauerring: die Flügel schwenken in den Hof
               const n = ringOutsides(sc.walls.filter((w) => w.kind === inner.kind)).get(inner);
               if (n) d.sw = n[0] * Math.sin(o.a) - n[1] * Math.cos(o.a) > 0 ? 1 : -1;
             }
             // Räume beiderseits der Tür (null = draußen): geht sie auf, werden sie aufgedeckt
-            d.z = [-1, 1].map((sgn) => zoneAt({ zones }, o.x - Math.sin(o.a) * 26 * sgn, o.y + Math.cos(o.a) * 26 * sgn)?.id || null);
+            const k = (sgn) => 26 + (dep ? (sgn < 0 ? -dep.lo : dep.hi) : 0);
+            d.z = [-1, 1].map((sgn) => zoneAt({ zones }, o.x - Math.sin(o.a) * k(sgn) * sgn, o.y + Math.cos(o.a) * k(sgn) * sgn)?.id || null);
             doors[o.id] = d;
           }
           if (orphans) toast(tr('{n} Türen liegen an keiner Wand und fehlen deshalb im Spiel.', { n: orphans }), 5000);
@@ -1918,16 +2969,19 @@ export function createBuilderView({ sync, cid, go, play }) {
             if (o.k !== 'window') continue;
             const nx = -Math.sin(o.a);
             const ny = Math.cos(o.a);
+            // Schießscharte in massiver Mauer: die Seiten liegen jenseits der Laibung
+            const dep = thickOn ? openingDepth(outline, sc.walls, o) : null;
+            const k = (sg) => (dep ? (sg < 0 ? -dep.lo : dep.hi) : 0);
             const side = [-1, 1].map((sg) => {
-              const z = zoneAt({ zones }, o.x + nx * 30 * sg, o.y + ny * 30 * sg);
+              const z = zoneAt({ zones }, o.x + nx * (30 + k(sg)) * sg, o.y + ny * (30 + k(sg)) * sg);
               return z && !z.out ? z.id : null;
             });
             if (!side[0] === !side[1]) continue; // Fenster zwischen zwei Räumen oder in einer Hofmauer
             const sg = side[0] ? 1 : -1;
-            windows.push([Math.round(o.x + nx * 24 * sg), Math.round(o.y + ny * 24 * sg), Math.round(o.a * 1000) / 1000, Math.round(o.w), side[0] || side[1]]);
+            windows.push([Math.round(o.x + nx * (24 + k(sg)) * sg), Math.round(o.y + ny * (24 + k(sg)) * sg), Math.round(o.a * 1000) / 1000, Math.round(o.w), side[0] || side[1]]);
           }
           // Namen: ob die Spieler sie sehen, bleibt über das erneute Übernehmen hinweg erhalten
-          const labels = Object.fromEntries((sc.labels || []).filter((l) => l.text).map((l) => [l.id, { id: l.id, x: l.x, y: l.y, text: l.text, size: l.size || 'm', kind: l.kind || 'place', rot: l.rot || 0, shown: map.labels?.[l.id]?.shown !== false }]));
+          const labels = Object.fromEntries((sc.labels || []).filter((l) => l.text).map((l) => [l.id, { id: l.id, x: l.x, y: l.y, text: l.text, size: l.size || 'm', kind: l.kind || 'place', rot: l.rot || 0, ...(l.tone ? { tone: l.tone } : {}), shown: map.labels?.[l.id]?.shown !== false }]));
           return { lights, walls, zones, doors, windows, labels };
     }
     /**
@@ -1936,7 +2990,7 @@ export function createBuilderView({ sync, cid, go, play }) {
      * alles darunter abgedunkelt durch, ein Untergeschoss liegt für sich im Fels. Gezeigt wird ein Stockwerk erst, wenn
      * die Spielleitung es einblendet. Liefert die Änderungen.
      */
-    async function bakeFloors(map, W, H) {
+    async function bakeFloors(map, W, H, want = { enabled: false }, groundLight = map.lighting) {
       const used = (list, keys) => {
         let n = list.length;
         while (n && !keys.some((k) => list[n - 1][k].length)) n--;
@@ -1965,7 +3019,10 @@ export function createBuilderView({ sync, cid, go, play }) {
         const prev = prevUp[i - 1] || null;
         await upR(i).ready(up);
         const assetId = await image(upR(i).compose(up, { noDoors: true, under: underOf(i) }), i);
-        upOut.push({ assetId, ...playData(up, prev || {}, W, H, [], () => false), fog: fog(prev), lighting: prev?.lighting || { enabled: false, ambient: 0.15, ...(map.lighting || {}) } });
+        // Obergeschosse: ein neues beginnt wie das Erdgeschoss; ein vorhandenes folgt der Tageszeit, solange es von
+        // selbst gesetzt ist
+        const lighting = prev?.lighting ? autoLight(prev.lighting, want, false) || prev.lighting : { enabled: false, ambient: 0.15, ...(groundLight || {}) };
+        upOut.push({ assetId, ...playData(up, prev || {}, W, H, [], () => false), fog: fog(prev), lighting });
         // fürs nächste Stockwerk liegt dieses mit geschlossenen Türen darunter
         if (i < nUp) upR(i).compose(up, { under: underOf(i) });
       }
@@ -2010,14 +3067,20 @@ export function createBuilderView({ sync, cid, go, play }) {
         const [asset] = await uploadFiles(cid, [file]);
         const old = map.built ? map.assetId : null;
         const { lights, walls, zones, doors, windows, labels } = playData(root, map, W, H, renderer.terrain.caveLoops.map((L) => L.pts), (px, py) => renderer.isCave(px, py));
-        const upper = await bakeFloors(map, W, H);
-        // Dungeon und Höhle liegen im Dunkeln: beim ersten Übernehmen gleich die Beleuchtung einschalten
-        const lighting = !map.assetId && biomeOf(root).solid ? { ...(map.lighting || {}), enabled: true, ambient: 0.12 } : null;
+        // Beleuchtung von selbst: Dungeon und Höhle liegen im Dunkeln, erzeugte Karten am Abend oder bei Nacht ebenso.
+        // Gesetzt wird beim ersten Übernehmen, sofern die Beleuchtung noch auf dem Startwert steht – und später nur,
+        // solange sie noch so ist, wie sie von selbst gesetzt wurde (auto); hat die Spielleitung sie geändert, bleibt sie.
+        const want = biomeOf(root).solid ? { enabled: true, ambient: 0.12 } : root.time === 'evening' ? { enabled: true, ambient: 0.5 } : root.time === 'night' ? { enabled: true, ambient: 0.2 } : { enabled: false };
+        const lighting = autoLight(map.lighting, want, !map.assetId);
+        const upper = await bakeFloors(map, W, H, want, lighting || map.lighting);
+        // Regionalkarte: Sechseckraster in Meilen, Gelände fürs Reisewerkzeug, Orte (region-play.js); sonst null
+        const region = await regionPlayData(root, map);
         sync.do([
           lighting && { t: 'set', p: ['maps', mapId, 'lighting'], v: lighting },
           { t: 'merge', p: ['maps', mapId], v: { assetId: asset.id, width: W, height: H, built: true, doors, labels, zones, walls, windows, anim: root.still ? null : renderer.animData(root), lights } },
           // Übersichtskarten zeigen beim ersten Übernehmen kein Raster – es stört auf Stadt- und Landkarten
           { t: 'merge', p: ['maps', mapId, 'grid'], v: { size: CELL, offsetX: 0, offsetY: 0, cols: 0, rows: 0, ...(!map.assetId && root.scale === 'overview' ? { show: false } : {}) } },
+          ...regionOps(mapId, map, region),
           ...upper,
         ]);
         if (old && old !== asset.id && !Object.values(S().maps).some((m) => m.id !== mapId && m.assetId === old)) api('DELETE', `/api/campaigns/${cid}/assets/${old}`).catch(() => {});
@@ -2056,6 +3119,13 @@ export function createBuilderView({ sync, cid, go, play }) {
       }
       // fehlende Listen älterer Stände ergänzen, Obergeschoss anbinden
       link();
+      // erzeugte Szenen (Generatoren) bringen leere Füllbereiche und einzurichtende Räume mit: jetzt füllen
+      if (fresh && (root._furnish || root.fills.some((f) => !root.objects.some((o) => o.fill === f.id)))) {
+        syncTop();
+        status.textContent = tr('Karte entsteht …');
+        await new Promise((r) => setTimeout(r, 30));
+        populate();
+      }
       if (fresh) save();
       history.push(JSON.stringify(root));
       hIndex = 0;

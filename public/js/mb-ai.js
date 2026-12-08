@@ -6,6 +6,7 @@ import { tr, lang, LANGUAGES } from './i18n.js';
 import { CATALOG } from './mb-assets.js';
 import { THEMES } from './mb-themes.js';
 import { PLAN_BIOMES } from './mb-plan.js';
+import { genSchemaText } from './gen/index.js';
 
 function parseJson(text) {
   const s = String(text).replace(/```(?:json)?/gi, '');
@@ -28,7 +29,7 @@ const indoor = () =>
 /** Gegenstände fürs Freie und Gebäude von oben (für Übersichtskarten). */
 const outdoor = (overview) =>
   Object.entries(CATALOG)
-    .filter(([, d]) => (overview ? ['building', 'outdoor'] : ['outdoor', 'nature']).includes(d.cat) && !d.size)
+    .filter(([, d]) => (overview ? ['building', 'fortress', 'outdoor'] : ['outdoor', 'nature']).includes(d.cat) && !d.size)
     .map(([t, d]) => `${t} (${d.label})`)
     .join(', ');
 
@@ -67,6 +68,8 @@ export async function aiPlan(description, hint = {}) {
     `"name": short title (${language}),`,
     `"biome": one of ${PLAN_BIOMES.join(', ')} (meadow = grassland and ordinary forest – the default above ground; shire = lush green hills; desert; tundra = snow; magic = glowing enchanted forest, only if the description is explicitly magical; swamp = marsh and bog with murky water; town = paved city ground; dungeon = built rooms in solid rock; cave = natural caverns in rock),`,
     '"scale": "battle" (rooms with furniture, the default) or "overview" (a village or town seen from far above: no rooms, only whole buildings as objects, streets and house areas),',
+    '"generate": PREFERRED for these kinds of map – a generator then builds the whole map after the rules of real places and good battle maps (much better than placing rooms yourself): {"kind": one of the kinds below, plus its settings}. Use it for a regional or travel map of a county, realm or continent ("region"), a whole village or town seen from above ("settlement"), a street, market square, harbour quay or village green as a battle map, also for rooftop chases ("quarter"), a castle ward with keep, gatehouse and dungeon ("castle"), a wizard tower, watchtower, lighthouse, bell tower or windmill ("tower"), a tavern, inn or other building ("building"), a ship at sea, boarding, at a pier or as a wreck ("ship"), a built dungeon or sewers ("dungeon"), a crypt, tomb or catacomb ("crypt"), a natural cave or the underdark ("cave"), an outdoor ruin ("ruin") or an outdoor encounter such as a clearing, road ambush, river crossing, camp, swamp, mountain pass, graveyard, army or siege camp or arena ("outdoor"). With "generate" give only "name", "biome" and "generate" – leave out rooms, objects, areas, paths and water. Only describe the map yourself with rooms etc. when the wish needs a specific layout no generator offers. Kinds and settings:',
+    genSchemaText(),
     '"cols", "rows": map size,',
     `"rooms": [{"id": short unique name, "x", "y", "w", "h", "floor": wood | woodDark | woodLight | stone | cobble | earth, "theme": one of ${Object.keys(THEMES).join(', ')} or null, "furniture": own list instead of a theme – only for rooms no theme fits, "round": true for a round tower room, "timber": true for wooden outer walls, "ruin": true for crumbling walls}],`,
     '"doors": [{"room": id, "side": "n" | "e" | "s" | "w", "pos": 0..1 along that side, "kind": "door" | "secret"}] or {"between": [idA, idB]} for a door in the wall two touching rooms share,',
@@ -96,10 +99,11 @@ export async function aiPlan(description, hint = {}) {
     '- Outdoor battle maps: build 2 or 3 zones that blend into each other with "grounds" (for example meadow, forest floor along the tree line, gravel and ruin paving around a ruin, gloom laid right over the eerie point of interest itself, never over empty ground). Give the map one or two points of interest (a ruin, a camp, a shrine, a grave site) with fitting objects around them. Spread cover every 3 to 4 squares (trees, rocks, wall pieces, logs, bushes) but keep open ground for fighting. Paths lead from a map edge to the points of interest.',
     '- An outdoor ruin is ground "ruin" (and "gravel" around it) with objects ruinWall, ruinCorner, ruinArch, pillarBroken, stairsDown, fallenStatue, rubble, or an area "ruins". Use rooms with "ruin": true only for a building whose walls still stand; a ruined room holds no intact furniture (no pews, beds, tables or shelves).',
     '- Prefer a "theme" for ordinary rooms; it keeps the answer short.',
+    '- Settlements: real medieval places grow at a river crossing or below a castle; the castle sits at the edge on the strongest ground, never isolated in a field. Choose "spur" for a castle above a river, "river" for a town at a ford or bridge, "plain" otherwise. Small market towns are "small", a regional centre "medium", a great trading city "large". Choose "planted" only for a town that was founded on purpose (a bastide, a new town of a lord), otherwise "organic".',
     'Answer with the JSON object only.',
   ].join('\n');
   const r = await api('POST', '/api/ai/text', { json: true, long: true, system: SYSTEM, messages: [{ role: 'user', content: user }] });
   const plan = parseJson(r.text);
-  if (!Array.isArray(plan.rooms) && !Array.isArray(plan.objects) && !Array.isArray(plan.areas) && !Array.isArray(plan.grounds)) throw new Error(tr('Die KI hat keine verwertbare Antwort geliefert – bitte noch einmal versuchen.'));
+  if (!plan.generate && !plan.settlement && !Array.isArray(plan.rooms) && !Array.isArray(plan.objects) && !Array.isArray(plan.areas) && !Array.isArray(plan.grounds)) throw new Error(tr('Die KI hat keine verwertbare Antwort geliefert – bitte noch einmal versuchen.'));
   return plan;
 }

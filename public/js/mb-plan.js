@@ -422,7 +422,8 @@ export function tidyRooms(list, cols, rows, cave = false) {
 
 /**
  * Bauplan → Szene. o: { known(t), sized(t) (frei skalierte Natur wie Baum, Fels), floors: [Bodenarten],
- * themes: [bekannte Raumthemen], uid(), seed, natureScale }. Liefert { scene, rooms: [{ id, name, theme, def }] } –
+ * themes: [bekannte Raumthemen], uid(), seed, natureScale, small(t) (Kleinkram, der auf Übersichtskarten wie die Natur
+ * schrumpft) }. Liefert { scene, rooms: [{ id, name, theme, def }] } –
  * die Einrichtung der Räume (theme = Themenname oder def = Regeltabelle) und der Inhalt der Füllbereiche entstehen
  * danach im Kartenbauer, weil sie die Größen der Gegenstände brauchen.
  */
@@ -820,7 +821,9 @@ export function planToScene(plan, o) {
     }
     if (!inMap(x, y, 10)) continue;
     v = (v * 1664525 + 1013904223) >>> 0;
-    scene.objects.push({ id: uid(), t, x: Math.round(x), y: Math.round(y), rot, s: o.sized?.(t) ? o.natureScale || 1 : 1, v: v % 1000000 });
+    // Natur und Kleinkram (o.small) auf Übersichtskarten im Kartenmaßstab, Gebäude so, wie sie gezeichnet sind
+    const small = o.sized?.(t) || (scene.scale === 'overview' && o.small?.(t));
+    scene.objects.push({ id: uid(), t, x: Math.round(x), y: Math.round(y), rot, s: small ? o.natureScale || 1 : 1, v: v % 1000000 });
   }
   if (!solid) {
     stoneCircle(scene.objects, inMap);

@@ -125,7 +125,13 @@ export function cookieMs(now = Date.now()) {
 export function fromCookie(header) {
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === COOKIE) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === COOKIE) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return null; // kaputt kodiert: wie kein Cookie
+      }
+    }
   }
   return null;
 }

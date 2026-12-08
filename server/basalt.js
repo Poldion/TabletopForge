@@ -34,12 +34,16 @@ export function getConfig() {
   return { ...rest, hasToken: !!token };
 }
 
-/** Speichern. token: nicht angegeben = behalten, '' = entfernen. */
+/**
+ * Speichern. token: nicht angegeben = behalten, '' = entfernen. Das gespeicherte Token gehört zu seiner Adresse:
+ * Ändert sich die Adresse ohne neues Token, wird es verworfen (sonst ginge es an die neue Adresse).
+ */
 export function saveConfig(next = {}) {
+  const url = cleanUrl(next.url, ['/api/v1']);
   config = {
     enabled: !!next.enabled,
-    url: cleanUrl(next.url, ['/api/v1']),
-    token: next.token === undefined ? config.token : String(next.token || '').trim().replace(/^Bearer\s+/i, '').slice(0, 500),
+    url,
+    token: next.token === undefined ? (url === config.url ? config.token : '') : String(next.token || '').trim().replace(/^Bearer\s+/i, '').slice(0, 500),
     vault: String(next.vault || 'dnd').trim().slice(0, 80) || 'dnd',
     rulesVault: next.rulesVault === undefined ? config.rulesVault : /^[\w.-]{1,80}$/.test(String(next.rulesVault).trim()) ? String(next.rulesVault).trim() : '',
   };
@@ -94,10 +98,13 @@ export const vaultId = (v) => (/^[\w.-]{1,80}$/.test(String(v || '')) ? String(v
 const vault = (v) => encodeURIComponent(vaultId(v));
 const items = (j) => (Array.isArray(j) ? j : j.items || j.notes || j.data || j.results || []);
 
-/** Verbindung testen (Verwaltung): Kampagnen des Vaults. Ohne Angaben gelten die gespeicherten. */
+/**
+ * Verbindung testen (Verwaltung): Kampagnen des Vaults. Ohne Angaben gelten die gespeicherten – das gespeicherte Token
+ * aber nur für die gespeicherte Adresse, nie für eine, die erst im Test angegeben wird.
+ */
 export async function test({ url, token, vault: v } = {}) {
   const u = url ? cleanUrl(url, ['/api/v1']) : base();
-  const opts = { url: u, token: token || config.token };
+  const opts = { url: u, token: token || (u === base() ? config.token : '') };
   const j = await call(`/vaults/${encodeURIComponent(v || config.vault)}/campaigns`, opts);
   // Vaults zur Auswahl des Regelwerks (darf fehlen, z.B. bei einem Token für nur einen Vault)
   const vs = await call('/vaults', opts).catch(() => []);

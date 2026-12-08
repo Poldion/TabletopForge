@@ -24,7 +24,8 @@ async function check() {
       location.replace(url);
       return;
     }
-    say(tr('Bereit. In der Spielleitung unter „Bildschirme → Kiosk-Geräte“ eine Kampagne zuweisen.'));
+    // Folgt einem Konto, das es nicht mehr gibt: wie jede „folgt mir“-Anzeige ruhig warten
+    say(info.follow ? tr('Warte auf die Spielleitung …') : tr('Bereit. In der Spielleitung unter „Bildschirme → Kiosk-Geräte“ eine Kampagne zuweisen.'));
   } catch {
     say(tr('Server nicht erreichbar – neuer Versuch …'));
   }

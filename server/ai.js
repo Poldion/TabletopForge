@@ -56,23 +56,29 @@ export function getConfig() {
   return { text: mask(config.text), image: mask(config.image) };
 }
 
-/** Speichern. apiKey: nicht angegeben = behalten, '' = entfernen. */
+/**
+ * Speichern. apiKey: nicht angegeben = behalten, '' = entfernen. Ein gespeicherter Schlüssel gehört zu seiner Adresse:
+ * Ändert sich die Adresse ohne neuen Schlüssel, wird er verworfen (sonst ginge er an die neue Adresse).
+ */
 export function saveConfig(next = {}) {
   const t = next.text || {};
   const i = next.image || {};
+  const textUrl = cleanUrl(t.url);
+  const imageUrl = isPublic(i.provider) ? cleanUrl(i.url) : imageBase(i.url);
+  const keep = (key, url, old) => (key !== undefined ? str(key, 500) : url === old.url ? old.apiKey : '');
   config = {
     text: {
       enabled: !!t.enabled,
-      url: cleanUrl(t.url),
+      url: textUrl,
       model: str(t.model, 200),
-      apiKey: t.apiKey === undefined ? config.text.apiKey : str(t.apiKey, 500),
+      apiKey: keep(t.apiKey, textUrl, config.text),
     },
     image: {
       enabled: !!i.enabled,
       provider: isPublic(i.provider) ? 'openai' : 'imagegen',
-      url: isPublic(i.provider) ? cleanUrl(i.url) : imageBase(i.url),
+      url: imageUrl,
       model: str(i.model, 200),
-      apiKey: i.apiKey === undefined ? config.image.apiKey : str(i.apiKey, 500),
+      apiKey: keep(i.apiKey, imageUrl, config.image),
       enhance: i.enhance !== false,
     },
   };
@@ -107,10 +113,13 @@ async function call(url, { key, body, timeout = 20000, method } = {}) {
 
 // --- Verbindung testen (Verwaltung) ---------------------------------------------------------
 
-/** Sprachmodell: Modelle abfragen. Ohne Schlüssel in der Anfrage gilt der gespeicherte. */
+/** Gespeicherten Schlüssel nur an die gespeicherte Adresse schicken – nie an eine, die erst im Test angegeben wird. */
+const storedKeyFor = (url, saved) => (url === saved.url ? saved.apiKey : '');
+
+/** Sprachmodell: Modelle abfragen. Ohne Schlüssel in der Anfrage gilt der gespeicherte (nur für dessen Adresse). */
 export async function testText({ url, apiKey } = {}) {
-  const base = textBase(cleanUrl(url || config.text.url));
-  const r = await call(`${base}/models`, { key: apiKey ?? config.text.apiKey });
+  const u = cleanUrl(url || config.text.url);
+  const r = await call(`${textBase(u)}/models`, { key: apiKey ?? storedKeyFor(u, config.text) });
   const j = await r.json();
   return { models: (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean).sort() };
 }
@@ -118,7 +127,8 @@ export async function testText({ url, apiKey } = {}) {
 /** Bildgenerator: Workflows der Bild-App bzw. Modelle des öffentlichen Dienstes abfragen. */
 export async function testImage({ url, apiKey, provider } = {}) {
   if (isPublic(provider)) {
-    const r = await call(`${publicBase(cleanUrl(url || config.image.url))}/models`, { key: apiKey ?? config.image.apiKey });
+    const u = cleanUrl(url || config.image.url);
+    const r = await call(`${publicBase(u)}/models`, { key: apiKey ?? storedKeyFor(u, config.image) });
     const j = await r.json();
     const all = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean).sort();
     // Die Liste enthält oft auch Sprachmodelle – Bildmodelle zuerst, sonst alle
@@ -126,7 +136,7 @@ export async function testImage({ url, apiKey, provider } = {}) {
     return { models: images.length ? images : all };
   }
   const base = imageBase(url || config.image.url);
-  const r = await call(`${base}/api/v1/workflows`, { key: apiKey ?? config.image.apiKey });
+  const r = await call(`${base}/api/v1/workflows`, { key: apiKey ?? storedKeyFor(base, config.image) });
   return { workflows: pickWorkflows(await r.json()).map((w) => w.title) };
 }
 

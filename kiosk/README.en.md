@@ -163,6 +163,11 @@ system slots) have to be flashed once more.
 When the Pi opens its setup hotspot, it also writes name and password to **`kiosk-hotspot.txt`** on the SD card (drive
 “bootfs” on the PC).
 
+The password is random (12 characters in groups of three, e.g. `k7m-pqr-2st-9wx`). The Pi creates it the first time it
+opens the hotspot and stores it in `kiosk.json` (`apPassword`) – after that it stays the same. If you want your own
+password, enter 12 to 63 characters there. (Older kiosk software derived the password from the device ID, which is
+partly visible in the hotspot name.)
+
 ## Troubleshooting without screen access
 
 Because the system runs in RAM, logs are gone after a restart. For troubleshooting:

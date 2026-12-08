@@ -58,6 +58,9 @@ export function cityAssets(h) {
     return `${poly([[x, y], [x + w, y], c], shade(col, lf(0, -1, rot)))}${poly([[x + w, y], [x + w, y + d], c], shade(col, lf(1, 0, rot)))}${poly([[x + w, y + d], [x, y + d], c], shade(col, lf(0, 1, rot)))}${poly([[x, y + d], [x, y], c], shade(col, lf(-1, 0, rot)))}${line(`M${f1(x)} ${f1(y)} L${f1(x + w)} ${f1(y + d)} M${f1(x + w)} ${f1(y)} L${f1(x)} ${f1(y + d)}`, 1.2)}<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(d)}" fill="none" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><circle cx="${f1(c[0])}" cy="${f1(c[1])}" r="2.4" fill="${shade(col, 1.2)}" stroke="${INK}" stroke-width="1"/>`;
   };
   const rect = (x, y, w, d, lw = 2) => `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(d)}" fill="none" stroke="${INK}" stroke-width="${lw}" stroke-linejoin="round"/>`;
+  /** Pultdach: First oben (an der Mauer), die Fläche fällt nach unten (zum Hof) ab. */
+  const leanTo = (x, y, w, d, col, rot, k = 1) =>
+    `${poly([[x, y], [x + w, y], [x + w, y + d], [x, y + d]], shade(col, lf(0, 1, rot) * k * 0.97))}${rows([x, y], [x + w, y], [x, y + d], [x + w, y + d], Math.max(2, Math.round(d / 12)))}${line(`M${f1(x)} ${f1(y + 2)} H${f1(x + w)}`, 2.6)}`;
   /** Zinnen rund um ein Rechteck. */
   const merlons = (x, y, w, d) => {
     let s = '';
@@ -239,6 +242,148 @@ export function cityAssets(h) {
         }
         const gun = (x, rot) => `<g transform="rotate(${rot} ${x} 62)"><rect x="${x - 8}" y="58" width="16" height="26" rx="2" fill="${WD.mid}" ${T}/><path d="M${x - 4} 34 h8 l2 40 h-12Z" fill="#4a4944" ${T}/></g>`;
         return svg(170, 140, `<path d="${d}" fill="${stone[1]}" ${O}/><path d="M22 124 V72 A63 50 0 0 1 148 72 V124Z" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1.2"/>${line('M22 100 H148 M62 28 V100 M108 28 V100', 1, stone[4], 0.45)}${gun(56, -18)}${gun(114, 18)}${m}`, 2);
+      },
+    },
+    // --- Burggebäude: lehnen innen an der Ringmauer (Mauer oben im Bild), meist mit Pultdach, das zum Hof abfällt
+    castleHall: {
+      cat: 'building', label: tr('Palas'), h: 40, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [SLATE, TONES[2], TONES[5]][v % 3];
+        return svg(252, 112, `${hip(4, 4, 244, 82, col, rot)}${outline([[4, 4], [248, 4], [248, 86], [4, 86]], 2.2)}${chimney(60, 30, 9)}${chimney(186, 30, 9)}${pyramid(196, 74, 32, 32, col, rot)}${outline([[196, 74], [228, 74], [228, 106], [196, 106]], 2)}`, 1.2, true);
+      },
+    },
+    castleChapel: {
+      cat: 'building', label: tr('Burgkapelle'), h: 36, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [TONES[2], SLATE, TONES[0]][v % 3];
+        // Chor als halbrunde Apsis an der Ostseite, kleiner Dachreiter mit Glocke im Westen
+        let apse = '';
+        for (let i = 0; i < 4; i++) {
+          const a0 = -Math.PI / 2 + (i / 4) * Math.PI;
+          const a1 = -Math.PI / 2 + ((i + 1) / 4) * Math.PI;
+          apse += poly([[122, 46], [122 + Math.cos(a0) * 36, 46 + Math.sin(a0) * 36], [122 + Math.cos((a0 + a1) / 2) * 36, 46 + Math.sin((a0 + a1) / 2) * 36], [122 + Math.cos(a1) * 36, 46 + Math.sin(a1) * 36]], shade(col, lf(Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), rot) * 0.97));
+        }
+        return svg(162, 92, `${apse}<path d="M122 10 A36 36 0 0 1 122 82" fill="none" stroke="${INK}" stroke-width="2"/>${gable(4, 10, 118, 72, col, rot)}${outline([[4, 10], [122, 10], [122, 82], [4, 82]], 2.2)}${pyramid(14, 36, 20, 20, SLATE, rot)}${outline([[14, 36], [34, 36], [34, 56], [14, 56]], 1.6)}`, 1.2, true);
+      },
+    },
+    castleBarracks: {
+      cat: 'building', label: tr('Mannschaftshaus'), h: 26, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [TONES[0], TONES[3], TONES[5]][v % 3];
+        return svg(240, 68, `${leanTo(4, 4, 232, 58, col, rot)}${outline([[4, 4], [236, 4], [236, 62], [4, 62]], 2.2)}${chimney(54, 16, 8)}${chimney(168, 16, 8)}`, 1.2, true);
+      },
+    },
+    castleStable: {
+      cat: 'building', label: tr('Burgstall'), h: 22, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [TONES[4], TONES[6], TONES[3]][v % 2];
+        let posts = '';
+        for (let x = 12; x <= 240; x += 38) posts += `<circle cx="${x}" cy="60" r="3.2" fill="${WD.dark}" stroke="${INK}" stroke-width="1"/>`;
+        return svg(252, 72, `<rect x="6" y="46" width="240" height="20" fill="#000" opacity=".16"/>${leanTo(4, 4, 244, 50, col, rot)}${outline([[4, 4], [248, 4], [248, 54], [4, 54]], 2.2)}${posts}${line('M30 64 l6 -3 l5 3 M120 66 l5 -3 l6 2 M200 64 l6 -2 l4 3', 1.2, '#b59a52', 0.9)}`, 1.2, true);
+      },
+    },
+    castleSmithy: {
+      cat: 'building', label: tr('Schmiede'), h: 22, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [TONES[5], SLATE][v % 2];
+        // offene Werkstatt unter dem Pultdach, davor Esse mit Glut und Amboss
+        return svg(132, 84, `<rect x="6" y="44" width="120" height="34" fill="#000" opacity=".14"/>${leanTo(4, 4, 124, 44, col, rot)}${outline([[4, 4], [128, 4], [128, 48], [4, 48]], 2.2)}${chimney(100, 18, 12)}<rect x="84" y="52" width="30" height="22" rx="2" fill="${stone[1]}" ${O}/><circle cx="99" cy="63" r="6" fill="#d9772e" stroke="${INK}" stroke-width="1"/><circle cx="99" cy="63" r="2.6" fill="#f6c25a"/><path d="M30 60 h22 l-4 6 h-14Z M38 66 h6 v8 h-6Z" fill="#4a4944" ${T}/>`, 1.2, true);
+      },
+    },
+    castleKitchen: {
+      cat: 'building', label: tr('Burgküche'), h: 26, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [TONES[1], TONES[0]][v % 2];
+        // dazu ein Backofen als gemauerte Halbkuppel vor der Hofseite
+        return svg(150, 98, `${gable(4, 4, 142, 74, col, rot)}${outline([[4, 4], [146, 4], [146, 78], [4, 78]], 2.2)}${chimney(112, 22, 15)}<path d="M26 78 A18 16 0 0 0 62 78Z" fill="${stone[1]}" ${O}/><path d="M36 78 A8 7 0 0 0 52 78Z" fill="#3a3530" ${T}/>`, 1.2, true);
+      },
+    },
+    castleArmory: {
+      cat: 'building', label: tr('Zeughaus'), h: 30, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [SLATE, TONES[5], TONES[2]][v % 3];
+        const hatch = (x) => `<rect x="${x}" y="52" width="16" height="14" fill="${shade(col, lf(0, 1, rot) * 1.12)}" stroke="${INK}" stroke-width="1.1"/>`;
+        return svg(210, 82, `${gable(4, 4, 202, 74, col, rot)}${outline([[4, 4], [206, 4], [206, 78], [4, 78]], 2.2)}${hatch(46)}${hatch(148)}`, 1.2, true);
+      },
+    },
+    // --- Burg-Baukasten: Teile, die an der Burgmauer einrasten (siehe MODULES in mb-assets.js). Die Mauer läuft
+    // jeweils waagrecht durchs Bild, die Feindseite liegt oben.
+    shellTower: {
+      // Schalenturm: halbrund vor die Mauer gesetzt, zur Hofseite offen (Mauerlinie bei y = 70)
+      cat: 'building', label: tr('Schalenturm'), h: 40,
+      make: () => {
+        let m = '';
+        for (let i = 0; i <= 10; i++) {
+          const a = Math.PI + (i / 10) * Math.PI;
+          const x = 64 + Math.cos(a) * 52;
+          const y = 70 + Math.sin(a) * 52;
+          m += `<rect x="${f1(x - 5)}" y="${f1(y - 5)}" width="10" height="10" rx="1.5" fill="${stone[0]}" ${T} transform="rotate(${f1((a * 180) / Math.PI + 90)} ${f1(x)} ${f1(y)})"/>`;
+        }
+        return svg(128, 92, `<path d="M4 70 A60 60 0 0 1 124 70 V86 H4Z" fill="${stone[1]}" ${O}/><path d="M18 74 A46 46 0 0 1 110 74Z" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1.2"/>${line('M64 28 V74 M34 44 L50 60 M94 44 L78 60', 1, stone[4], 0.45)}<path d="M18 74 A46 46 0 0 1 34 40 A44 44 0 0 0 24 74Z" fill="#000" opacity=".14"/>${m}`, 2);
+      },
+    },
+    machicolation: {
+      // Pechnase / Erker: kleiner Vorbau über der Feindseite der Mauer, auf Kragsteinen (Mauerlinie bei y = 32)
+      cat: 'building', label: tr('Pechnase'), h: 34,
+      make: () => svg(70, 46, `<rect x="8" y="6" width="54" height="22" rx="2" fill="${stone[1]}" ${O}/>${[14, 27, 43, 56].map((x) => `<rect x="${x - 4}" y="26" width="8" height="8" fill="${stone[3]}" ${T}/>`).join('')}<rect x="15" y="11" width="40" height="12" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1"/>${[20, 30, 40, 50].map((x) => `<rect x="${x - 3}" y="13" width="6" height="8" fill="#3a3530" ${T}/>`).join('')}${[13, 27, 43, 57].map((x) => `<rect x="${x - 4}" y="2" width="8" height="7" rx="1" fill="${stone[0]}" ${T}/>`).join('')}`, 1.6),
+    },
+    wallStairs: {
+      // Treppe zum Wehrgang: an der Hofseite längs der Mauer, steigt nach rechts an (Mauerkante bei y = 0)
+      cat: 'building', label: tr('Treppe zum Wehrgang'), h: 14,
+      make: () => {
+        let steps = '';
+        for (let x = 22; x < 140; x += 9) steps += `M${x} 4 V30`;
+        return svg(150, 36, `<path d="M4 2 H146 V32 H4Z" fill="${stone[2]}" ${O}/><path d="M4 2 L22 2 L22 32 L4 32Z" fill="#000" opacity=".12"/>${line(steps, 1.3, stone[4], 0.8)}<path d="M4 32 H146" stroke="${INK}" stroke-width="2.2"/>${line('M30 17 H140', 1, '#000', 0.12)}`, 1.8);
+      },
+    },
+    postern: {
+      // Pforte: schmaler Durchlass mit Holztür, die Mauer öffnet sich dort (Mauerlinie mittig)
+      cat: 'building', label: tr('Pforte'), h: 30,
+      make: () => {
+        let planks = '';
+        for (let x = 24; x < 52; x += 6) planks += `M${x} 14 V30`;
+        return svg(76, 44, `<rect x="4" y="4" width="16" height="36" rx="2" fill="${stone[1]}" ${O}/><rect x="56" y="4" width="16" height="36" rx="2" fill="${stone[1]}" ${O}/><rect x="20" y="13" width="36" height="18" fill="${WD.mid}" ${T}/>${line(planks, 1, WD.line, 0.8)}<circle cx="48" cy="22" r="1.8" fill="#4a4944"/>${[8, 16, 60, 68].map((x) => `<rect x="${x - 3.5}" y="1" width="7" height="7" rx="1" fill="${stone[0]}" ${T}/>`).join('')}`, 1.8);
+      },
+    },
+    barbican: {
+      // Barbakane: ummauerter Vorhof vor dem Tor mit eigenem Tor in der Front und zwei Ecktürmchen; hinten (zur
+      // Burgmauer) offen. Die Seitenmauern liegen genau vor den Tortürmen des Torhauses (±60) und laufen unter sie.
+      cat: 'building', label: tr('Barbakane'), h: 36,
+      make: () => {
+        const band = (x, y, w, h2) => `<rect x="${x}" y="${y}" width="${w}" height="${h2}" fill="${stone[1]}" ${O}/><rect x="${x + 7}" y="${y + 7}" width="${Math.max(0, w - 14)}" height="${Math.max(0, h2 - 14)}" fill="${stone[2]}"/>`;
+        let m = '';
+        for (let y = 58; y < 166; y += 19) m += `<rect x="16" y="${y}" width="9" height="10" rx="1.5" fill="${stone[0]}" ${T}/><rect x="151" y="${y}" width="9" height="10" rx="1.5" fill="${stone[0]}" ${T}/>`;
+        for (const x of [52, 124]) m += `<rect x="${x - 5}" y="9" width="10" height="9" rx="1.5" fill="${stone[0]}" ${T}/>`;
+        const turret = (x) => {
+          let r = `<circle cx="${x}" cy="32" r="27" fill="${stone[1]}" ${O}/><circle cx="${x}" cy="32" r="17" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1.2"/>`;
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * 6.283;
+            const px = x + Math.cos(a) * 22;
+            const py = 32 + Math.sin(a) * 22;
+            r += `<rect x="${f1(px - 4)}" y="${f1(py - 4)}" width="8" height="8" rx="1.5" fill="${stone[0]}" ${T} transform="rotate(${Math.round((a * 180) / Math.PI)} ${f1(px)} ${f1(py)})"/>`;
+          }
+          return r;
+        };
+        const gate = `<rect x="66" y="10" width="44" height="26" fill="#8a826c" ${T}/><rect x="70" y="18" width="36" height="10" fill="${WD.mid}" ${T}/>${line('M76 18 V28 M82 18 V28 M88 18 V28 M94 18 V28 M100 18 V28', 1, WD.line, 0.8)}`;
+        return svg(176, 172, `${band(13, 30, 30, 142)}${band(133, 30, 30, 142)}${band(40, 6, 26, 30)}${band(110, 6, 26, 30)}${gate}${m}${turret(28)}${turret(148)}`, 2);
+      },
+    },
+    keepGreat: {
+      // Großer Bergfried (Donjon): wuchtiger Wohnturm mit vier runden Ecktürmen, Zeltdach und Wehrgang mit Zinnen
+      cat: 'building', label: tr('Großer Bergfried'), h: 90, lit: true,
+      make: (v, B, px, rot = 0) => {
+        const col = [SLATE, TONES[2], TONES[5]][v % 3];
+        const corner = (x, y) => {
+          let r = `<circle cx="${x}" cy="${y}" r="38" fill="${stone[1]}" ${O}/><circle cx="${x}" cy="${y}" r="24" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1.2"/>`;
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * 6.283;
+            const qx = x + Math.cos(a) * 31;
+            const qy = y + Math.sin(a) * 31;
+            r += `<rect x="${f1(qx - 4.5)}" y="${f1(qy - 4.5)}" width="9" height="9" rx="1.5" fill="${stone[0]}" ${T} transform="rotate(${Math.round((a * 180) / Math.PI)} ${f1(qx)} ${f1(qy)})"/>`;
+          }
+          return r + pyramid(x - 16, y - 16, 32, 32, col, rot) + outline([[x - 16, y - 16], [x + 16, y - 16], [x + 16, y + 16], [x - 16, y + 16]], 1.6);
+        };
+        return svg(250, 250, `<rect x="30" y="30" width="190" height="190" rx="3" fill="${stone[1]}" ${O}/><rect x="44" y="44" width="162" height="162" fill="${stone[2]}" stroke="${stone[4]}" stroke-width="1.2"/>${merlons(30, 30, 190, 190)}${pyramid(62, 62, 126, 126, col, rot)}${outline([[62, 62], [188, 62], [188, 188], [62, 188]], 2.2)}${chimney(150, 96, 11)}${corner(40, 40)}${corner(210, 40)}${corner(40, 210)}${corner(210, 210)}`, 1.6, true);
       },
     },
     drawbridge: {

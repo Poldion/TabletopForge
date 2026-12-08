@@ -24,11 +24,15 @@ export const basaltVault = (st) => st.basalt?.vault || basalt.vault;
 export function basaltHtml(html) {
   const doc = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
   const root = doc.body.firstElementChild;
-  root.querySelectorAll('script, style, iframe, object, embed, form, input, button, link, meta').forEach((el) => el.remove());
+  // svg/math: eigene Link-Attribute (xlink:href) und Fallstricke; base: würde alle relativen Adressen umbiegen
+  root.querySelectorAll('script, style, iframe, object, embed, form, input, button, link, meta, base, svg, math, frame, frameset').forEach((el) => el.remove());
   for (const el of root.querySelectorAll('*')) {
     for (const a of [...el.attributes]) {
-      const v = a.value.trim().toLowerCase();
-      if (a.name.startsWith('on') || ((a.name === 'href' || a.name === 'src') && (v.startsWith('javascript:') || v.startsWith('data:text')))) el.removeAttribute(a.name);
+      const name = a.name.toLowerCase();
+      // Adressen (href, src, xlink:href …): nur http(s), mailto, tel, relative Adressen und eingebettete Bilder
+      const u = a.value.replace(/[\u0000- \u007f]/g, '');
+      const badUrl = ['href', 'src', 'action', 'formaction'].includes(a.localName.toLowerCase()) && /^[a-z][a-z0-9+.-]*:/i.test(u) && !/^(https?|mailto|tel):/i.test(u) && !/^data:image\//i.test(u);
+      if (name.startsWith('on') || name === 'srcdoc' || badUrl) el.removeAttribute(a.name);
     }
     if (el.tagName === 'A') {
       el.setAttribute('target', '_blank');

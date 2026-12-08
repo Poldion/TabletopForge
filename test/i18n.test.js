@@ -10,7 +10,8 @@ const unquote = (q, s) => (q === "'" ? s.replace(/\\'/g, "'") : s.replace(/\\"/g
 
 function codeKeys() {
   const keys = new Set();
-  for (const f of fs.readdirSync('public/js')) {
+  // auch Unterordner (z. B. public/js/gen für die Kartengeneratoren)
+  for (const f of fs.readdirSync('public/js', { recursive: true })) {
     if (!f.endsWith('.js')) continue;
     const src = fs.readFileSync(path.join('public/js', f), 'utf8');
     for (const m of src.matchAll(/(?<![\w.$])tr\((['"])((?:\\.|(?!\1).)*)\1/g)) keys.add(unquote(m[1], m[2]));

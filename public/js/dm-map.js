@@ -14,6 +14,9 @@ import { icon } from './icons.js';
 import { tr } from './i18n.js';
 import { t } from './i18n.js';
 import { dist, distIn, distFrom, unitLabel, unitStep } from './units-ui.js';
+import { isHex } from './hexgrid.js';
+import { measure, rulerLines, usesMiles, planRoute, travelRecord, fmtMiles, fmtDays, fmtShort, fmtPerDay, fmtCells, terrainLabel, PACE } from './travel.js';
+import { placeControls } from './places-ui.js';
 
 // [id, Symbol, Kurzname, Erklärung] – gruppiert nach Zweck
 const TOOL_GROUPS = [
@@ -39,6 +42,8 @@ const TOOL_GROUPS = [
   [tr('Hilfen'), [
     ['ruler', 'ruler', tr('Messen'), tr('Entfernung messen (M)')],
     ['ping', 'ping', tr('Zeigen'), tr('Stelle auf dem Tisch aufblinken lassen (P)')],
+    // nur auf Reisekarten (Raster in Meilen) sichtbar
+    ['travel', 'flag', tr('Reise'), tr('Reiseroute planen: Wegpunkte setzen, Tempo wählen – Strecke und Reisetage nach Gelände (R)')],
   ]],
 ];
 const TOOLS = TOOL_GROUPS.flatMap(([, tools]) => tools);
@@ -46,7 +51,7 @@ const TOOLS = TOOL_GROUPS.flatMap(([, tools]) => tools);
 export const TV_ZOOM_MIN = 0.1;
 export const TV_ZOOM_MAX = 4;
 
-const KEYS = { v: 'select', t: 'tv', f: 'reveal', h: 'hide', k: 'token', l: 'light', a: 'aoe', d: 'draw', e: 'erase', m: 'ruler', p: 'ping' };
+const KEYS = { v: 'select', t: 'tv', f: 'reveal', h: 'hide', k: 'token', l: 'light', a: 'aoe', d: 'draw', e: 'erase', m: 'ruler', p: 'ping', r: 'travel' };
 
 const AOE_SHAPES = { circle: tr('Kreis/Sphäre'), cone: tr('Kegel'), cube: tr('Würfel'), line: tr('Linie') };
 
@@ -56,11 +61,28 @@ const SEND_MS = 40;
  * @param {object} hooks  onShowCreature(id): Werte einer Kreatur im Panel anzeigen
  */
 /** Länge einer Messlinie in Fuß (5e-Diagonalregel: jedes Feld zählt 5 ft, auch schräg). */
+/** Punkt auf die Kartenfläche begrenzen (Wegpunkte der Reise liegen nie außerhalb des Bilds). */
+function onMapArea(map, o) {
+  const W = map?.width || 0;
+  const H = map?.height || 0;
+  return W && H ? { x: Math.max(0, Math.min(W, o.x)), y: Math.max(0, Math.min(H, o.y)) } : o;
+}
+
 function rulerFeet(map, r) {
   const g = gridOf(map);
   const cells = Math.max(Math.abs(r.x1 - r.x0) / g.sizeX, Math.abs(r.y1 - r.y0) / g.sizeY);
   return Math.round(cells) * (g.feet || 5);
 }
+
+/** Messlinie: { ft } wie bisher; Sechseck- und Reisekarten zusätzlich Felder und Meilen ({ ft, cells, mi }). */
+function rulerInfo(map, r) {
+  const g = gridOf(map);
+  if (!isHex(g) && !usesMiles(g)) return { ft: rulerFeet(map, r) };
+  return measure(g, r.x0, r.y0, r.x1, r.y1);
+}
+
+/** Reisekarte (Raster in Meilen)? Dann gibt es das Reisewerkzeug. */
+const isTravelMap = (map) => !!map && usesMiles(gridOf(map));
 
 export function createMapEditor(sync, cid, hooks = {}) {
   const S = () => sync.state;
@@ -72,6 +94,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
     // style (nur Linie): 'bolt' = Geschoss fliegt die Linie entlang, 'beam' = Strahl flammt auf (z.B. Blitz)
     aoe: { shape: 'circle', size: 20, color: '#ff6a00', mode: 'fx', style: 'bolt' },
     pen: { color: '#e53935', width: 4, vis: 'all' },
+    // Reisewerkzeug: Vorgaben für neue Routen (eine gespeicherte Route bringt ihre eigenen mit)
+    travel: { pace: 'normal', rule: '2014', roads: true },
   };
   let mapId = null;
   let selected = null; // { type: 'token'|'light'|'aoe', id } – bei mehreren Tokens { type: 'tokens' }
@@ -93,7 +117,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
   /** Messlinie an Tisch und Spieler schicken: während des Ziehens höchstens alle 50 ms, beim Loslassen sofort. */
   function shareRuler(r, done = false) {
     if (!rulerShare || !mapId || !M()) return;
-    rulerNext = { type: 'ruler', mapId, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, ft: rulerFeet(M(), r), done };
+    rulerNext = { type: 'ruler', mapId, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, ...rulerInfo(M(), r), done };
     if (done) {
       clearTimeout(rulerTimer);
       rulerTimer = 0;
@@ -194,7 +218,63 @@ export function createMapEditor(sync, cid, hooks = {}) {
         ctx.restore();
       });
     }
+    // Orte einer Regionalkarte: der gewählte mit Ring, mit einer Karte verknüpfte mit einem blauen Punkt
+    if (map.places && renderer.dmLook) {
+      const r = Math.max(14 / scale, gridOf(map).size * 0.3);
+      for (const pl of Object.values(map.places)) {
+        const chosen = selected?.type === 'place' && selected.id === pl.id;
+        const linked = !!(pl.mapId && S().maps[pl.mapId]);
+        if (!chosen && !linked) continue;
+        ctx.save();
+        if (chosen) {
+          ctx.strokeStyle = '#ffd54a';
+          ctx.lineWidth = 3 / scale;
+          ctx.beginPath();
+          ctx.arc(pl.x, pl.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (linked) {
+          ctx.fillStyle = '#3fa7d6';
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.5 / scale;
+          ctx.beginPath();
+          ctx.arc(pl.x + r * 0.7, pl.y - r * 0.7, 6 / scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     if (!preview) return;
+    if (preview.type === 'travelHover' || preview.type === 'travelDrag') {
+      // Reise: Linie vom letzten Wegpunkt zum Zeiger (mit Schätzung) bzw. zum gezogenen Wegpunkt
+      const wps = map.travel?.wps || [];
+      const at = [preview.x, preview.y];
+      const segs = preview.type === 'travelDrag' ? [wps[preview.i - 1], wps[preview.i + 1]].filter(Boolean).map((q) => [q, at]) : wps.length ? [[wps[wps.length - 1], at]] : [];
+      ctx.save();
+      ctx.strokeStyle = '#ffd54a';
+      ctx.fillStyle = '#ffd54a';
+      ctx.lineWidth = 2 / scale;
+      ctx.setLineDash([7 / scale, 5 / scale]);
+      ctx.beginPath();
+      for (const [a, b] of segs) {
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(at[0], at[1], 5 / scale, 0, Math.PI * 2);
+      ctx.fill();
+      if (preview.type === 'travelHover' && segs.length) {
+        const leg = planRoute(map, gridOf(map), segs[0], { ...travelOpts(map), roads: false }).legs[0];
+        ctx.font = `bold ${14 / scale}px sans-serif`;
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 4;
+        ctx.fillText(`${fmtMiles(leg.mi)} · ${fmtDays(leg.days)}`, at[0] + 10 / scale, at[1] - 10 / scale);
+      }
+      ctx.restore();
+    }
     if (preview.type === 'aoe') renderer.drawAoe(ctx, map, preview.aoe, true);
     if (preview.type === 'select') {
       ctx.save();
@@ -227,7 +307,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
       ctx.restore();
     }
     if (preview.type === 'ruler') {
-      const ft = rulerFeet(map, preview);
+      const info = rulerInfo(map, preview);
       ctx.save();
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 3 / scale;
@@ -239,7 +319,18 @@ export function createMapEditor(sync, cid, hooks = {}) {
       ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = `bold ${16 / scale}px sans-serif`;
-      ctx.fillText(dist(ft), preview.x1 + 10 / scale, preview.y1 - 10 / scale);
+      // Beschriftung (auf Reisekarten zweizeilig) im sichtbaren Bereich: rechts oberhalb des Endpunkts, sonst links
+      // bzw. darunter
+      const lines = rulerLines(info, dist);
+      const lh = 19 / scale;
+      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) * scale;
+      const end = renderer.mapToScreen(preview.x1, preview.y1);
+      const right = end.x + 10 + w <= renderer.width - 8 || end.x - 10 - w < 8;
+      const up = end.y - 10 - lh * scale * lines.length >= 8;
+      ctx.textAlign = right ? 'left' : 'right';
+      const tx = preview.x1 + (right ? 10 : -10) / scale;
+      const ty = up ? preview.y1 - 10 / scale - lh * (lines.length - 1) : preview.y1 + 26 / scale;
+      lines.forEach((l, i) => ctx.fillText(l, tx, ty + i * lh));
       ctx.restore();
     }
     if (preview.type === 'erase') {
@@ -278,6 +369,14 @@ export function createMapEditor(sync, cid, hooks = {}) {
     if (door) return { type: 'door', id: door.id };
     const label = labelAt(map.labels, x, y);
     if (label) return { type: 'label', id: label.id };
+    // Ort einer Regionalkarte (Siedlung, Burg, Ruine …)
+    const pr = Math.max(16 / renderer.view.scale, gridOf(map).size * 0.3);
+    let place = null;
+    for (const pl of Object.values(map.places || {})) {
+      const d = Math.hypot(pl.x - x, pl.y - y);
+      if (d <= pr && (!place || d < place.d)) place = { id: pl.id, d };
+    }
+    if (place) return { type: 'place', id: place.id };
     return null;
   }
 
@@ -437,6 +536,28 @@ export function createMapEditor(sync, cid, hooks = {}) {
     select({ type: 'light', id });
   }
 
+  // --- Reise ------------------------------------------------------------------
+
+  /** Einstellungen der Route einer Karte (Tempo, Regeln, Straßen folgen). */
+  const travelOpts = (map) => ({ pace: map?.travel?.pace || opt.travel.pace, rule: map?.travel?.rule || opt.travel.rule, roads: map?.travel ? !!map.travel.roads : opt.travel.roads });
+  // gefundene Wege je Etappe (die Wegsuche über das Gelände ist teuer); neu, wenn sich das Gelände ändert
+  let routeCache = { terrain: null, map: null, paths: new Map() };
+
+  /** Route der Karte speichern und neu berechnen (Strecke, Reisetage, Tagesmarken – travel.js). */
+  function saveTravel(patch = {}) {
+    const map = M();
+    if (!map) return;
+    for (const k of ['pace', 'rule', 'roads']) if (k in patch) opt.travel[k] = patch[k];
+    const cur = { ...travelOpts(map), shown: !!map.travel?.shown, wps: map.travel?.wps || [], ...patch };
+    if (routeCache.terrain !== map.terrain || routeCache.map !== mapId || routeCache.places !== map.places) routeCache = { terrain: map.terrain, map: mapId, places: map.places, paths: new Map() };
+    const next = travelRecord(map, gridOf(map), cur, routeCache.paths);
+    if (!next) {
+      if (map.travel) sync.del(P('travel'));
+      return;
+    }
+    if (JSON.stringify(next) !== JSON.stringify(map.travel)) sync.set(P('travel'), next);
+  }
+
   const handlers = {
     isPanTool: () => opt.tool === 'select' || !M(),
     onPanToolDown(e, p) {
@@ -458,8 +579,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
         drag = { door: hit.id, x: e.clientX, y: e.clientY };
         return true;
       }
-      if (hit.type === 'label') {
-        // Name auf der Karte: auswählen, rechts zeigen oder verbergen; die Karte lässt sich trotzdem verschieben
+      if (hit.type === 'label' || hit.type === 'place') {
+        // Name oder Ort auf der Karte: auswählen, rechts zeigen; die Karte lässt sich trotzdem verschieben
         select(hit);
         return false;
       }
@@ -569,6 +690,23 @@ export function createMapEditor(sync, cid, hooks = {}) {
           shareRuler(preview);
           break;
         }
+        case 'travel': {
+          if (!isTravelMap(map)) break;
+          // Wegpunkt anfassen und ziehen – sonst einen neuen ans Ende setzen (eingerastet auf die Feldmitte, Alt: frei;
+          // Umschalt: auch auf einem vorhandenen Wegpunkt, z. B. zurück zum Start einer Rundreise)
+          const wps = map.travel?.wps || [];
+          const grab = Math.max(12 / renderer.view.scale, gridOf(map).size / 6);
+          const i = e.shiftKey ? -1 : wps.findIndex(([x, y]) => Math.hypot(x - p.x, y - p.y) <= grab);
+          if (i >= 0) {
+            drag = { travelWp: i };
+            preview = { type: 'travelDrag', i, x: wps[i][0], y: wps[i][1] };
+            break;
+          }
+          // gesetzt wird erst beim Loslassen: ein zweiter Finger (Zoomen) bricht ab, ohne einen Wegpunkt zu setzen
+          const o = onMapArea(map, e.altKey ? p : snapPoint(map, p.x, p.y, 1));
+          drag = { travelAdd: [Math.round(o.x), Math.round(o.y)] };
+          break;
+        }
         case 'ping': {
           const fx = { type: 'ping', mapId, x: p.x, y: p.y, target: 'all' };
           sync.fx(fx);
@@ -604,6 +742,12 @@ export function createMapEditor(sync, cid, hooks = {}) {
       }
       if (drag?.box) {
         Object.assign(preview, { x1: p.x, y1: p.y });
+        renderer.requestRender();
+        return;
+      }
+      if (drag?.travelWp != null && preview?.type === 'travelDrag') {
+        const o = onMapArea(map, e.altKey ? p : snapPoint(map, p.x, p.y, 1));
+        Object.assign(preview, { x: o.x, y: o.y });
         renderer.requestRender();
         return;
       }
@@ -659,6 +803,11 @@ export function createMapEditor(sync, cid, hooks = {}) {
         pick(new Set([...picked, ...inside]));
         preview = null;
       }
+      if (drag?.travelAdd && map) saveTravel({ wps: [...(map.travel?.wps || []), drag.travelAdd] });
+      if (drag?.travelWp != null && preview?.type === 'travelDrag' && map) {
+        const i = drag.travelWp;
+        saveTravel({ wps: (map.travel?.wps || []).map((q, k) => (k === i ? [Math.round(preview.x), Math.round(preview.y)] : q)) });
+      }
       if (drag?.group && map) {
         if (drag.moved && !e.altKey) {
           sync.do(drag.group.map((g) => map.tokens[g.id] && { t: 'merge', p: P('tokens', g.id), v: snapPoint(map, map.tokens[g.id].x, map.tokens[g.id].y, map.tokens[g.id].size || 1) }));
@@ -707,6 +856,11 @@ export function createMapEditor(sync, cid, hooks = {}) {
       }
       if ((opt.tool === 'reveal' || opt.tool === 'hide') && M()) {
         preview = { type: 'brush', x: p.x, y: p.y, r: brushRadius() };
+        renderer.requestRender();
+      }
+      if (opt.tool === 'travel' && isTravelMap(M())) {
+        const o = snapPoint(M(), p.x, p.y, 1);
+        preview = { type: 'travelHover', x: o.x, y: o.y };
         renderer.requestRender();
       }
     },
@@ -782,7 +936,17 @@ export function createMapEditor(sync, cid, hooks = {}) {
     toolButtons.forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
     canvas.style.cursor = t === 'select' ? 'grab' : t === 'tv' ? 'move' : 'crosshair';
     renderOptions();
+    // Reise: Route mit den aktuellen Kartendaten nachrechnen (Raster oder Gelände können sich geändert haben)
+    if (t === 'travel' && M()?.travel) saveTravel();
+    if (!selected) renderInspector();
     renderer.requestRender();
+  }
+
+  /** Reisewerkzeug nur auf Reisekarten (Raster in Meilen) anbieten. */
+  function syncTravelTool() {
+    const on = isTravelMap(M());
+    byId.travel?.classList.toggle('hidden', !on);
+    if (!on && opt.tool === 'travel') setTool('select');
   }
 
   /** Farbfelder; custom: zusätzlich ein Feld mit freier Farbwahl (zeigt die gewählte Farbe, wenn sie keine Vorgabe ist). */
@@ -949,7 +1113,34 @@ export function createMapEditor(sync, cid, hooks = {}) {
           icon('eye'),
           tr(' Spielern zeigen'),
         ),
-        h('span.small.muted', tr('Ziehen misst die Entfernung (5e-Diagonalregel).')),
+        h('span.small.muted', isTravelMap(M()) ? tr('Ziehen misst die Luftlinie mit Reisezeit im normalen Tempo; die Zahl der Felder ist ungefähr.') : isHex(gridOf(M())) ? tr('Ziehen misst von Feld zu Feld.') : tr('Ziehen misst die Entfernung (5e-Diagonalregel).')),
+      );
+    } else if (t === 'travel') {
+      const map = M();
+      const cur = travelOpts(map);
+      const pace = h('select', { title: tr('Reisetempo: schnell −5 auf passive Wahrnehmung, langsam kann die Gruppe heimlich reisen'), style: { width: 'auto' } },
+        h('option', { value: 'fast' }, tr('Schnell ({d})', { d: fmtPerDay(PACE.fast) })),
+        h('option', { value: 'normal' }, tr('Normal ({d})', { d: fmtPerDay(PACE.normal) })),
+        h('option', { value: 'slow' }, tr('Langsam ({d})', { d: fmtPerDay(PACE.slow) })),
+      );
+      pace.value = cur.pace;
+      pace.addEventListener('change', () => (saveTravel({ pace: pace.value }), renderInspector()));
+      const rule = h('select', { title: tr('2014: schwieriges Gelände (Wald, Hügel, Gebirge, Sumpf, Schnee) halbiert die Strecke, Straßen zählen als normales Gelände. 2024: jedes Gelände hat ein Höchsttempo, Straßen heben es um eine Stufe.'), style: { width: 'auto' } },
+        h('option', { value: '2014' }, tr('Regeln 2014')),
+        h('option', { value: '2024' }, tr('Regeln 2024')),
+      );
+      rule.value = cur.rule;
+      rule.addEventListener('change', () => (saveTravel({ rule: rule.value }), renderInspector()));
+      const roads = h('input', { type: 'checkbox', checked: cur.roads, disabled: !map?.terrain });
+      roads.addEventListener('change', () => (saveTravel({ roads: roads.checked }), renderInspector()));
+      const shown = !!map?.travel?.shown;
+      add(
+        pace,
+        rule,
+        h('label.row', { title: map?.terrain ? tr('Jede Etappe nimmt den schnellsten Weg über das Gelände – meist entlang der Straßen, um Wasser herum über Brücken und Furten') : tr('Diese Karte hat keine Geländedaten – Etappen sind gerade Linien'), style: { gap: '4px', alignItems: 'center' } }, roads, h('span.small', tr('Straßen folgen'))),
+        h('button.small', { class: shown ? 'active' : '', disabled: !map?.travel, title: tr('Route auf dem Spieltisch und in der Spieleransicht zeigen'), onclick: () => (saveTravel({ shown: !shown }), renderOptions()) }, icon('eye'), tr(' Spielern zeigen')),
+        h('button.small', { disabled: !map?.travel?.wps?.length, title: tr('Letzten Wegpunkt entfernen (Rücktaste)'), onclick: () => (saveTravel({ wps: (M()?.travel?.wps || []).slice(0, -1) }), renderInspector()) }, icon('rotateLeft'), tr(' Zurück')),
+        h('button.small', { disabled: !map?.travel, onclick: () => (saveTravel({ wps: [] }), renderOptions(), renderInspector()) }, icon('trash'), tr(' Route löschen')),
       );
     }
   }
@@ -1063,11 +1254,63 @@ export function createMapEditor(sync, cid, hooks = {}) {
     );
   }
 
+  /** Ort einer Regionalkarte: Art, Stadtkarte erzeugen oder öffnen, verknüpfte Karte. */
+  function renderPlaceInspector(map) {
+    const pl = map?.places?.[selected.id];
+    if (!pl) {
+      inspector.classList.add('hidden');
+      return;
+    }
+    if (inspector.contains(document.activeElement)) return;
+    inspector.classList.remove('hidden');
+    clear(inspector);
+    inspector.append(
+      h('div.row', h('strong.grow', icon('home'), ` ${pl.name || tr('Ort')}`), h('button.small', { onclick: () => select(null), title: tr('Schließen') }, icon('x'))),
+      ...placeControls({
+        sync,
+        regionId: mapId,
+        entry: pl,
+        open: (id) => (hooks.openMap ? hooks.openMap(id) : setMap(id)),
+        // noch ohne Bild: gebaute Karten in den Kartenbauer, andere in die Vorbereitung (nie eine hochgeladene Karte
+        // im Kartenbauer überschreiben)
+        edit: (id) => hooks.go?.(S().maps[id]?.built ? `builder/${id}` : `maps/${id}`),
+        changed: () => renderInspector(),
+      }),
+    );
+  }
+
+  /** Reiseroute: Etappen mit Strecke, Reisezeit und Gelände, Summe und die Regel, nach der gerechnet wird. */
+  function renderTravelInspector(map) {
+    const t = map?.travel;
+    inspector.classList.remove('hidden');
+    clear(inspector);
+    const cur = travelOpts(map);
+    const legs = t?.legs || [];
+    const legRow = (l, i) =>
+      h('div', { style: { margin: '4px 0' } },
+        h('div', h('strong', tr('Etappe {n}', { n: i + 1 })), ` · ${fmtMiles(l.mi || 0)} · ${fmtDays(l.blocked ? Infinity : l.days)}`),
+        h('div.small.muted', Object.entries(l.by || {}).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${terrainLabel(c)} ${fmtShort(v)}`).join(' · ')),
+        l.blocked ? h('div.small', { style: { color: '#ef9a9a' } }, tr('Unpassierbar: Wasser ohne Brücke oder Furt – Wegpunkt verschieben oder „Straßen folgen“ einschalten.')) : null,
+      );
+    // (append() schreibt null als Text – leere Einträge weglassen)
+    inspector.append(...[
+      h('div.row', h('strong.grow', icon('flag'), tr(' Reiseroute')), h('button.small', { onclick: () => setTool('select'), title: tr('Schließen') }, icon('x'))),
+      legs.length
+        ? h('div', ...legs.map(legRow), h('div', { style: { marginTop: '6px', borderTop: '1px solid var(--line)', paddingTop: '6px' } }, h('strong', tr('Gesamt')), ` · ${fmtMiles(t.total?.mi || 0)} · ${fmtDays(t.blocked ? Infinity : t.total?.days)}`, t.total?.cells != null ? h('span.small.muted', ` (≈ ${fmtCells(Math.round(t.total.cells))})`) : null))
+        : h('p.small.muted', tr('Auf die Karte tippen setzt Wegpunkte, ein Wegpunkt lässt sich ziehen; Umschalt+Klick setzt auch auf einem Wegpunkt einen neuen (Rundreise), die Rücktaste entfernt den letzten. Die Kreise mit Zahl zeigen, wo ein Reisetag (8 Stunden) endet.')),
+      h('p.small.muted', { style: { marginTop: '6px' } }, cur.rule === '2024' ? tr('Regeln 2024: Höchsttempo je Gelände – offenes Land schnell; Wald, Hügel, Wüste und Schnee normal; Gebirge und Sumpf langsam. Eine Straße hebt es um eine Stufe. Wasser nur über Brücken und Furten.') : tr('Regeln 2014: Wald, Hügel, Gebirge, Sumpf sowie Schnee und Eis halbieren die Strecke; auf Straßen gilt normales Gelände. Wasser nur über Brücken und Furten.')),
+      cur.pace === 'fast' ? h('p.small.muted', tr('Schnelles Tempo: −5 auf passive Weisheit (Wahrnehmung).')) : cur.pace === 'slow' ? h('p.small.muted', tr('Langsames Tempo: Die Gruppe kann heimlich reisen.')) : null,
+      map?.terrain ? null : h('p.small.muted', tr('Diese Karte hat keine Geländedaten – gerechnet wird überall mit offenem Land.')),
+    ].filter(Boolean));
+  }
+
   function renderInspector() {
     const map = M();
     if (selected?.type === 'tokens') return renderMultiInspector(map);
     if (selected?.type === 'door') return renderDoorInspector(map);
     if (selected?.type === 'label') return renderLabelInspector(map);
+    if (selected?.type === 'place') return renderPlaceInspector(map);
+    if (!selected && opt.tool === 'travel' && isTravelMap(map)) return renderTravelInspector(map);
     const obj = selected && map?.[selected.type === 'token' ? 'tokens' : selected.type === 'light' ? 'lights' : 'aoes']?.[selected.id];
     if (!obj) {
       inspector.classList.add('hidden');
@@ -1223,13 +1466,27 @@ export function createMapEditor(sync, cid, hooks = {}) {
     sel.addEventListener('change', () => move(Number(sel.value)));
     return sel;
   }
-  const el = h('div.map-area', canvas, ...renderer.layers, toolbar, optionsBar, inspector, floorBar);
+  // Zurück zur Karte, von der aus diese erzeugt wurde (Stadtkarte → Regionalkarte)
+  const backBar = h('div.map-floors.hidden', { style: { left: 'auto', right: '12px', transform: 'none', bottom: 'auto', top: '52px' } });
+  let backSig = '';
+  function syncBack() {
+    const from = mapId ? S().maps[mapId]?.from : null;
+    const target = from?.mapId && S().maps[from.mapId];
+    const sig = target ? `${mapId}|${target.id}|${target.name}` : '';
+    if (sig === backSig) return;
+    backSig = sig;
+    backBar.classList.toggle('hidden', !target);
+    fill(backBar, target ? h('button.small', { type: 'button', title: tr('Zurück zur Karte „{name}“', { name: target.name }), onclick: () => (hooks.openMap ? hooks.openMap(target.id) : setMap(target.id)) }, icon('chevronLeft'), ` ${target.name}`) : null);
+  }
+  const el = h('div.map-area', canvas, ...renderer.layers, toolbar, optionsBar, inspector, floorBar, backBar);
 
   function setMap(id) {
     if (mapId) views.set(mapId, { ...renderer.view });
     mapId = id || null;
     select(null);
     syncFloors();
+    syncBack();
+    syncTravelTool();
     renderer.setMap(mapId);
     const v = views.get(mapId);
     renderer.autoFit = null;
@@ -1253,7 +1510,11 @@ export function createMapEditor(sync, cid, hooks = {}) {
       if (!confirm(tr('{size} Tokens löschen?', { size: picked.size }))) return;
       sync.do([...picked].map((id) => ({ t: 'del', p: P('tokens', id) })));
       select(null);
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected && selected.type !== 'door' && selected.type !== 'label') {
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && opt.tool === 'travel' && !selected && M()?.travel?.wps?.length) {
+      // Reise: letzten Wegpunkt entfernen
+      saveTravel({ wps: M().travel.wps.slice(0, -1) });
+      renderInspector();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected && selected.type !== 'door' && selected.type !== 'label' && selected.type !== 'place') {
       const coll = selected.type === 'token' ? 'tokens' : selected.type === 'light' ? 'lights' : 'aoes';
       sync.del(P(coll, selected.id));
       select(null);
@@ -1261,11 +1522,14 @@ export function createMapEditor(sync, cid, hooks = {}) {
       select(null);
       setTool('select');
     } else if (KEYS[e.key.toLowerCase()] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Reise (R) gibt es nur auf Reisekarten
+      if (KEYS[e.key.toLowerCase()] === 'travel' && !isTravelMap(M())) return;
       setTool(KEYS[e.key.toLowerCase()]);
     }
   });
 
   setTool('select');
+  syncTravelTool();
 
   return {
     el,
@@ -1284,8 +1548,15 @@ export function createMapEditor(sync, cid, hooks = {}) {
     },
     refresh(changed) {
       syncFloors();
+      syncBack();
+      syncTravelTool();
       renderer.requestRender();
       if ((changed.has('maps') || changed.has('*')) && selected) renderInspector();
+      // Reise: Übersicht und Knöpfe folgen der gespeicherten Route (auch von anderen DM-Geräten)
+      if ((changed.has('maps') || changed.has('*')) && !selected && opt.tool === 'travel') {
+        renderInspector();
+        if (!optionsBar.contains(document.activeElement)) renderOptions();
+      }
       if (changed.has('assets') && opt.tool === 'token') renderOptions();
     },
     drawStroke,

@@ -21,7 +21,9 @@ function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const tmp = `${FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(kiosks, null, 2));
+    // Enthält WLAN-Passwörter: nur für den Server-Benutzer lesbar
+    fs.writeFileSync(tmp, JSON.stringify(kiosks, null, 2), { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600); // gilt auch für eine schon vorhandene Datei
     fs.renameSync(tmp, FILE);
   }, 200);
 }
@@ -35,8 +37,9 @@ function blank(id) {
     createdAt: Date.now(),
     lastSeen: 0,
     info: {},
-    // Was das Gerät anzeigen soll – wird von der Kiosk-Seite im Browser abgefragt
-    display: { campaignId: null, mode: 'table' },
+    // Was das Gerät anzeigen soll – wird von der Kiosk-Seite im Browser abgefragt. follow: statt einer festen Kampagne
+    // die, die ein Konto gerade geöffnet hat (Konto-ID bzw. „*“ ohne Konten, siehe follow.js)
+    display: { campaignId: null, mode: 'table', follow: null },
     // Gewünschte Geräte-Einstellungen; rev steigt bei jeder Änderung
     // monitor: Monitordaten des Geräts (Auflösung, Größe …) – null = globale Kalibrierung verwenden
     desired: { rev: 0, serverUrl: '', hostname: '', country: 'DE', wifi: [], monitor: null },
@@ -203,15 +206,15 @@ function sanitizeBrowser(b = {}) {
   };
 }
 
-/** Geräte-Einstellungen aus einer Meldung des Agenten (Passwörter bleiben auf dem Gerät). */
+/** Geräte-Einstellungen aus einer Meldung des Agenten (Passwörter bleiben auf dem Gerät). Längen wie in update(). */
 function fromDevice(config, rev) {
   return {
     rev,
-    serverUrl: String(config.serverUrl || ''),
-    hostname: String(config.hostname || ''),
-    country: String(config.country || 'DE'),
-    wifi: (config.wifi || []).map((w) => ({ ssid: String(w.ssid || ''), psk: null, keep: true })),
-    monitor: config.monitor ? sanitizeTable(config.monitor, getSettings().table) : null,
+    serverUrl: String(config.serverUrl || '').slice(0, 200),
+    hostname: String(config.hostname || '').slice(0, 40),
+    country: String(config.country || 'DE').slice(0, 2),
+    wifi: (Array.isArray(config.wifi) ? config.wifi : []).slice(0, 10).map((w) => ({ ssid: String(w?.ssid || '').slice(0, 64), psk: null, keep: true })),
+    monitor: config.monitor && typeof config.monitor === 'object' ? sanitizeTable(config.monitor, getSettings().table) : null,
     browser: sanitizeBrowser(config.browser),
   };
 }
@@ -228,7 +231,9 @@ export function update(id, patch = {}) {
   if (typeof patch.name === 'string') k.name = patch.name.trim().slice(0, 60) || k.name;
   if (patch.display) {
     const mode = ['player', 'calibrate'].includes(patch.display.mode) ? patch.display.mode : 'table';
-    k.display = { campaignId: patch.display.campaignId || null, mode };
+    // Entweder eine feste Kampagne oder einem Konto folgen (geprüft wird der Besitzer in index.js)
+    const follow = typeof patch.display.follow === 'string' && /^[\w*-]{1,40}$/.test(patch.display.follow) ? patch.display.follow : null;
+    k.display = { campaignId: follow ? null : patch.display.campaignId || null, mode, follow };
   }
   if (patch.desired) {
     const d = patch.desired;
@@ -268,6 +273,36 @@ export function command(id, cmd) {
     k.commands.push({ cmd, at: Date.now() });
   }
   save();
+  return true;
+}
+
+/** Kiosks, die einem Besitzer folgen, einem anderen folgen lassen (erstes Konto übernimmt das gemeinsame Ziel). */
+export function moveFollow(from, to) {
+  let n = 0;
+  for (const k of Object.values(kiosks)) {
+    if (k.display.follow !== from) continue;
+    k.display.follow = to;
+    n++;
+  }
+  if (n) save();
+  return n;
+}
+
+/**
+ * Platz für einen neuen, noch nicht freigegebenen Kiosk schaffen (mit Anmeldung; isPaired(id) sagt, ob freigegeben).
+ * Nicht freigegebene Einträge ohne Kontakt seit forgetMs werden entfernt; sind dann noch max übrig, weicht der am
+ * längsten stille (mindestens staleMs). false = alle Plätze von aktiven Geräten belegt. Betrifft nur Einträge, die ein
+ * Agent mit Schlüssel angelegt hat (ältere ohne Schlüssel stammen aus der Zeit ohne Anmeldung und bleiben stehen).
+ */
+export function makeRoom(isPaired, { max = 20, staleMs = 10 * 60_000, forgetMs = 24 * 3600_000, now = Date.now() } = {}) {
+  let unpaired = Object.values(kiosks).filter((k) => k.keyHash && !isPaired(k.id));
+  const quiet = (k) => now - (k.lastSeen || 0);
+  for (const k of unpaired) if (quiet(k) > forgetMs) remove(k.id);
+  unpaired = unpaired.filter((k) => kiosks[k.id]);
+  if (unpaired.length < max) return true;
+  const stale = unpaired.filter((k) => quiet(k) > staleMs).sort((a, b) => quiet(b) - quiet(a))[0];
+  if (!stale) return false;
+  remove(stale.id);
   return true;
 }
 

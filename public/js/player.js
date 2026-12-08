@@ -1,16 +1,17 @@
 // Spieler-Display (Facing Screen): Handouts, Lore, Stimmungsbilder und Übersichtskarten.
-import { $, $$, param, fileUrl, markdown, preloadImage } from './util.js';
+import { $, $$, fileUrl, markdown, preloadImage } from './util.js';
 import { Sync, touches } from './sync.js';
 import { MapRenderer } from './maprender.js';
-import { setupDisplayChrome, connectionBadge } from './display.js';
+import { setupDisplayChrome, connectionBadge, displayCampaign, connectDisplay } from './display.js';
 import { followCampaignLanguage } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
 
-const campaignId = param('c');
 setupDisplayChrome();
+// Feste Kampagne (?c=…) oder die, die die Spielleitung gerade offen hat (?follow=…, sonst Warteschirm)
+const campaignId = await displayCampaign();
 
 const sync = new Sync(campaignId, 'player');
-await sync.connect();
+await connectDisplay(sync);
 // Anzeigen sprechen die Sprache der Kampagne (in der Spielleitung unter „Kampagne“ einstellbar)
 followCampaignLanguage(sync.state.display);
 useCampaignUnits(sync.state);

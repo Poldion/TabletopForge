@@ -22,10 +22,14 @@ def _nmcli(*args):
         return 1, "", str(exc)
 
 
-def ap_credentials(device_id):
-    """Name und Passwort des Hotspots – aus der Geräte-ID abgeleitet und auf dem TV angezeigt."""
+def ap_credentials(device_id, password=None):
+    """Name und Passwort des Hotspots (auf dem TV und in kiosk-hotspot.txt angezeigt).
+
+    Das Passwort ist zufällig und bleibt in kiosk.json (apPassword, siehe agent.hotspot_password) – aus der Geräte-ID abgeleitet wäre
+    es mit der sichtbaren ID leicht zu erraten. Ohne Angabe gilt die frühere Ableitung (nur noch als Rückfall).
+    """
     suffix = device_id.replace("pi-", "")[-4:].upper()
-    return f"DnD-Kiosk-{suffix}", f"dnd-{device_id.replace('pi-', '')[-8:]}"
+    return f"DnD-Kiosk-{suffix}", password or f"dnd-{device_id.replace('pi-', '')[-8:]}"
 
 
 def scan_networks():

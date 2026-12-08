@@ -1,5 +1,5 @@
 // Kreaturen (NPCs & Monster): Datenmodell, Import (Statblock-Text, Open5e/SRD) und Darstellung.
-import { h, markdown } from './util.js';
+import { h, markdown, rawHtml } from './util.js';
 import { tr } from './i18n.js';
 import { convert } from './units-ui.js';
 import { lang } from './i18n.js';
@@ -194,7 +194,7 @@ export function parseStatblock(text, kind = 'monster') {
 const listMd = (arr) => (arr || []).map((a) => `**${a.name}.** ${a.desc}`).join('\n\n');
 
 export function fromOpen5e(m) {
-  const c = newCreature('monster', m.name);
+  const c = newCreature('monster', String(m.name ?? '')); // Fremddaten: Name nur als Text
   c.source = `SRD (${m.document__title || 'Open5e'})`; // i18n-ignore – Datenwert, keine Anzeige
   c.size = m.size || 'Medium'; // i18n-ignore – Datenwert, keine Anzeige
   c.type = [m.type, m.subtype ? `(${m.subtype})` : ''].filter(Boolean).join(' ');
@@ -245,7 +245,7 @@ const KIND_LABEL = { monster: tr('Monster'), npc: tr('NSC') };
 export function renderStatblock(c, { compact = false, portraitUrl = '' } = {}) {
   // Entfernungen, Gewichte usw. im Text in der Einheit der Kampagne
   const line = (label, value) => (value ? h('div.sb-line', h('strong', `${label} `), convert(String(value))) : null);
-  const section = (title, md) => (md && md.trim() ? [h('div.sb-section', title), h('div.md.sb-md', { innerHTML: markdown(convert(md)) })] : []);
+  const section = (title, md) => (md && md.trim() ? [h('div.sb-section', title), h('div.md.sb-md', { innerHTML: rawHtml(markdown(convert(md))) })] : []);
   const meta = [c.size, c.type].filter(Boolean).join(' ') + (c.alignment ? `, ${c.alignment}` : '');
   return h(
     'div.statblock',
@@ -256,7 +256,7 @@ export function renderStatblock(c, { compact = false, portraitUrl = '' } = {}) {
       h('div', h('div.sb-name', c.name), h('div.sb-meta', meta || KIND_LABEL[c.kind] || ''), c.role || c.location ? h('div.sb-meta', [c.role, c.location].filter(Boolean).join(' · ')) : null),
     ),
     // Bei NSCs im Spiel zuerst das Rollenspiel-Wissen, dann die Werte
-    compact && c.kind === 'npc' && c.background?.trim() ? [h('div.sb-rule'), h('div.md.sb-md.sb-roleplay', { innerHTML: markdown(c.background) })] : null,
+    compact && c.kind === 'npc' && c.background?.trim() ? [h('div.sb-rule'), h('div.md.sb-md.sb-roleplay', { innerHTML: rawHtml(markdown(c.background)) })] : null,
     h('div.sb-rule'),
     line(tr('Rüstungsklasse'), c.ac),
     line(tr('Trefferpunkte'), c.hp ? `${c.hp}${c.hpFormula ? ` (${c.hpFormula})` : ''}` : ''),
@@ -276,7 +276,7 @@ export function renderStatblock(c, { compact = false, portraitUrl = '' } = {}) {
     line(tr('Sinne'), c.senses),
     line(tr('Sprachen'), c.languages),
     line(tr('Herausforderung'), c.cr),
-    c.traits?.trim() ? [h('div.sb-rule'), h('div.md.sb-md', { innerHTML: markdown(convert(c.traits)) })] : null,
+    c.traits?.trim() ? [h('div.sb-rule'), h('div.md.sb-md', { innerHTML: rawHtml(markdown(convert(c.traits))) })] : null,
     ...section(tr('Aktionen'), c.actions),
     ...section(tr('Bonusaktionen'), c.bonusActions),
     ...section(tr('Reaktionen'), c.reactions),

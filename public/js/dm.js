@@ -60,6 +60,22 @@ try {
 // Sprache der Spielleitung für die Anzeigen merken („wie die Spielleitung“ unter Kampagne → Sprache): Spieltisch und
 // Spieler-Display nehmen sie, solange für die Kampagne keine eigene Sprache eingestellt ist
 if (sync.state.display && sync.state.display.dmLang !== lang) sync.set(['display', 'dmLang'], lang);
+// „Folgt mir“-Anzeigen (Bildschirme): dem Server melden, welche Kampagne hier offen ist – beim Öffnen, wenn Tab oder
+// Fenster wieder nach vorn kommen und (höchstens alle 10 s) wenn hier geklickt oder getippt wird: So kehren die Anzeigen
+// nach einem kurzen Blick in eine andere Kampagne (anderer Tab, anderes Fenster, Handy) zurück, sobald hier weitergearbeitet
+// wird. Der Server meldet nur echte Wechsel weiter.
+{
+  let last = 0;
+  const announce = (minGap) => {
+    if (document.visibilityState !== 'visible' || Date.now() - last < minGap) return;
+    last = Date.now();
+    fetch('/api/follow/opened', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campaignId: cid }) }).catch(() => {});
+  };
+  announce(0);
+  document.addEventListener('visibilitychange', () => announce(1000));
+  window.addEventListener('focus', () => announce(1000));
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => announce(10_000), { capture: true, passive: true });
+}
 // Eingerichtete Dienste (ohne Einrichtung erscheinen keine KI- bzw. Basalt-Knöpfe, ohne Regelwerk kein Regeltab)
 await Promise.all([loadAi(), loadBasalt().then(loadRules)]);
 const S = () => sync.state;
@@ -558,7 +574,8 @@ function buildPlay() {
   let quick = null;
   let scenes = null;
   if (layout === 'full' || layout === 'map') {
-    editor = createMapEditor(sync, cid, { onShowCreature: showCreature });
+    // openMap/go: Orte einer Regionalkarte öffnen ihre Stadtkarte bzw. erzeugen sie im Kartenbauer
+    editor = createMapEditor(sync, cid, { onShowCreature: showCreature, openMap, go });
     scenes = sceneBar(panelCtx); // Szenen der Session + Werkzeugkasten für Spontanes
     strip = mapStrip();
     quick = quickBar();

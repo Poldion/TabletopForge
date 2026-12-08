@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { DATA_DIR } from './store.js';
 
 const FILE = path.join(DATA_DIR, 'auth.json');
@@ -69,7 +70,22 @@ function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(String(password), salt, 64, SCRYPT).toString('hex');
   return { salt, hash };
 }
-const checkPassword = (user, password) => safeEqual(hashPassword(password, user.salt).hash, user.hash);
+
+// Anmelden und Passwort prüfen rechnen im Thread-Pool (nicht im Event-Loop): Viele Anmeldeversuche ohne Konto sollen
+// nicht den ganzen Server anhalten. Höchstens HASH_MAX Berechnungen gleichzeitig, darüber gleich „bitte erneut“.
+const scryptAsync = promisify(crypto.scrypt);
+const HASH_MAX = 4;
+let hashing = 0;
+async function hashPasswordAsync(password, salt) {
+  if (hashing >= HASH_MAX) throw Object.assign(new Error('Gerade sehr viele Anmeldungen – bitte gleich erneut versuchen.'), { status: 429 });
+  hashing++;
+  try {
+    return (await scryptAsync(String(password), salt, 64, SCRYPT)).toString('hex');
+  } finally {
+    hashing--;
+  }
+}
+const checkPassword = async (user, password) => safeEqual(await hashPasswordAsync(password, user.salt), user.hash);
 
 export function validatePassword(pw) {
   if (typeof pw !== 'string' || pw.length < 8) return 'Das Passwort braucht mindestens 8 Zeichen.';
@@ -161,9 +177,9 @@ export function deleteUser(id, actor) {
 }
 
 /** Eigenes Passwort ändern (altes Passwort nötig). */
-export function changeOwnPassword(actor, oldPassword, newPassword) {
+export async function changeOwnPassword(actor, oldPassword, newPassword) {
   const u = findUser(actor.userId);
-  if (!u || !checkPassword(u, oldPassword)) throw new Error('Das bisherige Passwort stimmt nicht.');
+  if (!u || !(await checkPassword(u, oldPassword))) throw new Error('Das bisherige Passwort stimmt nicht.');
   return updateUser(u.id, { password: newPassword }, actor);
 }
 
@@ -177,13 +193,14 @@ function createSession(kind, subject) {
   return token;
 }
 
-export function login(name, password, key) {
+export async function login(name, password, key) {
   const wait = loginBlocked(key);
   if (wait) throw new Error(`Zu viele Fehlversuche – bitte in ${wait} s erneut versuchen.`);
   const u = db.users.find((x) => x.name.toLowerCase() === cleanName(name).toLowerCase());
   // Auch ohne passendes Konto rechnen, damit die Antwortzeit nichts verrät
-  const ok = u ? checkPassword(u, password) : (hashPassword(password), false);
-  if (!ok) {
+  const ok = u ? await checkPassword(u, password) : (await hashPasswordAsync(password, DUMMY_SALT), false);
+  // Konto während der Berechnung gelöscht?
+  if (!ok || !db.users.includes(u)) {
     loginFailed(key);
     throw new Error('Name oder Passwort stimmt nicht.');
   }
@@ -191,6 +208,7 @@ export function login(name, password, key) {
   u.lastLogin = Date.now();
   return createSession('user', u.id);
 }
+const DUMMY_SALT = crypto.randomBytes(16).toString('hex');
 
 export function logout(token) {
   if (!token) return;
@@ -241,9 +259,18 @@ function touch(s, now) {
 export function tokenFromCookie(header) {
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === COOKIE) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === COOKIE) return decodeCookie(part.slice(i + 1).trim());
   }
   return null;
+}
+
+/** Cookie-Wert dekodieren; kaputt kodierte Werte (z.B. „%E0%A4%A“) gelten als kein Cookie, statt eine Ausnahme zu werfen. */
+export function decodeCookie(v) {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return null;
+  }
 }
 
 /** Cookie setzen (Secure über HTTPS, auch hinter einem Reverse-Proxy mit X-Forwarded-Proto). */
@@ -283,22 +310,43 @@ export function revokeKiosk(kioskId) {
   for (const d of db.devices.filter((x) => x.kioskId === kioskId)) revokeDevice(d.id);
 }
 
-const pairs = new Map(); // geheime Kopplungs-ID → { code, created, kioskId, info, approved }
+const pairs = new Map(); // geheime Kopplungs-ID → { code, created, seen, kioskId, info, approved }
+// Die Kopplungsseite fragt alle 2 s nach. Fragt sie länger nicht mehr (Seite geschlossen, neu geladen), ist die
+// Kopplung verwaist – so kann niemand mit vielen angefangenen Kopplungen die Liste für echte Anzeigen füllen.
+const PAIR_IDLE_MS = 90 * 1000;
+const PAIR_MAX = 500; // offene Kopplungen insgesamt
+const PAIR_PER_IP = 10; // offene Kopplungen je Absender
 
 function sweepPairs() {
   const now = Date.now();
-  for (const [id, p] of pairs) if (now - p.created > PAIR_MS) pairs.delete(id);
+  for (const [id, p] of pairs) if (now - p.created > PAIR_MS || (!p.approved && now - (p.seen || p.created) > PAIR_IDLE_MS)) pairs.delete(id);
+}
+
+/** Älteste noch nicht bestätigte Kopplung (Map-Reihenfolge = Anlagezeit) verwerfen, die filter erfüllt. */
+function dropOldestPair(filter = () => true) {
+  for (const [id, p] of pairs) {
+    if (!p.approved && filter(p)) {
+      pairs.delete(id);
+      return;
+    }
+  }
 }
 
 /** Anzeige möchte gekoppelt werden: liefert die geheime Kopplungs-ID (bleibt im Browser) und den Code. */
 export function startPairing({ kioskId = null, info = {} } = {}) {
   sweepPairs();
-  if (pairs.size > 500) throw new Error('Zu viele offene Kopplungen – bitte später erneut versuchen.');
+  // Voll: die älteste offene Kopplung verdrängen, statt neue abzulehnen (je Absender und insgesamt)
+  const ip = String(info.ip || '');
+  let own = 0;
+  for (const p of pairs.values()) if (!p.approved && p.info?.ip === ip) own++;
+  if (own >= PAIR_PER_IP) dropOldestPair((p) => p.info?.ip === ip);
+  if (pairs.size >= PAIR_MAX) dropOldestPair();
   let code;
   do code = randomCode(6);
   while ([...pairs.values()].some((p) => p.code === code));
   const pairId = randomToken();
-  pairs.set(pairId, { code, created: Date.now(), kioskId, info, approved: null });
+  const now = Date.now();
+  pairs.set(pairId, { code, created: now, seen: now, kioskId, info, approved: null });
   return { pairId, code, expiresIn: PAIR_MS / 1000 };
 }
 
@@ -336,6 +384,7 @@ function deviceFor({ name, kioskId, actor }) {
 export function pollPairing(pairId) {
   const p = pairs.get(String(pairId || ''));
   if (!p) return { state: 'expired' };
+  p.seen = Date.now();
   if (!p.approved) return { state: 'waiting', code: p.code };
   pairs.delete(pairId);
   const d = db.devices.find((x) => x.id === p.approved);

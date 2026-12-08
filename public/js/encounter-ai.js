@@ -1,7 +1,7 @@
 // Zufallsbegegnung mit KI: Das Sprachmodell entwirft Szene, Gegner (SRD), NSCs, Taktik und Beute; die Gegner
 // kommen aus der Kartei oder der Monster-Datenbank, ihre Anzahl wird nach den 5e-Regeln auf die Gruppe und die
 // gewünschte Schwierigkeit gebracht (encounter.js). Optional entsteht dazu ein Szenenbild.
-import { h, fill, uid, api, toast, markdown } from './util.js';
+import { h, fill, uid, api, toast, markdown, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES } from './i18n.js';
 import { ai, generateImage } from './ai.js';
@@ -151,9 +151,10 @@ export function openRandomEncounter(sync, onCreated) {
     const diff = result.difficulty;
     fill(
       preview,
-      h('h3', d.name || tr('Zufallsbegegnung')),
-      d.summary ? h('p', d.summary) : null,
-      d.readAloud ? h('div.md', { innerHTML: markdown(String(d.readAloud).split('\n').map((l) => `> ${l}`).join('\n')) }) : null,
+      // Antwort der KI: immer als Text (ein Objekt würde h() sonst als Attribute lesen)
+      h('h3', String(d.name || tr('Zufallsbegegnung'))),
+      d.summary ? h('p', String(d.summary)) : null,
+      d.readAloud ? h('div.md', { innerHTML: rawHtml(markdown(String(d.readAloud).split('\n').map((l) => `> ${l}`).join('\n'))) }) : null,
       items.length
         ? h(
             'div',
@@ -167,7 +168,7 @@ export function openRandomEncounter(sync, onCreated) {
         : null,
       missing.length ? h('p.small.muted', tr('Nicht in der Monster-Datenbank gefunden: {list}', { list: missing.join(', ') })) : null,
       dropped.length ? h('p.small', { style: { color: '#e0a030' } }, tr('Für die Gruppe weggelassen (zu stark): {list} – der Text erwähnt sie evtl. noch.', { list: dropped.join(', ') })) : null,
-      d.npcs?.length ? h('div', h('div.section-title', icon('user'), tr(' NSCs')), h('ul', d.npcs.map((n) => h('li', h('b', n.name), n.role ? ` – ${n.role}` : '', n.description ? h('div.small.muted', n.description) : null)))) : null,
+      d.npcs?.length ? h('div', h('div.section-title', icon('user'), tr(' NSCs')), h('ul', d.npcs.map((n) => h('li', h('b', String(n.name ?? '')), n.role ? ` – ${n.role}` : '', n.description ? h('div.small.muted', String(n.description)) : null)))) : null,
       d.tactics ? h('p', h('b', tr('Taktik: ')), d.tactics) : null,
       d.twist ? h('p', h('b', tr('Wendung: ')), d.twist) : null,
       d.loot ? h('p', h('b', tr('Beute: ')), d.loot) : null,

@@ -105,6 +105,38 @@ results.append(ok(again["wifi"][0] == {"ssid": "Zuhause", "psk": "geheim123"}, "
 portal.stop()
 results.append(ok(setup_ap.ap_credentials("pi-abcd1234") == ("DnD-Kiosk-1234", "dnd-abcd1234"), "Hotspot-Name und -Passwort aus der Geräte-ID"))
 
+# --- 2b. Werte vom Server und Hotspot-Passwort ------------------------------------------
+print("2b. Werte vom Server")
+import re  # noqa: E402
+import subprocess  # noqa: E402
+
+agent.RUN = tmp
+marker = os.path.join(tmp, "PWNED")
+evil = {**agent.DEFAULTS, "monitor": {"output": f'1280x720@60"; touch {marker}; echo "'}, "browser": {"engine": "cog", "flags": '--a"; touch x'}}
+agent.write_browser_env(evil)
+subprocess.run(["sh", "-c", f". {os.path.join(tmp, 'browser.env')}"], check=False)
+results.append(ok(not os.path.exists(marker), "browser.env: eingeschleuster Befehl im HDMI-Modus läuft nicht"))
+env = open(os.path.join(tmp, "browser.env")).read()
+results.append(ok("KIOSK_MODE=" in env and "touch" not in env, "ungültiger HDMI-Modus wird zu „auto“"))
+good = {**agent.DEFAULTS, "monitor": {"output": "1920x1080@60"}, "browser": {"engine": "cog", "flags": "--enable-x --y=1"}}
+agent.write_browser_env(good)
+out = subprocess.run(["sh", "-c", f'. {os.path.join(tmp, "browser.env")}; printf "%s|%s" "$KIOSK_MODE" "$KIOSK_EXTRA_FLAGS"'], capture_output=True, text=True).stdout
+results.append(ok(out == "1920x1080@60|--enable-x --y=1", f"gültige Werte kommen unverändert im Startskript an ({out})"))
+results.append(ok(agent.output_mode({"monitor": {"output": "1280x720@60 init=/bin/sh"}}) == "auto", "Kernel-Parameter im HDMI-Modus werden verworfen"))
+results.append(ok(agent.output_mode({"monitor": {"output": "3840x2160@30"}}) == "3840x2160@30", "gültiger HDMI-Modus bleibt"))
+base = {**agent.DEFAULTS, "serverUrl": "http://srv:4300", "hostname": "tisch", "country": "DE"}
+bad = agent.merge_desired(base, {"rev": 5, "serverUrl": "http://x'; alert(1)//", "hostname": "x\n1.2.3.4 evil", "country": "DE; reboot", "wifi": []})
+results.append(ok((bad["serverUrl"], bad["hostname"], bad["country"]) == ("http://srv:4300", "tisch", "DE"), "ungültige Server-Adresse, Hostname und Land vom Server werden nicht übernommen"))
+fine = agent.merge_desired(base, {"rev": 6, "serverUrl": "https://forge.example:443", "hostname": "dnd-tisch", "country": "AT", "wifi": []})
+results.append(ok((fine["serverUrl"], fine["hostname"], fine["country"]) == ("https://forge.example:443", "dnd-tisch", "AT"), "gültige Werte vom Server werden übernommen"))
+hc = {**agent.DEFAULTS}
+agent.write_config(hc)
+pw = agent.hotspot_password(hc)
+results.append(ok(re.fullmatch(r"[a-z2-9]{3}(-[a-z2-9]{3}){3}", pw) is not None, f"Hotspot-Passwort ist zufällig ({pw})"))
+results.append(ok(json.load(open(agent.CONFIG)).get("apPassword") == pw and agent.hotspot_password(agent.load_config()) == pw, "Hotspot-Passwort bleibt in kiosk.json"))
+results.append(ok(setup_ap.ap_credentials("pi-abcd1234", pw) == ("DnD-Kiosk-1234", pw), "Hotspot nutzt das gespeicherte Passwort"))
+results.append(ok("apPassword" not in agent.public_config(agent.load_config()), "Hotspot-Passwort geht nicht an den Server"))
+
 # --- 3. Lokale Änderung an den Server melden -------------------------------------------
 print("3. Abgleich mit dem Server")
 try:

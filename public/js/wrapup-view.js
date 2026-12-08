@@ -1,7 +1,7 @@
 // Nachbereitung einer Session: was ist passiert (Szenen mit Stichworten, Live-Notizen), Erfahrungspunkte aus den
 // erledigten Begegnungen, Recap („Was bisher geschah“) per KI – den Spielern zeigen oder an BasaltNotes schicken –,
 // offene Szenen weiterschieben und die nächste Session vorbereiten.
-import { h, fill, api, toast, uid, markdown, sortBy, bindInput } from './util.js';
+import { h, fill, api, toast, uid, markdown, sortBy, bindInput, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES, locale } from './i18n.js';
 import { scenesOf, carryOverOps } from '../../shared/sessions.js';
@@ -135,7 +135,7 @@ export function createWrapupView({ sync, cid, go }) {
         h('h2', icon('book'), tr(' Was bisher geschah')),
         h('div.row', { style: { gap: '6px', flexWrap: 'wrap', marginBottom: '6px' } }, recapBtn, aiTextButton(() => ({ about: `Recap of the D&D session "${S().sessions[sid]?.name}"`, current: () => recap.value, tasks: ['expand', 'summary'], apply: (t, mode) => { const v = mergeText(recap.value, t, mode); recap.value = v; sync.set(P('recap'), v); } })), s.recap ? h('button', { onclick: () => (sync.merge(['display', 'player'], { mode: 'text', text: S().sessions[sid].recap, caption: tr('Was bisher geschah') }), toast(tr('Auf dem Spieler-Display'))) }, icon('image'), tr(' Spielern zeigen')) : null, sendBtn),
         recap,
-        s.recap ? h('details.small', h('summary', tr('Vorschau')), h('div.md', { innerHTML: markdown(s.recap) })) : null,
+        s.recap ? h('details.small', h('summary', tr('Vorschau')), h('div.md', { innerHTML: rawHtml(markdown(s.recap)) })) : null,
 
         h(
           'div.row',

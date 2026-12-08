@@ -1,6 +1,6 @@
 // Seitenpanels der Spielleitung. Jedes Panel liefert { el, refresh(changed) }.
 import { floorMap, floorPath } from './floors.js';
-import { h, uid, clear, bindInput, byOrder, sortBy, markdown, fileUrl, toast, uploadFiles, prompt2 } from './util.js';
+import { h, uid, clear, bindInput, byOrder, sortBy, markdown, fileUrl, toast, uploadFiles, prompt2, rawHtml } from './util.js';
 import { MAP_KINDS, isHandout, characterImageIds } from './components.js';
 import { sketchPad } from './sketch.js';
 import { renderStatblock } from './statblock.js';
@@ -146,7 +146,7 @@ const builders = {
       const text = get() || '';
       return h('div.md.md-editable', {
         title: tr('Antippen zum Bearbeiten'),
-        innerHTML: text.trim() ? markdown(text) : `<p class="muted small">${placeholder} – antippen zum Schreiben.</p>`,
+        innerHTML: rawHtml(text.trim() ? markdown(text) : `<p class="muted small">${placeholder} – antippen zum Schreiben.</p>`),
         onclick: (e) => {
           if (e.target.closest('a')) return;
           editing.add(key);
@@ -524,7 +524,7 @@ const builders = {
           style: { background: 'var(--panel2)', borderRadius: '8px', padding: '6px 10px', marginBottom: '6px', border: highlight ? '1px solid var(--accent)' : '1px solid transparent' },
         },
         h('summary', l.pinned ? [icon('pin'), ' '] : '', h('strong', l.title), l.category ? h('span.chip', { style: { marginLeft: '6px' } }, l.category) : null),
-        h('div.md', { innerHTML: markdown(l.content) }),
+        h('div.md', { innerHTML: rawHtml(markdown(l.content)) }),
         h('div.row.end', h('button.small', { onclick: () => sync.merge(['display', 'player'], { mode: 'lore', loreId: l.id }) }, icon('image'), tr(' Spielern zeigen'))),
       );
     const content = live(() => {

@@ -1,12 +1,10 @@
 // Kopplungsseite einer Anzeige: zeigt Code und QR-Code; die Spielleitung scannt ihn mit dem Handy und bestätigt.
 // Danach bekommt diese Anzeige ihr eigenes Anmelde-Cookie und geht zur ursprünglich gewünschten Seite.
-import { $, api, param } from './util.js';
+import { $, api, param, safeNext } from './util.js';
 import { tr } from './i18n.js';
 
-const next = () => {
-  const n = param('next') || '/table.html';
-  return n.startsWith('/') && !n.startsWith('//') ? n : '/table.html';
-};
+// Nur Ziele auf diesem Server (kein Weiterleiten auf fremde Seiten über ?next=)
+const next = () => safeNext('/table.html');
 const kiosk = param('kiosk');
 let pairId = null;
 

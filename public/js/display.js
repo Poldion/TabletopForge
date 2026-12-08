@@ -1,5 +1,5 @@
 // Gemeinsame Helfer für Vollbild-Anzeigen (Spieltisch und Spieler-Display).
-import { h, param } from './util.js';
+import { h, param, api, goToLogin, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { FUN_FACTS, PAUSE_QUOTES } from './funfacts.js';
 import { tr } from './i18n.js';
@@ -8,9 +8,106 @@ import { tr } from './i18n.js';
 export function kioskTargetUrl(kioskId, info) {
   // Testmuster zum Nachmessen – braucht keine Kampagne
   if (info?.display?.mode === 'calibrate') return `/table.html?calibrate=1&kiosk=${encodeURIComponent(kioskId)}`;
+  const page = info?.display?.mode === 'player' ? 'player.html' : 'table.html';
+  const device = `&kiosk=${encodeURIComponent(kioskId)}&name=${encodeURIComponent(info?.name || '')}`;
+  // Folgt einem Konto: dessen „folgt mir“-Link – die Anzeige wechselt dann selbst mit der Kampagne, die dort offen ist
+  if (info?.follow?.token) return `/${page}?follow=${encodeURIComponent(info.follow.token)}${device}`;
   if (!info?.display?.campaignId) return null;
-  const page = info.display.mode === 'player' ? 'player.html' : 'table.html';
-  return `/${page}?c=${encodeURIComponent(info.display.campaignId)}&kiosk=${encodeURIComponent(kioskId)}&name=${encodeURIComponent(info.name || '')}`;
+  return `/${page}?c=${encodeURIComponent(info.display.campaignId)}${device}`;
+}
+
+// --- „Folgt mir“ --------------------------------------------------------------------------------------------------
+// Mit ?follow=<Kennung> statt ?c=<Kampagne> zeigt die Anzeige die Kampagne, die das Konto hinter dem Link gerade in der
+// Spielleitung geöffnet hat. Öffnet es eine andere, meldet der Server das per Socket und die Seite lädt neu (nach einer
+// Wiederverbindung fragt sie nach, falls sie eine Meldung verpasst hat). Die Freigabe des Geräts ersetzt der Link nicht.
+
+/**
+ * Kampagne dieser Anzeige: fest aus ?c=… oder – mit ?follow=… – die, die die Spielleitung gerade offen hat.
+ * Ist dort keine offen (oder gilt der Link nicht), bleibt die Seite beim Warteschirm, bis es eine gibt, und lädt dann neu.
+ */
+export async function displayCampaign() {
+  const token = param('follow');
+  if (!token) return param('c');
+  let first = null;
+  try {
+    first = await api('GET', `/api/follow/t/${encodeURIComponent(token)}`);
+  } catch {
+    /* Server nicht erreichbar (oder Anmeldung nötig – dann leitet api() zur Kopplung) */
+  }
+  if (first?.campaignId) return first.campaignId;
+  waitForCampaign(token, first);
+  return new Promise(() => {}); // kehrt nicht zurück: Neuladen, sobald eine Kampagne offen ist
+}
+
+/** Link gilt nicht mehr: Auf einem Kiosk holt dessen Startseite gleich den aktuellen (z.B. nach „Neue Links“). */
+function kioskRelink(r) {
+  const kiosk = param('kiosk');
+  if (r?.state !== 'unknown' || !kiosk) return false;
+  location.replace(`/kiosk.html?id=${encodeURIComponent(kiosk)}`);
+  return true;
+}
+
+/** Warteschirm, bis die Spielleitung eine Kampagne öffnet. */
+function waitForCampaign(token, first) {
+  const show = waitingScreen();
+  const paint = (r) =>
+    show(
+      tr('Warte auf die Spielleitung …'),
+      !r ? tr('Server nicht erreichbar – neuer Versuch …') : r.state === 'unknown' ? tr('Dieser Link gilt nicht mehr – den aktuellen gibt es in der Spielleitung unter „Bildschirme“.') : r.account ? tr('folgt {name}', { name: r.account }) : '',
+    );
+  if (kioskRelink(first)) return;
+  paint(first);
+  const check = (r) => (r?.campaignId ? location.reload() : kioskRelink(r) || paint(r));
+  // eslint-disable-next-line no-undef
+  const socket = io({ transports: ['websocket', 'polling'] });
+  socket.on('connect', () => socket.emit('follow', token, check));
+  socket.on('follow-target', check);
+  socket.on('connect_error', (err) => err?.message === 'unauthorized' && goToLogin());
+  socket.on('disconnect', (reason) => {
+    paint(null);
+    // Vom Server getrennt (z.B. Freigabe entzogen): neu laden – die Seite landet dann bei der Kopplung
+    if (reason === 'io server disconnect') location.reload();
+  });
+}
+
+/** Warteschirm im Stil des Ladebildschirms (Spieltisch: dessen Text zu allen vier Seiten). Liefert einen Setzer. */
+function waitingScreen() {
+  let el = document.getElementById('loading');
+  if (!el) {
+    el = h('div.loading-screen', { innerHTML: rawHtml(D20_SVG) }, h('div.quad.s-bottom', { style: { width: 'min(90vw, 120vh)' } }, h('div.boot-title', 'Tabletop Forge'), h('div.boot-sub.loading-title'), h('div.boot-fact.loading-fact')));
+    document.body.append(el);
+  }
+  el.classList.remove('hidden', 'gone');
+  // Ruhig: Der Würfel steht still (kann stundenlang so bleiben – auf dem Kiosk soll der Grafikchip nicht arbeiten)
+  const dice = el.querySelector('.boot-icon');
+  if (dice) dice.style.animation = 'none';
+  return (title, hint) => {
+    for (const e of el.querySelectorAll('.quad .loading-title')) e.textContent = title;
+    for (const e of el.querySelectorAll('.quad .loading-fact')) e.textContent = hint || '';
+  };
+}
+
+/**
+ * Mit der Kampagne verbinden (statt sync.connect()). Bei einem „folgt mir“-Link zusätzlich: neu laden, sobald die
+ * Spielleitung eine andere Kampagne öffnet; wird die gezeigte gelöscht, wartet die Anzeige auf die nächste.
+ */
+export async function connectDisplay(sync) {
+  const token = param('follow');
+  if (!token) return sync.connect();
+  const check = (r) => r && r.campaignId !== sync.campaignId && !kioskRelink(r) && location.reload();
+  const subscribe = () => sync.socket.emit('follow', token, check);
+  sync.socket.on('connect', subscribe);
+  if (sync.socket.connected) subscribe();
+  sync.socket.on('follow-target', check);
+  const connecting = sync.connect();
+  // Statt Meldung und Startseite (fester Link): neu laden – dann wartet die Anzeige auf die nächste Kampagne
+  sync.socket.off('campaign-deleted').on('campaign-deleted', () => location.reload());
+  try {
+    return await connecting;
+  } catch {
+    setTimeout(() => location.reload(), 1500); // Kampagne gerade gelöscht
+    return new Promise(() => {});
+  }
 }
 
 /**
@@ -195,7 +292,7 @@ export function pauseScreen() {
   // Abgang: Der Würfel taucht in den Tisch ab, dann läuft wieder eine Welle nach außen – diesmal wird die Karte
   // innerhalb der Welle sichtbar (pause-reveal: Canvas, auf dem die Dunkelheit mit wachsendem Loch gezeichnet wird)
   const el = h('div.loading-screen.pause-screen.hidden.gone', {
-    innerHTML: `<div class="pause-wave"></div><div class="pause-wave pause-wave2"></div><div class="pause-fill"></div><canvas class="pause-reveal"></canvas><div class="pause-shadow"></div>${D20_SVG}`,
+    innerHTML: rawHtml(`<div class="pause-wave"></div><div class="pause-wave pause-wave2"></div><div class="pause-fill"></div><canvas class="pause-reveal"></canvas><div class="pause-shadow"></div>${D20_SVG}`),
   });
   const reveal = el.querySelector('.pause-reveal');
   const SINK_MS = 650; // Würfel taucht ab (siehe pause-sink in style.css)
