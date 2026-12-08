@@ -58,6 +58,44 @@ export function tableCells(t) {
   return { w, h };
 }
 
+// Grenzen der Spieltisch-Maße (wie sanitizeTable) und die Meldung, wenn ein Wert nicht passt (deutsch; der Server
+// übersetzt sie in die Sprache des Browsers, die Oberfläche mit tMsg)
+const TABLE_LIMITS = {
+  resW: [320, 16384, 'Auflösung Breite: bitte 320 bis 16384 Pixel angeben.'],
+  resH: [240, 16384, 'Auflösung Höhe: bitte 240 bis 16384 Pixel angeben.'],
+  aspectW: [1, 100, 'Bildformat: bitte Werte von 1 bis 100 angeben (z.B. 16 und 9).'],
+  aspectH: [1, 100, 'Bildformat: bitte Werte von 1 bis 100 angeben (z.B. 16 und 9).'],
+  diagonalIn: [5, 300, 'Diagonale: bitte 5 bis 300 Zoll angeben.'],
+  widthMm: [50, 8000, 'Breite der Bildfläche: bitte 50 bis 8000 mm angeben.'],
+  heightMm: [50, 8000, 'Höhe der Bildfläche: bitte 50 bis 8000 mm angeben.'],
+  fineTune: [0.5, 2, 'Feinkorrektur: bitte einen Faktor von 0,5 bis 2 angeben.'],
+};
+
+/**
+ * Spieltisch-Maße prüfen, bevor sie gespeichert werden (globale TV-Kalibrierung). next: neue Werte, fehlende kommen
+ * aus base (bisher gespeichert). Unbekannte Schlüssel fallen weg. Liefert { table } mit vollständigen, geprüften
+ * Werten oder { error } mit einer verständlichen Meldung – unsinnige Werte (Text, außerhalb der Grenzen, falsche
+ * Drehung) werden abgewiesen statt an alle Anzeigen verteilt.
+ */
+export function checkTable(next, base = DEFAULT_SETTINGS.table) {
+  // Fehler: { error, field } – field nennt das betroffene Feld (für die Markierung im Formular)
+  if (!next || typeof next !== 'object' || Array.isArray(next)) return { error: 'Keine Spieltisch-Maße übergeben.' };
+  const known = Object.keys(DEFAULT_SETTINGS.table);
+  const pick = (o) => Object.fromEntries(known.filter((k) => o && typeof o === 'object' && o[k] !== undefined).map((k) => [k, o[k]]));
+  const t = { ...DEFAULT_SETTINGS.table, ...pick(base), ...pick(next) };
+  for (const [k, [min, max, msg]] of Object.entries(TABLE_LIMITS)) {
+    const v = t[k];
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : NaN;
+    if (!Number.isFinite(n) || n < min || n > max) return { error: msg, field: k };
+    t[k] = k === 'resW' || k === 'resH' ? Math.round(n) : n;
+  }
+  if (t.sizeMode !== 'diagonal' && t.sizeMode !== 'dimensions') return { error: 'Größe: bitte „Bildschirmdiagonale“ oder „Breite & Höhe der Bildfläche“ wählen.', field: 'sizeMode' };
+  const rot = Number(t.rotation);
+  if (![0, 90, 180, 270].includes(rot)) return { error: 'Drehung: nur 0°, 90°, 180° oder 270°.', field: 'rotation' };
+  t.rotation = rot;
+  return { table: t };
+}
+
 export function mergeSettings(saved) {
   const table = { ...DEFAULT_SETTINGS.table, ...(saved?.table || {}) };
   delete table.cellInch;

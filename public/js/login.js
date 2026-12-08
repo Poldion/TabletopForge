@@ -1,9 +1,12 @@
 // Anmeldeseite – und beim allerersten Start die Einrichtung des ersten Kontos (mit Code aus dem Server-Protokoll).
 import { $, h, fill, api, safeNext } from './util.js';
-import { tr, languageSelect } from './i18n.js';
+import { tr, languageSelect, locale } from './i18n.js';
+import { loadPendingKiosks, pendingKiosksCard } from './tech-access.js';
 
 // Nur Ziele auf diesem Server (kein Weiterleiten auf fremde Seiten über ?next=)
 const next = () => safeNext('/');
+// Rückgabe von onSubmit: auf der Seite bleiben (z.B. für eine Rückfrage nach dem Anlegen des ersten Kontos)
+const STAY = Symbol('stay');
 
 const field = (label, attrs) => {
   const input = h('input', attrs);
@@ -19,7 +22,7 @@ function form(fields, submitLabel, onSubmit) {
     error.textContent = '';
     btn.disabled = true;
     try {
-      await onSubmit();
+      if ((await onSubmit()) === STAY) return;
       location.href = next();
     } catch (err) {
       error.textContent = err.message;
@@ -46,6 +49,12 @@ async function init() {
       form([code, name, pw, pw2], tr('Konto anlegen und anmelden'), async () => {
         if (pw.input.value !== pw2.input.value) throw new Error(tr('Die Passwörter stimmen nicht überein.'));
         await api('POST', '/api/auth/setup', { code: code.input.value, name: name.input.value, password: pw.input.value });
+        // Kiosks, die sich vor dem Konto gemeldet haben, werden nicht still freigegeben: jetzt einmal nachfragen
+        const pending = await loadPendingKiosks();
+        if (!pending.length) return null;
+        $('#intro').textContent = tr('Konto angelegt – du bist angemeldet.');
+        fill($('#form'), pendingKiosksCard(pending, { plain: true, locale, later: next(), onDone: () => (location.href = next()) }));
+        return STAY;
       }),
       h('p.small.muted', { style: { marginTop: '12px' } }, tr('Ohne Konto bleibt die App wie bisher für alle im Netz offen. Mit Konto braucht jeder eine Anmeldung, Anzeigen werden per QR-Code freigegeben.')),
       state.me?.kind === 'open' ? h('a.btn.small', { href: '/' }, tr('Ohne Anmeldung weiter')) : null,

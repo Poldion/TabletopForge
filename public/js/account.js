@@ -1,8 +1,9 @@
-// Konto-Anzeige für Kopfzeilen: angemeldeter Name, Benutzerverwaltung, Abmelden.
-// Ohne eingerichtete Anmeldung ein Hinweis-Link zur Einrichtung.
+// Konto-Anzeige für Kopfzeilen: angemeldeter Name (führt zu Einstellungen › Mein Konto) und Abmelden.
+// Ohne eingerichtete Anmeldung ein Hinweis-Link zur Einrichtung (Einstellungen › System › Anmeldung).
+// Sprache, Dienste und Benutzer stehen in den Einstellungen (settings-center.js).
 import { h, fill, api } from './util.js';
 import { icon } from './icons.js';
-import { tr, languageSelect } from './i18n.js';
+import { tr } from './i18n.js';
 
 let statePromise = null;
 /** Anmeldestatus (einmal pro Seite geladen). */
@@ -13,24 +14,19 @@ export async function logout() {
   location.href = '/login.html';
 }
 
-const aiLink = () => h('a.btn.small', { href: '/ai.html', title: tr('Sprachmodell, Bildgenerator und BasaltNotes einrichten') }, icon('sparkles'), tr(' Dienste'));
-
-/** Füllt ein Element mit Name + Links (für die Kopfzeile). */
-export async function accountMenu(el) {
+/** Füllt ein Element mit Name + Abmelden (für die Kopfzeile). setupLink: ohne Konten auf die Einrichtung hinweisen. */
+export async function accountMenu(el, { setupLink = true } = {}) {
   const st = await authState().catch(() => null);
   if (!st) return;
-  const langSel = languageSelect(h);
-  langSel.classList.add('small');
   if (!st.active) {
-    fill(el, langSel, ' ', aiLink(), ' ', h('a.btn.small', { href: '/login.html', title: tr('Konten anlegen, damit nicht jeder im Netz zugreifen kann') }, icon('user'), tr(' Anmeldung einrichten')));
+    fill(el, setupLink ? h('a.btn.small', { href: '/settings.html#system/login', title: tr('Konten anlegen, damit nicht jeder im Netz zugreifen kann') }, icon('user'), tr(' Anmeldung einrichten')) : null);
     return;
   }
   fill(
     el,
-    h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '6px' } },
-      langSel,
-      st.me?.role === 'admin' ? aiLink() : null,
-      h('a.btn.small', { href: '/users.html', title: tr('Benutzer & freigegebene Anzeigen') }, icon('user'), ` ${st.me?.name || ''}`),
+    h(
+      'span.account-menu',
+      h('a.btn.small', { href: '/settings.html#account', title: tr('Mein Konto: Passwort, „Folgt mir“-Links') }, icon('user'), h('span.account-name', ` ${st.me?.name || ''}`)),
       h('button.small', { onclick: logout, title: tr('Abmelden') }, tr('Abmelden')),
     ),
   );

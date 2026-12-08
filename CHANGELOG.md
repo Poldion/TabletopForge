@@ -3,6 +3,207 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.64.0] – 2026-12-08
+
+> **Before you update**
+>
+> - **Behind a reverse proxy: set `TRUST_PROXY`.** The server now only trusts `X-Forwarded-For`/`-Proto` from a proxy
+>   you name; without a value only a proxy on the same machine (loopback) counts. If your proxy runs on another machine
+>   or in another container, set `TRUST_PROXY=<address of the proxy>` (e.g. `TRUST_PROXY=192.168.1.20`) – not a number
+>   such as `1` or `true`. Otherwise everyone coming through the proxy shares one failed-attempt limit, HTTPS is not
+>   detected (no secure cookie, `http://` in QR codes unless `PUBLIC_URL` is set), and the log says “Ignoring
+>   X-Forwarded-For/-Proto headers from …”.
+> - **Open mode under your own domain name: set `ALLOWED_HOSTS`.** Without an account the server now only answers
+>   under local host names (IP addresses, names without a dot, `.lan`, `.local` …) and the host of `PUBLIC_URL`; other
+>   names get a short page explaining the remedies.
+> - **With accounts, technical settings are admin-only.** Game masters keep operating displays and kiosks during play
+>   but can no longer change devices, the game table dimensions, kiosk updates or LED strips.
+> - **Kiosks:** signed updates, the English setup pages and the new start image need the new kiosk image (install the
+>   new update package; devices whose image has no update slots have to be flashed). If you create the first account
+>   after updating, approve the kiosks that checked in before – the sign-in page asks.
+> - **English is the fallback language:** browsers that list neither German nor English now get English.
+
+### Security
+
+- **Technical settings are admin-only.** With accounts, only admins approve, rename and revoke displays, set up devices
+  (name, monitor data, rendering, server address, host name, Wi-Fi, browser, graphics, frame rate), remove kiosks,
+  upload, delete and install kiosk updates, change the game table dimensions, set up and test LED strips, and switch
+  the rules page for players on or off. Game masters keep operating everything during play: what displays and kiosks
+  show (including the test pattern), reload, restart browser and device, LED mood, rules code and “New code”. The
+  server enforces this; the interface shows locked controls with “… admins only”, and a game master who scans a
+  display's QR code is asked to get an admin. A paired display can only read its own setup.
+- **Open mode only answers to local host names** (protection against DNS rebinding): IP addresses, `localhost`, names
+  without a dot, `.lan`, `.local`, `.home.arpa`, `.internal`, `.localdomain`, the host of `PUBLIC_URL` and the new
+  variable `ALLOWED_HOSTS` (comma-separated, `*.domain` for a domain and everything below it, `*` turns the check off;
+  copied URLs work). With an account the check does not apply; kiosk agents (heartbeat, update download) are exempt.
+- **`TRUST_PROXY` defaults to loopback** instead of all private networks, so nobody on the network can get around the
+  login and guest code limits with a made-up `X-Forwarded-For`. The server logs once when it ignores forwarding
+  headers, warns at start when `TRUST_PROXY` is a number or `true`, and no longer crashes on an invalid value.
+- **Kiosks seen before the first account need explicit approval** instead of being approved silently. The sign-in page
+  asks once “Approve these devices?” (name, reported and real sender address, last seen) with “Approve all”, “Keep all
+  blocked” and “Decide later”; the start page asks admins again until the list is done. An entry is bound to the device
+  key the kiosk had at that time.
+- **Signed kiosk updates.** Kiosk images built with an update key only install update packages signed with that key
+  (Ed25519) and reject anything else before writing to the card. `kiosk/update-key.sh` creates the key pair; the
+  Buildroot build signs automatically and warns loudly without a key. With the optional server variable
+  `KIOSK_UPDATE_PUBKEY` the server also only accepts signed packages. Images without a key keep accepting unsigned
+  packages; one update to a signed image brings the key along. **Keep the private key safe:** devices with a signed
+  image can only be updated with the same key.
+- The server rejects kiosk update packages the kiosk would reject (duplicate entries, `manifest.json` not first,
+  missing or incomplete system parts) and reads tar headers the same way the device does.
+- Backup import checks archives strictly (path traversal, links, encryption, overlapping entries, sizes, checksums,
+  file types, JSON depth and number of values) and leaves no traces when it rejects one.
+
+### Added
+
+- **All settings in one place:** a Settings page with the sections **This device**, **My account**, **Campaign**,
+  **Displays & devices**, **Services** and **System**; each says what it applies to (this browser, your account, this
+  campaign, all campaigns · admins only). Inside a campaign – even while playing – it opens as a sheet over the current
+  view and closes back to exactly where you were. *System* shows read-only version and server values (port, data
+  folder, limits, `TRUST_PROXY`, `ALLOWED_HOSTS`, `PUBLIC_URL`, whether the kiosk update key is set) from the new
+  admin-only route `GET /api/system/info`.
+- **One device list** under Settings › Displays & devices › Devices: kiosks and approved browser displays together, a
+  kiosk that is also an approved display only once. Each device shows name, kind, online state, what it is showing
+  (live for browser displays), monitor, rendering and warnings (undervoltage, heat, update); kiosks have “Shows”,
+  reload, restarts and “Install update”, browser displays “Reload”. Sections *Monitor*, *Rendering* and *Network and
+  Wi-Fi* (kiosks), “Revoke approval” and “Remove from the list” at the bottom. “Enter code” sits above the list. The
+  list updates live.
+- **Custom monitor data for every display:** the game table dimensions and a device's own monitor data use the same
+  form (screen, physical size, grid, summary and fine correction by measuring; HDMI output for kiosks). Approved
+  browser displays (e.g. a TV with a browser) can now have their own monitor data too.
+- **Rendering per device:** smooth/economical/automatic is set for this browser (Settings › This device › “Rendering
+  as a display”) or for kiosks and approved displays in the device list (admins; “Apply” reloads the display once).
+  **Expert settings** add animation and light effects (full/lean), maximum frame rate (30/60/no limit) and drawing
+  resolution (100/75/50 %); `?perf`, `?anim`, `?maxfps` and `?scale` keep working and take precedence, now on the
+  player display too. Displays reload by themselves after a change (kiosks within about 5 s, browser displays at once).
+- **Search everywhere:** a magnifier in the header and Ctrl+K/⌘K on every page with the header find content (maps,
+  scenes including read-aloud text, sessions, adventures, creatures, encounters, lore, handouts) and over 40 settings in
+  English and German, each with its location (“wifi” → Displays & devices › Devices, “fog” → map settings). While
+  playing, hits keep their play actions (To the table, To the scene, Show players, Place hidden & fight; new: “Go to
+  scene”, “Play”); in preparation a hit opens the right page or scene. “Search in: This adventure | Whole campaign”.
+  On phones in a campaign, “Search …” is in the gear menu.
+- **Hold displays:** a switch in the Displays quick menu, under My account and on the Displays page keeps the “Follow
+  me” displays (and kiosks following the account) on their current campaign while you open or click others; “Bring
+  here” moves them to the campaign you have open. The state applies per account on all devices and survives restarts;
+  the Displays chip shows a padlock. New route `POST /api/follow/hold`, socket event `follow-state`.
+- **“+ New …” in every scene picker** of the Flow (map, encounter, handout, NPC/creature, lore) with a small dialog;
+  the new item belongs to the scene and the session's adventure. Maps can be uploaded or built in the map builder,
+  which then offers “‹ Back to the session”; NPCs can be rolled or made with AI; text handouts are saved as a
+  parchment image. While playing, “+ New for this scene …” in the Flow panel does the same.
+- **Improvise › Generate map:** the map builder's generator dialog creates a map without leaving play; it becomes a new
+  improvised scene and lands on the game table, with a progress dialog.
+- **Improvise › Random encounter (roll):** without AI and without internet – terrain, difficulty and the campaign's
+  party pick opponents from your own monsters, with the same challenge ratings and numbers as the AI version and clear
+  messages when nothing fits. The AI version is now called “Random encounter (AI)”.
+- **Rules version per campaign** (2014 or 2024, Settings › Campaign › Rules & combat; existing and new campaigns start
+  with 2014). It is the default for travel routes.
+- **Map settings:** grid, fog, light, atmosphere and travel of a map in one panel, the same in preparation (Edit map)
+  and in play (“Map settings” in the Map panel and a gear in the Reveal/Hide, Room and Travel tool bars). New there: fog
+  style and soft edge, “Doors reveal”, “dark indoors only”, the map's LED mood, numbered light sources with their own
+  switch and “Animated”. Travel pace, rules and “Follow roads” can be set per map before there is a route.
+- **One header on every page:** “Campaigns” logo, path, magnifier, a **Displays** chip with dots for game table and
+  player display, rules code, connection dot and a gear menu (Settings, My account, Manual, Log out or “Set up login”,
+  version). The **Displays quick menu** operates game table, player display, “Follow me” displays and online kiosks
+  without leaving the game.
+- **Start page:** “Still to set up” card (login, language model, game table dimensions) and a “…” menu on each
+  campaign card with “Settings” and “Delete campaign …”.
+- **Session:** a gear in the head of the Flow (name, date, status, adventure, “Delete session …”), a **Play** button
+  and the **session material** below the scenes (what the scenes use, a “Without a scene” tray, session notes). Without
+  an active session, play offers the next planned session; a finished session's carried-over scene offers “Continue
+  there”.
+- **Phone:** a pull-up panel sheet while playing (folded, half, almost full), tabs Flow · Combat · Creatures · Notes ·
+  More, a bottom bar with at most five labelled entries, a path button with a picker sheet, “‹ Back to the list” on
+  detail pages and two-finger zoom of the page. A “Layout” button below the map; tappable (i) explanations instead of
+  hover-only hints.
+- **Campaign backup as one ZIP file** with all content and files (Settings › Campaign › Backup), **Import campaign**
+  (ZIP or older JSON, always as a new campaign, with progress; new variable `MAX_IMPORT_MB`, default 4096 MB; uploads
+  may take up to two hours) and **Duplicate as template …** with or without game state.
+- Map bar: the open map is always shown, with “To the scene” and “To the session”; a map picker and a pencil for the
+  scene's map in the Flow panel; pick lists grouped into “In this adventure” and “From the campaign”.
+- “First steps” of a new campaign also list connecting displays, game table dimensions and services; the start page
+  and technical pages say clearly when the app runs without login.
+- Kiosk update packages show whether they are signed; a device is only offered packages it will install and says why
+  a newer one is not offered.
+- The bundled typeface **IM Fell English SC** (SIL Open Font License) for the banners of illustrated travel maps,
+  served by your own server.
+
+### Changed
+
+- **“End” asks with a dialog** instead of two browser prompts: move open scenes to the next session, pause the displays
+  (game table blacked out with the pause screen, player display cleared), end combat, make the next session active.
+  The first three are ticked by default and each device remembers the choice – so **game table and player display now
+  pause after ending** unless you untick it. Carrying scenes over keeps the played session's scenes and notes for the
+  wrap-up; the ended session becomes inactive unless you make the next one active.
+- **Confirmations are app dialogs** instead of browser pop-ups everywhere (delete, clear, hide all, carry scenes over,
+  apply map image, restart device, revoke approval …). All dialogs look the same: title, “Cancel” on the left, the main
+  button on the right and named after the action, dangerous actions in red; Esc cancels, Enter confirms, and on phones
+  they appear as a sheet at the bottom.
+- **Rendering moved from the campaign to the device.** Settings › Campaign › Displays no longer has “Game table
+  rendering”; a value set there stays as the default for displays without their own setting and is shown as a note.
+  The player display now also follows the device's rendering (before: always economical).
+- **“Screens” is now “Displays”** and only operates the displays (what they show, black out, zoom, addresses and QR
+  codes, “Follow me” with “Hold displays”, kiosks in short with readable pending commands, LED mood); setting up is in
+  Settings, reached via “Set up …”, “Pause screen …” and “Game table dimensions …”.
+- **Settings › Displays & devices:** game table dimensions · Devices · Kiosk updates · LED strips. The lists “Kiosk
+  devices” and “Approved displays” are merged into Devices; old links `#displays/kiosks` and `#displays/devices` lead
+  there. Settings › Campaign › Displays has its own “Game table dimensions” link.
+- **Languages:** English is the fallback for the interface and for server messages when the browser lists neither
+  German nor English (tools without a language keep getting the original texts). The **kiosk software is English with a
+  German translation** (setup page on the phone, start page and setup instructions on the TV, status messages, start
+  image “Preparing the table …”), and kiosk update messages appear in the language of the viewer.
+- **Display language is fixed per campaign**; the choice “same as the DM” is gone. Existing campaigns keep the
+  language and units they showed last.
+- **Layout while playing applies per device** to all campaigns (`?layout=` too).
+- **Combat:** display options moved to Settings › Campaign › Rules & combat (summary line with “Adjust …” in the combat
+  panel); the log and prompts appear in each viewer's language, with translated conditions and damage types; “Roll for
+  enemies” writes every roll to the log.
+- **Map builder:** leaving only asks to apply after real changes; a map without a map image gets its own question,
+  “Ready?” reports it, and “Start scene” offers the map builder instead of a black table. The name entered for a new map
+  is the default for “Map name” when generating. Built maps get the matching map type when applied.
+- **Illustrated travel maps reworked:** warmer colours, trees and mountains redrawn (flame-shaped conifers, egg-shaped
+  broadleaf trees, mountains as large massifs), fields as small plots, ragged lake shores, houses of equal size, names
+  in dark brown with a narrow parchment halo and banners above or below their place. The **“Regarion”** template is
+  redrawn in this style. Maps applied earlier show the new look after applying them again in the map builder.
+- **Navigation:** sidebar per level (Campaign · Adventure · Session); the session page “Material” is part of the Flow;
+  consistent terms in German and English (Game table, Player display, Encounter, Creatures, Lore, Improvise, Displays,
+  “Table frame”); the header adapts to tablets and phones; phone play keeps the map large while the sheet is pulled up.
+- The scene bar scrolls to the current scene; the table frame reads “Game table · 47 × 26 squares …”; picking an
+  Improvise entry closes the menu; an improvised scene takes the map that is on the game table; a new campaign opens
+  its overview.
+- Deleting a campaign uses an app dialog where the name has to be typed; the game table dimensions reject invalid
+  values right at the field; locked fields look the same everywhere; role names are translated.
+- An older kiosk update package can be uploaded as a way back.
+
+### Removed
+
+- The separate TV calibration page, the services page (`/ai.html`), the users & devices page (`/users.html`) and the
+  campaign's own settings page – their content is in Settings; the old addresses redirect there.
+- The session page “Material” (now part of the Flow), “Account” at the bottom of the sidebar (now gear › My account)
+  and the campaign setting “Game table rendering” (now per device).
+
+### Fixed
+
+- Saving the game table dimensions failed after “Apply correction” (browser check of the decimal places).
+- A change to a kiosk's display in the first 5 seconds after its page loaded was lost.
+- A custom frame rate (`?maxfps`) was reset when switching between smooth and economical.
+- Opening an existing map in the map builder and leaving again asked to apply; confirming could replace an uploaded
+  image with an empty scene.
+- The map builder asked the server for a blueprint of a new map and got a 404 (now 204).
+- Uploading an older kiosk update package crashed the server; `TRUST_PROXY=1` did not work and an invalid value
+  stopped the server.
+- After “End” with carrying scenes over, the wrap-up of the played session lost its scenes and notes.
+- The current adventure could not be opened from the list of adventures.
+- Keys reached the map or the map builder behind an open settings sheet, menu or dialog (Delete removed tokens or
+  waypoints, letters switched tools).
+- Floor images of built maps were offered as handouts; display and “Follow me” addresses were truncated.
+- English interface: difficulty names, kiosk update messages, page titles, LED moods, kiosk texts, role names, server
+  messages, singular and plural in counts, the default token name (“Enemy”), the Markdown hint for map notes, quotation
+  marks, “Camp” vs. “Storeroom” (the German room theme is now “Lagerraum”), and “null” in the token window of maps
+  without floors.
+- Phone layout: 320 px width, clipped bottom bar labels, the map builder's floor bar, the table frame label under the
+  map buttons; touch targets in settings, menus, sheets, the Improvise menu and the generator dialog are at least 40 px
+  high.
+
 ## [0.63.0] – 2026-12-08
 
 ### Security

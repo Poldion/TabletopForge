@@ -5,6 +5,10 @@
 # Quellen, Zwischenstände und Cache (rund 30 GB) landen also nicht auf C:.
 # Fehlt die Distribution, wird sie aus dem Docker-Image debian:trixie-slim angelegt.
 # Orange Pi Zero 2W:  ... -File .\build-buildroot.ps1 opizero2w
+#
+# Signierte Updates: Der private Schlüssel liegt außerhalb des Repos. Standard ist ~/.config/tabletop-forge/kiosk-update.key
+# in der WSL-Distribution (einmalig anlegen: wsl -d dnd-buildroot -- bash kiosk/update-key.sh); ein anderer Ort über
+# $env:KIOSK_UPDATE_KEY (Windows- oder WSL-Pfad). Ohne Schlüssel entstehen Image und Update-Paket unsigniert.
 param([ValidateSet('zero2w', 'opizero2w')][string]$Board = 'zero2w')
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,12 +25,18 @@ if (-not $known) {
   docker rm $cid | Out-Null
   wsl --import $distro $target $tar --version 2
   Remove-Item $tar
-  wsl -d $distro -u root -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential gcc g++ make patch perl python3 rsync cpio unzip bc file wget curl ca-certificates git which bzip2 xz-utils gzip libncurses-dev jq libssl-dev gawk mtools && useradd -m -s /bin/bash br && printf '[user]\ndefault=br\n[interop]\nappendWindowsPath=false\n' > /etc/wsl.conf"
+  wsl -d $distro -u root -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential gcc g++ make patch perl python3 rsync cpio unzip bc file wget curl ca-certificates git which bzip2 xz-utils gzip libncurses-dev jq libssl-dev openssl gawk mtools && useradd -m -s /bin/bash br && printf '[user]\ndefault=br\n[interop]\nappendWindowsPath=false\n' > /etc/wsl.conf"
   wsl --terminate $distro
 }
 
 $script = (wsl -d $distro -- wslpath -a ($here -replace '\\', '/')).Trim() + '/buildroot/build.sh'
-wsl -d $distro -- bash "$script" $Board
+# Umgebungsvariablen aus Windows kommen in WSL nicht von selbst an – den Schlüsselpfad ausdrücklich mitgeben
+$keyEnv = @()
+if ($env:KIOSK_UPDATE_KEY) {
+  $keyPath = if ($env:KIOSK_UPDATE_KEY.StartsWith('/')) { $env:KIOSK_UPDATE_KEY } else { (wsl -d $distro -- wslpath -a ($env:KIOSK_UPDATE_KEY -replace '\\', '/')).Trim() }
+  $keyEnv = @('env', "KIOSK_UPDATE_KEY=$keyPath")
+}
+wsl -d $distro -- @keyEnv bash "$script" $Board
 if ($LASTEXITCODE -ne 0) { throw "Build fehlgeschlagen" }
 Write-Host "Fertig: $here\dist"
 Write-Host 'Hinweis: Ein Image mit "-privat" im Namen enthält dein WLAN-Passwort – nicht weitergeben.'

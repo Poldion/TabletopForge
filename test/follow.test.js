@@ -1,6 +1,7 @@
 // „Folgt mir“-Anzeigen: Auflösung Link → Kampagne (offener Betrieb und Konten), Erneuern, gelöschte Konten und
 // Kampagnen, unbekannte Links; dazu Ende-zu-Ende mit echtem Server: Rechte der Anzeigen, Kiosk-Zuweisung, Neustart.
 import { test, before, after } from 'node:test';
+import { freePort } from './free-port.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -137,8 +138,8 @@ after(() => {
 
 // --- Ende zu Ende: echter Server -------------------------------------------------------------------------------------
 
-const PORT = 3990 + Math.floor(Math.random() * 9);
-const BASE = `http://127.0.0.1:${PORT}`;
+let PORT;
+let BASE;
 const CODE = 'E2E-CODE';
 let server;
 let dataDir;
@@ -164,6 +165,8 @@ async function stopServer() {
 }
 
 before(async () => {
+  PORT = await freePort();
+  BASE = `http://127.0.0.1:${PORT}`;
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dnd-follow-e2e-'));
   await startServer();
 });

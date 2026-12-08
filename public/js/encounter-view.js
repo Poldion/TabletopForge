@@ -1,7 +1,7 @@
 // Encounter-Planer im Bereich „Kreaturen“: Gegner aus der Kartei zusammenstellen, Schwierigkeit für die Gruppe
 // berechnen (5e-Regeln, encounter.js) und den Encounter mit einem Klick auf die Karte und in den Kampf bringen.
 import { shownFloor } from './floors.js';
-import { h, uid, bindInput, sortBy, toast, TOKEN_COLORS } from './util.js';
+import { h, uid, bindInput, sortBy, toast, TOKEN_COLORS, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { evaluate, crToXp, parseCr, DIFFICULTIES } from './encounter.js';
 import { gridOf, snapPoint } from './maprender.js';
@@ -35,7 +35,7 @@ export function difficultyChip(st, enc) {
 
 export function newEncounter(sync) {
   const id = uid();
-  sync.set(['encounters', id], { id, name: 'Neuer Encounter', notes: '', items: [], createdAt: Date.now() });
+  sync.set(['encounters', id], { id, name: tr('Neue Begegnung'), notes: '', items: [], createdAt: Date.now() });
   return id;
 }
 
@@ -46,7 +46,7 @@ export function newEncounter(sync) {
 export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
   const st = sync.state;
   const list = items(st, enc);
-  if (!list.length) return toast(tr('Der Encounter hat noch keine Gegner'));
+  if (!list.length) return toast(tr('Die Begegnung hat noch keine Gegner'));
   const own = enc.mapId && st.maps?.[enc.mapId] ? enc.mapId : null;
   const mapId = own || st.display?.table?.mapId || Object.keys(st.maps || {})[0];
   const map = st.maps?.[mapId];
@@ -142,7 +142,7 @@ export function encounterDetail({ sync, go }, encId) {
     refreshers.length = 0;
     const st = S();
     const enc = st.encounters?.[encId];
-    if (!enc) return el.replaceChildren(h('p.muted', tr('Encounter nicht gefunden.')));
+    if (!enc) return el.replaceChildren(h('p.muted', tr('Begegnung nicht gefunden.')));
     const P = (...k) => ['encounters', encId, ...k];
     const r = evaluateEncounter(st, enc);
     const its = items(st, enc);
@@ -247,7 +247,7 @@ export function encounterDetail({ sync, go }, encId) {
         h('button.small', { onclick: fromCombat }, icon('swords'), tr(' Aus dem Kampf-Tab übernehmen')),
         party.length ? h('button.small', { title: tr('Alle eine Stufe höher'), onclick: () => setParty(party.map((m) => ({ ...m, level: Math.min(20, (m.level || 1) + 1) }))) }, tr('Stufenaufstieg')) : null,
       ),
-      h('p.small.muted', tr('Die Gruppe gilt für alle Encounter dieser Kampagne.'), ' ', h('a', { href: '#party' }, tr('Gruppe mit Porträts und Hintergrund bearbeiten'))),
+      h('p.small.muted', tr('Die Gruppe gilt für alle Begegnungen dieser Kampagne.'), ' ', h('a', { href: '#party' }, tr('Gruppe mit Porträts und Hintergrund bearbeiten'))),
     );
 
     el.replaceChildren(
@@ -266,7 +266,7 @@ export function encounterDetail({ sync, go }, encId) {
             go(`creatures/${ENC_PREFIX}${id}`);
           },
         }, icon('copy')),
-        h('button.danger', { onclick: () => confirm(tr('Encounter „{name}“ löschen?', { name: enc.name })) && (sync.del(['encounters', encId]), go('creatures/encounters')) }, tr('Löschen')),
+        h('button.danger', { onclick: async () => (await confirm2(tr('Begegnung „{name}“ löschen?', { name: enc.name }), { ok: tr('Löschen'), danger: true })) && (sync.del(['encounters', encId]), go('creatures/encounters')) }, tr('Löschen')),
       ),
       diffCard,
       h('div.section-title', icon('skull'), tr(' Gegner')),

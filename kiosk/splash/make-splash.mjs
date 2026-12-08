@@ -44,7 +44,7 @@ for (const screenH of [1080, 900, 720]) {
   const h = Math.round(H * k);
   const iconSize = Math.round(160 * k);
   const title = await text('Tabletop Forge', '#c9a24a', Math.round(56 * k), 'DejaVuSerif.ttf');
-  const sub = await text('Der Tisch wird vorbereitet …', '#8a7d63', Math.round(26 * k), 'DejaVuSerif-Italic.ttf', 'Italic ');
+  const sub = await text('Preparing the table …', '#8a7d63', Math.round(26 * k), 'DejaVuSerif-Italic.ttf', 'Italic ');
   // Ein Textblock (Titel über Hinweis, mittig), dann gedreht für die anderen drei Seiten
   const bw = Math.max(title.info.width, sub.info.width);
   const bh = title.info.height + Math.round(GAP * k) + sub.info.height;

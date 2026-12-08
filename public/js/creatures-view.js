@@ -1,5 +1,5 @@
 // Bereich „Kreaturen“: NPC- und Monster-Kartei mit Statblöcken, Hintergrund und Import.
-import { h, fill, uid, bindInput, sortBy, byOrder, fileUrl, uploadFiles, api, toast, rawHtml } from './util.js';
+import { h, fill, uid, bindInput, sortBy, byOrder, fileUrl, uploadFiles, api, toast, rawHtml, confirm2 } from './util.js';
 import { ABILITIES, SIZES, abilityMod, fmtMod, newCreature, parseStatblock, fromOpen5e, renderStatblock } from './statblock.js';
 import { toEnglishQuery, germanName, CREATURE_TYPES, CR_STEPS, crLabel } from './monster-names-de.js';
 import { generateNpc, npcName, npcBackground, templateForRole, ROLLERS, FIELD_LABELS, PEOPLES, GENDERS, ROLES, STAT_TEMPLATES, PEOPLE_LABELS_ALL } from './npc-gen.js';
@@ -365,9 +365,14 @@ async function createNpcFromGenerated(sync, n, template, portrait = null) {
   return id;
 }
 
-/** Spontan-NSC: würfeln und sofort in der Kartei anlegen. */
-export async function quickNpc(sync) {
+/**
+ * Spontan-NSC: würfeln und sofort in der Kartei anlegen. name/role (optional, z.B. im Dialog eingetippt) ersetzen die
+ * gewürfelten Werte schon beim Anlegen – Hinweis, Kreatur und Porträt-Datei tragen dann denselben Namen.
+ */
+export async function quickNpc(sync, { name = '', role = '' } = {}) {
   const n = generateNpc();
+  if (name) Object.assign(n, { firstName: name, lastName: '' });
+  if (role) n.role = role;
   const id = await createNpcFromGenerated(sync, n, n.template, await autoPortrait(n));
   toast(`${npcName(n)} – ${n.role}`);
   return id;
@@ -496,7 +501,7 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
         const encs = sortBy(Object.values(S().encounters || {}), (e) => -(e.createdAt || 0)).filter((e) => inScope(e) && (!q || e.name.toLowerCase().includes(q)));
         return fill(
           listBox,
-          h('button.primary', { style: { width: '100%', marginBottom: '6px' }, onclick: () => go(`creatures/${ENC_PREFIX}${newEncounter(sync)}`) }, icon('plus'), tr(' Neuer Encounter')),
+          h('button.primary', { style: { width: '100%', marginBottom: '6px' }, onclick: () => go(`creatures/${ENC_PREFIX}${newEncounter(sync)}`) }, icon('plus'), tr(' Neue Begegnung')),
           ai.text ? h('button', { style: { width: '100%', marginBottom: '6px' }, title: tr('Begegnung von der KI entwerfen lassen – passend zur Stufe der Gruppe'), onclick: () => openRandomEncounter(sync, (id) => go(`creatures/${ENC_PREFIX}${id}`)) }, icon('d20'), tr(' Zufallsbegegnung')) : null,
           encs.length
             ? encs.map((e) => {
@@ -509,7 +514,7 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
                   difficultyChip(S(), e),
                 );
               })
-            : h('p.small.muted', tr('Noch keine Encounter. Stelle Gegner aus der Kartei zusammen – die Schwierigkeit für deine Gruppe wird automatisch berechnet.')),
+            : h('p.small.muted', tr('Noch keine Begegnungen. Stelle Gegner aus der Kartei zusammen – die Schwierigkeit für deine Gruppe wird automatisch berechnet.')),
         );
       }
       const all = sortBy(Object.values(S().creatures || {}).filter(inScope), (c) => c.name.toLowerCase());
@@ -537,7 +542,7 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
     const filterBar = h(
       'div.row',
       { style: { margin: '8px 0' } },
-      ...Object.entries({ all: tr('Alle'), npc: tr('NSCs'), monster: tr('Monster'), enc: tr('Encounter') }).map(([k, l]) =>
+      ...Object.entries({ all: tr('Alle'), npc: tr('NSCs'), monster: tr('Monster'), enc: tr('Begegnungen') }).map(([k, l]) =>
         h('button.small', {
           class: filter === k ? 'active' : '',
           onclick: (e) => {
@@ -568,10 +573,10 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
           h(
             'div.muted',
             { style: { padding: '30px', maxWidth: '640px' } },
-            h('h2', icon('swords'), tr(' Encounter-Planer')),
+            h('h2', icon('swords'), tr(' Begegnungs-Planer')),
             h('p', tr('Stelle Gegner aus deiner Kartei zusammen. Die Schwierigkeit wird nach den Regeln des Spielleiterhandbuchs berechnet: EP der Gegner, mal einem Multiplikator für ihre Anzahl, verglichen mit den EP-Schwellen deiner Gruppe.')),
-            h('p', party.length ? tr('Gruppe: {join}', { join: party.map((m) => `${m.name || '?'} (${m.level || 1})`).join(', ') }) : tr('Deine Gruppe (Namen und Stufen) trägst du im ersten Encounter ein – sie gilt dann für alle.')),
-            h('button.primary', { onclick: () => go(`creatures/${ENC_PREFIX}${newEncounter(sync)}`) }, icon('plus'), tr(' Neuer Encounter')),
+            h('p', party.length ? tr('Gruppe: {join}', { join: party.map((m) => `${m.name || '?'} (${m.level || 1})`).join(', ') }) : tr('Deine Gruppe (Namen und Stufen) trägst du in der ersten Begegnung ein – sie gilt dann für alle.')),
+            h('button.primary', { onclick: () => go(`creatures/${ENC_PREFIX}${newEncounter(sync)}`) }, icon('plus'), tr(' Neue Begegnung')),
             ai.text ? h('button', { style: { marginLeft: '6px' }, onclick: () => openRandomEncounter(sync, (id) => go(`creatures/${ENC_PREFIX}${id}`)) }, icon('d20'), tr(' Zufallsbegegnung')) : null,
           ),
         );
@@ -584,7 +589,7 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
           h(
             'div.muted',
             { style: { padding: '30px', maxWidth: '640px' } },
-            h('h2', icon('skull'), tr(' NSCs & Monster')),
+            h('h2', icon('skull'), tr(' Kreaturen')),
             h('p', tr('Hier sammelst du alle Kreaturen der Kampagne mit Werten, Aktionen und Hintergrund.')),
             h('p', tr('Beim Spielen findest du sie im Tab „Kreaturen“ neben der Karte: von dort setzt du sie als Token auf die Karte oder nimmst sie in die Initiative.')),
           ),
@@ -609,8 +614,8 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
           },
         }, icon('copy')),
         h('button.danger', {
-          onclick: () => {
-            if (!confirm(tr('„{name}“ löschen?', { name: c.name }))) return;
+          onclick: async () => {
+            if (!(await confirm2(tr('„{name}“ löschen?', { name: c.name }), { ok: tr('Löschen'), danger: true }))) return;
             sync.del(['creatures', c.id]);
             go('creatures');
           },

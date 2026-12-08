@@ -1372,3 +1372,2407 @@ img.basalt-thumb {
 .rules-access-info code {
   overflow-wrap: anywhere;
 }
+
+/* Rechte: Hinweis im offenen Betrieb (ohne Konten), „Nur Admins“ an gesperrten Bedienelementen */
+.notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border: 1px solid #e0a030;
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: rgba(224, 160, 48, 0.1);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.notice > .icon {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: #e0a030;
+}
+.notice a {
+  white-space: nowrap;
+}
+.notice-big {
+  padding: 14px 16px;
+  font-size: 15px;
+}
+.notice-big p {
+  margin: 6px 0 10px;
+  color: var(--muted);
+}
+.admin-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.admin-only .icon {
+  width: 14px;
+  height: 14px;
+}
+/* Kiosks aus der Zeit ohne Anmeldung (einmal bestätigen) */
+.start-notices > * {
+  margin-bottom: 14px;
+}
+.pending-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pending-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pending-item .grow {
+  flex: 1;
+  min-width: 160px;
+}
+
+/* Sicherung: Export, Import, Als Vorlage duplizieren (public/js/backup.js) */
+.backup-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg2);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.backup-status.error {
+  border-color: var(--danger);
+}
+.backup-status.error .icon {
+  color: var(--danger);
+}
+.backup-status.done .backup-text > div:first-child .icon {
+  color: var(--ok);
+}
+.backup-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.backup-bar {
+  height: 6px;
+  background: var(--panel2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.backup-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+.backup-bar.indeterminate i {
+  width: 35% !important;
+  animation: backup-slide 1.2s ease-in-out infinite;
+}
+@keyframes backup-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+.backup-error {
+  color: var(--danger);
+}
+.backup-dialog {
+  max-width: min(520px, 94vw);
+}
+.backup-dialog input[type='text'] {
+  width: 100%;
+}
+
+/* --- Nachbesserungen nach der Prüfung (Runde 1) ------------------------------------------------------------------ */
+/* Gesperrte Eingaben (Technik für Spielleitungen, siehe tech-access.js): sichtbar nicht bearbeitbar, überall gleich */
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.55;
+}
+/* Leiste über einem ganz gesperrten Formular */
+.notice-locked {
+  border-color: var(--line);
+  border-left-color: var(--accent);
+  background: var(--panel);
+}
+.notice-locked > .icon {
+  color: var(--accent);
+}
+/* Knopf im Hinweis (z.B. „Anmeldung einrichten“) */
+.notice .notice-action {
+  margin-top: 6px;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  .notice .notice-action {
+    min-height: var(--touch);
+  }
+}
+
+/* Fehler an einem Formularfeld (TV-Kalibrierung) */
+[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 2px rgba(192, 71, 58, 0.35);
+}
+.field-error {
+  margin: 4px 0 8px;
+  color: #ff8a7a;
+  font-size: 13px;
+}
+
+/* Startseite im offenen Betrieb: am Handy nur Kurztext und Knopf, die Erklärung hinter „Mehr“ */
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.notice-more {
+  display: none;
+}
+@media (max-width: 600px) {
+  .notice-big:not(.expanded) .notice-detail {
+    display: none;
+  }
+  .notice-big:not(.expanded) .notice-more {
+    display: inline-flex;
+    min-height: var(--touch);
+  }
+  .notice-big .notice-actions {
+    margin-top: 8px;
+  }
+}
+
+/* „Diese Geräte freigeben?“: gleich große Knöpfe in einer Reihe, Rückmeldung nach dem Freigeben */
+.pending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pending-actions > button,
+.pending-actions > a.btn {
+  flex: 1 1 150px;
+  min-height: var(--touch);
+}
+.pending-status {
+  margin-top: 8px;
+  color: var(--danger);
+}
+.pending-status.ok {
+  color: var(--ok);
+}
+.pending-status:empty {
+  display: none;
+}
+.pending-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: #e0a030;
+}
+.pending-warn .icon {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+/* Abenteuerkarte: Titel und Knöpfe als Gruppen (am Handy rutschen die Knöpfe gemeinsam in eine eigene Zeile) */
+.adv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.adv-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.adv-title h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adv-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Szenenkopf: Zustand (weitergeschoben, fortgesetzt) einzeilig; am Handy Titel in voller Breite, Knöpfe darunter */
+.scene-state-chip {
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.scene-state-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene-state-chip > .icon {
+  flex-shrink: 0;
+}
+.scene-head-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .scene-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .scene-head .scene-title {
+    flex: 1 1 calc(100% - 90px);
+    min-width: 0;
+  }
+  .scene-head .scene-state-chip {
+    flex: 0 1 auto;
+    max-width: 60%;
+  }
+  /* Nachbereitung: der Chip steht allein in der zweiten Zeile */
+  .scene-head .scene-state-chip:last-child {
+    max-width: 100%;
+  }
+}
+
+/* Kiosk-Updates: jedes Paket ein eigener Block, Signatur neben der Version */
+.kup-list {
+  display: grid;
+  margin-top: 6px;
+}
+.kup-item {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.kup-item:first-child {
+  border-top: none;
+}
+.kup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kup-badge > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+[aria-invalid='true']:focus,
+[aria-invalid='true']:focus-visible {
+  outline-color: var(--danger);
+}
+
+/* Einstellungen (settings-ui.js): eine Seite (settings.html) bzw. ein Blatt über der Spielleitung. Links die Bereiche,
+   am Handy (bis 800 px) eine Liste, die in den Bereich führt. */
+.settings-shell {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  min-height: 0;
+}
+.settings-shell.mode-page {
+  max-width: 1240px;
+  margin: 0 auto;
+  min-height: calc(100vh - 57px);
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 8px;
+  background: var(--bg2);
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.settings-shell.mode-page .settings-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  min-height: calc(100vh - 57px);
+}
+.settings-nav-item {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  white-space: normal;
+}
+.settings-nav-item:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+.settings-nav-item.active {
+  color: var(--accent);
+  background: var(--panel2);
+  border-color: var(--accent);
+}
+.settings-nav-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.settings-nav-item > .icon {
+  flex: none;
+}
+.settings-nav-lock {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+.settings-main {
+  min-width: 0;
+}
+.settings-content {
+  max-width: 920px;
+  padding: 16px 22px 48px;
+}
+.settings-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  overflow-wrap: break-word;
+}
+.settings-title > span {
+  min-width: 0;
+}
+.settings-head {
+  margin-bottom: 14px;
+}
+.settings-scope {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--muted);
+  font-size: 13px;
+}
+.settings-scope b {
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-scope .icon {
+  width: 14px;
+  height: 14px;
+}
+.settings-back {
+  display: none;
+  margin-bottom: 6px;
+}
+.settings-group {
+  margin-top: 18px;
+  scroll-margin-top: 12px;
+}
+.settings-group-title {
+  color: var(--accent);
+  margin: 0 0 8px;
+}
+.settings-group > .card + .card,
+.settings-card + .settings-card {
+  margin-top: 14px;
+}
+.settings-field {
+  margin-bottom: 6px;
+}
+.settings-field > .small.muted,
+.settings-check > .small.muted {
+  margin-top: 4px;
+}
+.settings-check {
+  margin: 12px 0 6px;
+}
+.settings-check label.inline {
+  min-height: var(--touch);
+}
+.settings-card .seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.settings-card .seg > button {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.settings-card .seg > button.active {
+  /* gewählte Option deutlich gefüllt (wie ein offener Reiter), nicht nur goldene Schrift */
+  background: var(--accent);
+  color: #1b160c;
+}
+.settings-link {
+  color: var(--accent);
+}
+.settings-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.settings-kv:first-child {
+  border-top: none;
+}
+.settings-kv > span:first-child {
+  flex: 0 0 210px;
+  color: var(--muted);
+}
+.settings-kv-value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.danger-zone {
+  border-color: var(--danger);
+}
+.danger-zone h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger);
+}
+/* Übersicht bzw. Liste am Handy */
+.settings-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-list-item {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  text-align: left;
+  white-space: normal;
+}
+.settings-list-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--accent);
+}
+.settings-list-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.settings-list-scope {
+  color: var(--accent);
+}
+/* Bausteine, deren Stil sonst nur die Spielleitung (dm.css) lädt */
+.settings-shell .kiosk-card {
+  margin-bottom: 10px;
+}
+.settings-shell .kiosk-settings {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.settings-shell .kiosk-wifi {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+}
+.ai-grid {
+  display: grid;
+  gap: 14px;
+}
+.ai-grid label.inline {
+  margin-top: 8px;
+}
+.ai-grid .row > div {
+  flex: 1;
+  min-width: 220px;
+}
+.acc-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.acc-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.acc-item .grow {
+  flex: 1;
+  min-width: 160px;
+}
+.acc-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.acc-form input {
+  flex: 1;
+  min-width: 150px;
+  width: auto;
+}
+.acc-form select,
+.acc-item select {
+  width: auto;
+}
+.account-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Blatt über der Spielleitung */
+body.settings-open {
+  overflow: hidden;
+}
+.settings-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.settings-sheet-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1200px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.settings-sheet-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+}
+.settings-sheet-bar h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 20px;
+}
+.settings-close {
+  width: 44px;
+  padding: 0;
+}
+.settings-sheet .settings-shell {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+}
+.settings-sheet .settings-nav,
+.settings-sheet .settings-main {
+  overflow-y: auto;
+}
+/* Anzeigen: Links in die Einstellungen */
+.screens-head {
+  align-items: center;
+}
+.screens-setup-row {
+  margin-top: 10px;
+}
+.cm-settings-line {
+  gap: 6px;
+}
+@media (max-width: 800px) {
+  .settings-shell,
+  .settings-shell.mode-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-nav {
+    display: none;
+  }
+  .settings-back {
+    display: inline-flex;
+    min-height: var(--touch);
+  }
+  .settings-content {
+    padding: 12px 16px 40px;
+  }
+  .settings-shell.show-list .settings-title {
+    font-size: 22px;
+  }
+  .settings-kv > span:first-child {
+    flex-basis: 100%;
+  }
+  .settings-sheet {
+    padding: 0;
+  }
+  .settings-sheet-panel {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+/* --- Eine Kopfzeile für alle Seiten (topbar.js): Logo „Kampagnen“ · Pfad · [Anzeigen] · [Regel-Code] · Verbindung ·
+   Zahnrad. Passt bei 1440 px, 1024 px und am Handy in eine Zeile. ------------------------------------------------- */
+.tf-topbar {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.tf-topbar > * {
+  flex-shrink: 0;
+}
+.tf-topbar [hidden] {
+  display: none !important;
+}
+.tf-topbar .brand {
+  min-height: var(--touch);
+  white-space: nowrap;
+  font-size: 18px;
+}
+.tf-topbar .brand-text {
+  line-height: 1.1;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.topbar-path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.topbar-title {
+  font-family: Georgia, serif;
+  font-size: 17px;
+  color: var(--text);
+  white-space: nowrap;
+}
+/* Regel-Code (und auf allen Seiten derselbe Stil wie in der Spielleitung) */
+.tf-topbar .status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 12px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tf-topbar .status-chip:hover {
+  border-color: var(--accent);
+}
+.topbar-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 10px;
+  border: 1px solid var(--danger);
+  border-radius: 20px;
+  color: var(--text);
+  font-size: 13px;
+}
+/* Verbunden: nur der Punkt (der Text steht im Tooltip) */
+.topbar-conn.ok {
+  padding: 0 4px;
+  border-color: transparent;
+}
+.topbar-gear {
+  width: var(--touch);
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.topbar-gear .icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Aufklappmenü bzw. Blatt (popover in topbar.js) */
+.tf-pop {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  max-width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 80px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.tf-pop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 949;
+  background: rgba(0, 0, 0, 0.45);
+}
+.tf-pop.as-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85vh;
+  max-height: 85dvh;
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tf-pop-grip {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 8px auto 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.tf-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tf-pop-title {
+  flex: 1;
+  min-width: 0;
+  font-family: Georgia, serif;
+  font-weight: normal;
+  font-size: 17px;
+  overflow-wrap: break-word;
+}
+.tf-pop-close {
+  width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.tf-pop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.tf-pop-foot {
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.tf-pick-group + .tf-pick-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.tf-pick-title {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.tf-pick-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+.tf-pick-item:hover {
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.tf-pick-item.current {
+  color: var(--accent);
+  background: var(--panel2);
+}
+.tf-pick-item.danger {
+  color: var(--danger);
+}
+.tf-pick-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.tf-pick-item.current .tf-pick-icon {
+  color: var(--accent);
+}
+.tf-pick-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.tf-pick-label {
+  overflow-wrap: break-word;
+}
+.tf-pick-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.tf-pick-check {
+  flex: none;
+}
+.tf-gear-menu {
+  min-width: 260px;
+}
+
+/* (i): Erklärung zum Antippen statt nur beim Überfahren mit der Maus */
+button.info-tip {
+  width: var(--touch);
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: -6px -8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+button.info-tip:hover {
+  color: var(--accent);
+}
+button.info-tip .icon {
+  width: 17px;
+  height: 17px;
+}
+.info-tip-pop {
+  max-width: min(320px, calc(100vw - 16px));
+}
+.info-tip-text {
+  margin: 6px 8px 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Startseite: „Noch einzurichten“ und Menü „…“ der Kampagnenkarten */
+.setup-todo h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.setup-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.setup-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.setup-actions > .btn,
+.setup-actions > button {
+  min-height: var(--touch);
+}
+.setup-item.done {
+  opacity: 0.65;
+}
+.setup-item .setup-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+.setup-item.done .setup-icon {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.setup-item .setup-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.setup-item .setup-text b {
+  display: block;
+}
+.setup-item.setup-warn {
+  border-color: var(--accent);
+}
+.campaign-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.campaign-head h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.campaign-more {
+  width: var(--touch);
+  padding: 0;
+  flex: none;
+}
+
+@media (max-width: 800px) {
+  .tf-topbar {
+    gap: 4px;
+    padding: 4px 8px;
+    min-height: 52px;
+  }
+  /* Logo bleibt beschriftet: Symbol über dem Wort, wie die Einträge der unteren Leiste */
+  .tf-topbar .brand {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-width: 54px;
+    font-size: 10.5px;
+    font-family: inherit;
+  }
+  .tf-topbar .brand .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .topbar-right {
+    gap: 4px;
+  }
+  .tf-topbar .status-chip {
+    padding: 0 9px;
+    gap: 4px;
+  }
+  .tf-topbar .status-chip .chip-label {
+    display: none;
+  }
+  .topbar-conn {
+    padding: 0 6px;
+  }
+  .topbar-conn.ok {
+    padding: 0 2px;
+  }
+  .topbar-title {
+    font-size: 15px;
+  }
+  .setup-item {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .setup-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  /* Rechte Seite der Kopfzeile behält ihre Breite – der Pfad-Knopf gibt nach */
+  .topbar-right {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 600px) {
+  .setup-todo:not(.expanded) .notice-detail {
+    display: none;
+  }
+  .setup-todo:not(.expanded) .notice-more {
+    display: inline-flex;
+    min-height: var(--touch);
+  }
+}
+
+/* Ablauf: Zahnrad für die Session-Daten (Name, Datum, Status, Abenteuer, Löschen) und Material der Session */
+.scenes-head {
+  gap: 8px;
+}
+.session-gear {
+  width: var(--touch);
+  padding: 0;
+}
+.session-gear .icon {
+  width: 20px;
+  height: 20px;
+}
+dialog.session-settings {
+  width: min(520px, 94vw);
+}
+.session-field {
+  display: grid;
+  gap: 4px;
+}
+.session-settings-foot {
+  margin-top: 16px;
+}
+.session-material {
+  margin-top: 18px;
+}
+.mat-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+.mat-sub {
+  margin: 14px 0 4px;
+  font-size: 16px;
+  color: var(--accent);
+}
+.mat-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.mat-row > .scene-add {
+  grid-column: 2;
+}
+.mat-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mat-chip {
+  color: var(--text);
+  text-decoration: none;
+  min-height: 30px;
+  overflow-wrap: anywhere;
+}
+.scene-chip .mat-remove {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: -6px -6px -6px 0;
+}
+.mat-drop {
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .mat-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mat-row > .scene-add {
+    grid-column: 1;
+  }
+}
+.info-tip-text {
+  white-space: pre-line;
+}
+/* Handy: Verbindungspunkt sitzt (solange alles läuft) als kleiner Punkt am Zahnrad – bei Störung steht er mit Text da */
+@media (max-width: 800px) {
+  .topbar-right {
+    position: relative;
+  }
+  .topbar-conn.ok {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    z-index: 1;
+    min-height: 0;
+    padding: 0;
+    pointer-events: none;
+  }
+  .topbar-conn.ok .status-dot {
+    width: 9px;
+    height: 9px;
+    box-shadow: 0 0 0 2px var(--bg2);
+  }
+}
+.tf-gear-menu .tf-pick-title {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+/* Auswahllisten: Überschriften in normaler Schreibweise (es stehen auch Namen darin), Löschen gut lesbar */
+.tf-pick-title {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+button.tf-pick-item.danger {
+  background: transparent;
+  border-color: transparent;
+  color: #e7887d;
+}
+button.tf-pick-item.danger .tf-pick-icon {
+  color: #e7887d;
+}
+button.tf-pick-item.danger:hover {
+  background: rgba(192, 71, 58, 0.16);
+  border-color: var(--danger);
+}
+/* Startseite am Handy: „Noch einzurichten“ kompakt (Titel und Knöpfe), Erklärungen hinter „Mehr“ – die Kampagnen
+   bleiben möglichst im ersten Bild */
+@media (max-width: 600px) {
+  .setup-todo:not(.expanded) .setup-text > .small.muted,
+  .setup-todo:not(.expanded) > p.small.muted {
+    display: none;
+  }
+  .setup-todo {
+    padding: 12px;
+  }
+  .setup-item {
+    padding: 8px 10px;
+  }
+}
+
+/* --- Nachbesserungen nach der Prüfung (Runde 2) ------------------------------------------------------------------ */
+/* Adressen (Spieltisch, Spieler-Display, „Folgt mir“): ganz lesbar in eigener Zeile, Knöpfe darunter */
+.link-row {
+  margin-top: 6px;
+}
+.link-url {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: all;
+}
+.link-actions {
+  margin-top: 4px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* Einstellungen › Anzeigen & Geräte: eine Überschrift je Abschnitt (die Bausteine bringen eigene mit) und eine
+   Sprungliste oben */
+.settings-group[data-sub='devices'] > .card > h3:first-child,
+.settings-group[data-sub='updates'] .card > .row:first-child > .section-title,
+.settings-group[data-sub='led'] > .card > .section-title:first-child {
+  display: none;
+}
+.settings-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.settings-jump-item {
+  border-radius: 999px;
+}
+/* Spielleitung: der Sperrhinweis steht einmal oben – in den Abschnitten bleibt nur das Schloss (Text im Tooltip) */
+.settings-content:has(> .settings-locked-top) .settings-group .notice-locked {
+  display: none;
+}
+.settings-content:has(> .settings-locked-top) .admin-only-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* Fehler beim Laden eines Bereichs: als Hinweis in Fehlerfarbe mit „Erneut laden“ */
+.notice.settings-error {
+  border-color: var(--danger);
+  background: rgba(192, 71, 58, 0.12);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.notice.settings-error > .icon {
+  color: var(--danger);
+}
+/* Mein Konto: „Angemeldet als …“ über den Karten, Passwortfelder mit Beschriftung */
+.settings-signed-in {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.acc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.acc-form .acc-field input {
+  min-width: 0;
+  width: 100%;
+}
+.acc-form-labeled {
+  align-items: flex-end;
+}
+/* Rückfrage mit Eingabe (z.B. Kampagne löschen): Feld beschriftet, „Löschen“ erst bei passendem Namen aktiv */
+.prompt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Einstellungen als Seite: Kopfzeile klebt oben wie in der Spielleitung, die Bereichsleiste darunter bis ganz unten */
+body.settings-page {
+  height: auto;
+  min-height: 100%;
+}
+body.settings-page > header.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+.settings-shell.mode-page .settings-nav {
+  top: 57px;
+  max-height: calc(100vh - 57px);
+}
+body.settings-page [data-sub] {
+  scroll-margin-top: 70px;
+}
+/* Ablauf: Notizen zur Session mit Markdown-Vorschau */
+.mat-notes-bar {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+/* Startseite: zwei Hinweiskarten (Noch einzurichten, Kiosks freigeben) am breiten Bildschirm nebeneinander */
+@media (min-width: 1100px) {
+  .start-notices:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+    margin-bottom: 14px;
+  }
+  .start-notices:has(> :nth-child(2)) > * {
+    margin: 0;
+  }
+}
+@media (max-width: 800px) {
+  /* Tippflächen mind. 40 px in Einstellungen, Menüs/Blättern und im Material der Session */
+  .settings-shell button.small,
+  .settings-shell .btn.small,
+  .settings-shell summary,
+  .tf-pop button.small,
+  .tf-pop .btn.small,
+  .tf-pop summary,
+  .session-material button.small,
+  .session-material .btn.small,
+  button.settings-back,
+  button.tf-pop-close {
+    min-height: var(--touch);
+  }
+  .settings-shell summary,
+  .tf-pop summary {
+    display: flex;
+    align-items: center;
+  }
+  .session-material .mat-chip,
+  .session-material .scene-chip,
+  .session-material .scene-chip > a {
+    min-height: var(--touch);
+    display: inline-flex;
+    align-items: center;
+  }
+  /* Ablauf: Titel über die volle Breite, die Knöpfe (Spielen, Bereit?, Zahnrad) in einer Zeile darunter */
+  .row.scenes-head {
+    flex-wrap: wrap;
+  }
+  .row.scenes-head > h1.grow {
+    flex: 1 1 100%;
+  }
+  /* Startseite: erst die Kampagnen, dann „Kampagne anlegen/importieren“ (Hinweise bleiben oben) */
+  main.start-page {
+    display: flex;
+    flex-direction: column;
+  }
+  main.start-page > .start-notices {
+    order: -2;
+  }
+  main.start-page > #list {
+    order: -1;
+    margin-top: 0;
+    margin-bottom: 14px;
+  }
+}
+@media (max-width: 600px) {
+  /* „Noch einzurichten“: Titel und Knopf in einer Zeile, „Ausblenden“ nur als Symbol */
+  .setup-item:not(.setup-warn) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .setup-item:not(.setup-warn) .setup-actions > a.btn .icon {
+    display: none;
+  }
+  .setup-item:not(.setup-warn) .setup-text {
+    flex: 1 1 100px;
+  }
+  .setup-item:not(.setup-warn) .setup-actions {
+    margin-left: auto;
+    flex-wrap: nowrap;
+  }
+  .setup-dismiss {
+    width: var(--touch);
+    padding: 0;
+    justify-content: center;
+  }
+  .setup-dismiss .setup-dismiss-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Passwortfelder untereinander */
+  .acc-form-labeled {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .acc-field {
+    flex: none;
+  }
+}
+/* Sehr schmal (320 px): Logo nur als Symbol, damit der Pfad-Knopf lesbar bleibt */
+@media (max-width: 360px) {
+  .tf-topbar .brand-text {
+    display: none;
+  }
+  .tf-topbar .brand {
+    min-width: var(--touch);
+  }
+}
+
+/* --- Geräteliste, Monitordaten und Darstellung je Gerät (Runde 3, device-list.js, calibration-form.js) ----------- */
+.device-list-head {
+  margin-bottom: 10px;
+}
+.device-list-head > p {
+  margin-top: 0;
+}
+.device-card {
+  margin-bottom: 10px;
+}
+.device-head {
+  gap: 8px;
+}
+.device-head .device-name {
+  flex: 0 1 260px;
+  min-width: 0;
+  font-weight: bold;
+}
+b.device-name {
+  overflow-wrap: anywhere;
+}
+.device-kind {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg2);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.device-status {
+  white-space: nowrap;
+}
+.device-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 6px 0 2px;
+}
+.device-info {
+  margin: 2px 0 6px;
+  overflow-wrap: anywhere;
+}
+.device-warn {
+  margin: 4px 0;
+  color: #e05050;
+}
+.device-pairing {
+  margin: 4px 0;
+}
+.device-pairing > span {
+  flex: 1 1 220px;
+  color: var(--accent);
+}
+.device-shows {
+  margin-top: 6px;
+}
+.device-shows-campaign {
+  flex: 2 1 180px;
+  min-width: 0;
+}
+.device-shows-mode {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.device-actions {
+  margin-top: 8px;
+  gap: 6px;
+}
+/* Alle Knöpfe einer Gerätekarte mit voller Tippfläche (auch am Desktop – die Karte wird oft am Tablet bedient) */
+.device-card button.small {
+  min-height: var(--touch);
+}
+.device-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.device-tab-group,
+.device-admin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.device-tab-group > button,
+.device-admin > button {
+  min-height: var(--touch);
+}
+/* Gefährliche Aktionen (Freigabe entziehen, Entfernen): eigene Zeile ganz unten, rechtsbündig, in Fehlerfarbe */
+.device-danger {
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.device-danger > button {
+  color: var(--danger);
+  background: transparent;
+}
+.device-danger > button:hover {
+  border-color: var(--danger);
+}
+.device-tab-chev {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+.device-panel {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+}
+.device-panel-head {
+  margin-bottom: 8px;
+}
+.device-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.device-seg > button {
+  min-height: var(--touch);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  white-space: normal;
+}
+.device-seg > button.active {
+  background: var(--accent);
+  color: #1b160c;
+}
+.device-seg > button:disabled.active {
+  opacity: 0.85;
+}
+@media (max-width: 560px) {
+  /* Handy: beide Optionen als gleich breite Hälften nebeneinander, Text bricht um (statt einer halb breiten zweiten Zeile) */
+  .device-seg {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .device-seg > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 8px;
+    line-height: 1.25;
+  }
+  .device-seg > button + button {
+    border-left: 1px solid var(--line);
+  }
+}
+.device-unsaved {
+  color: #e0a030;
+}
+.settings-anchor {
+  display: block;
+  scroll-margin-top: 12px;
+}
+.calib-head {
+  margin-bottom: 4px;
+}
+/* Auswahl „Bildschirmdiagonale / Breite & Höhe“: volle Tippfläche */
+.calib-form label.inline {
+  min-height: var(--touch);
+}
+.calib-output {
+  margin-top: 8px;
+}
+.calib-output select {
+  width: 100%;
+}
+.calib-output p {
+  margin: 4px 0 0;
+}
+.calib-summary {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+}
+.device-panel .calib-summary {
+  background: var(--panel);
+}
+.calib-measure {
+  margin-top: 14px;
+}
+.calib-measure-row input {
+  width: 200px;
+  max-width: 100%;
+}
+.render-form {
+  display: grid;
+  gap: 4px;
+  max-width: 680px;
+}
+.render-experts {
+  margin-top: 6px;
+}
+.render-experts > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  color: var(--accent);
+  cursor: pointer;
+  list-style: none;
+}
+.render-experts > summary::-webkit-details-marker {
+  display: none;
+}
+.render-experts > summary::before {
+  content: '▸';
+}
+.render-experts[open] > summary::before {
+  content: '▾';
+}
+.render-experts-body {
+  display: grid;
+  gap: 4px;
+  padding: 2px 0 0 12px;
+  border-left: 2px solid var(--line);
+}
+@media (max-width: 600px) {
+  .device-panel {
+    padding: 10px 8px;
+  }
+  /* „Zeigt“ über den Auswahlen, damit der Kampagnenname mehr Platz hat */
+  .device-shows > .small.muted {
+    flex-basis: 100%;
+  }
+  .device-head .device-name {
+    flex: 1 1 100%;
+    order: 2;
+  }
+  .device-head .status-dot {
+    order: 1;
+  }
+  .device-head .device-kind,
+  .device-head .device-status {
+    order: 3;
+  }
+  .device-head .spacer {
+    display: none;
+  }
+  .settings-shell .kiosk-wifi {
+    grid-template-columns: 1fr auto;
+  }
+  .settings-shell .kiosk-wifi > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .settings-shell .kiosk-wifi > input[type='password'] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Runde 3, Abläufe B: „+ Neu …“-Dialoge in den Szenen, „Beenden“ mit Häkchen, Stegreif „Karte erzeugen“ (Fortschritt)
+   und „Zufallsbegegnung würfeln“ – alle als App-Dialog (dialog.modal wie prompt2) */
+dialog.new-dialog {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+dialog.new-dialog .new-form > * + * {
+  margin-top: 10px;
+}
+.new-head {
+  flex-wrap: nowrap;
+}
+.new-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.new-close {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  flex-shrink: 0;
+}
+label.new-field,
+div.new-field {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+label.new-field > span,
+div.new-field > span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.new-body {
+  display: grid;
+  gap: 12px;
+}
+.new-field[hidden],
+.new-mode[hidden],
+.gen-bar[hidden] {
+  display: none !important;
+}
+.new-mode {
+  display: grid;
+  gap: 10px;
+}
+.new-mode p {
+  margin: 0;
+}
+.new-file {
+  flex-wrap: wrap;
+}
+.new-file-names {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.new-status:empty {
+  display: none;
+}
+.new-status {
+  margin: 0;
+  color: var(--muted);
+}
+.new-status.error {
+  color: #e0a030;
+}
+.new-foot {
+  margin-top: 14px;
+  gap: 8px;
+}
+.new-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.new-add {
+  flex-wrap: nowrap;
+}
+.new-add input[type='number'] {
+  width: 72px;
+  flex: none;
+}
+.new-add > .grow {
+  min-width: 0;
+}
+.new-foes {
+  display: grid;
+  gap: 4px;
+}
+.new-foes:empty {
+  display: none;
+}
+.new-foe {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel2);
+}
+.new-foe-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.new-foe-n {
+  min-width: 24px;
+  text-align: center;
+  font-weight: bold;
+}
+.new-foe button.small {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+.new-diff {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.new-diff .enc-badge,
+.dice-diff .enc-badge {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-weight: bold;
+  color: #111;
+}
+/* Option „+ Neu …“ in den Auswahllisten */
+option.opt-new {
+  color: var(--accent);
+}
+/* „Beenden“: Häkchen als ganze, gut tippbare Zeilen */
+dialog.end-dialog {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.end-opts {
+  display: grid;
+  gap: 6px;
+}
+label.end-opt {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: start;
+  margin: 0;
+  padding: 9px 12px;
+  min-height: var(--touch);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+label.end-opt:has(input:checked) {
+  border-color: var(--accent);
+}
+label.end-opt input {
+  margin: 0;
+  grid-row: span 2;
+}
+.end-label {
+  overflow-wrap: anywhere;
+}
+.end-hint {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+label.end-opt.disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.end-foot {
+  margin-top: 14px;
+}
+/* Stegreif › Karte erzeugen: Schritte mit Fortschritt */
+.gen-steps {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.gen-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.gen-step-mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+}
+.gen-step.now {
+  color: var(--text);
+}
+.gen-step.now .gen-step-mark {
+  border-color: var(--accent);
+  border-top-color: transparent;
+  animation: gen-spin 0.9s linear infinite;
+}
+.gen-step.done .gen-step-mark {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.gen-step.failed .gen-step-mark {
+  animation: none;
+  border-color: var(--danger);
+  background: var(--danger);
+}
+.gen-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg2);
+  overflow: hidden;
+}
+.gen-bar i {
+  display: block;
+  height: 100%;
+  width: 35%;
+  background: var(--accent);
+  animation: gen-slide 1.4s ease-in-out infinite;
+}
+@keyframes gen-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes gen-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gen-step.now .gen-step-mark,
+  .gen-bar i {
+    animation: none;
+  }
+}
+/* Zufallsbegegnung würfeln */
+.dice-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.dice-list li {
+  overflow-wrap: anywhere;
+}
+.dice-diff {
+  flex-wrap: wrap;
+}
+.dice-note {
+  margin: 6px 0 0;
+  color: #e0a030;
+}
+.dice-none {
+  margin: 6px 0 0;
+}
+.dice-party input[type='number'] {
+  width: 72px;
+}
+/* Panel „Ablauf“ beim Spielen: „+ Neu für diese Szene …“ */
+.scene-new-row {
+  margin-top: 8px;
+}
+.scene-new-row select {
+  width: 100%;
+}
+@media (max-width: 800px) {
+  .new-dialog button.small,
+  .end-dialog button.small {
+    min-height: var(--touch);
+  }
+  .new-foot > button,
+  .end-foot > button {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 480px) {
+  dialog.new-dialog .grid2 {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+dialog.dice-dialog {
+  width: min(660px, 94vw);
+}
+dialog.gen-progress > * + *,
+dialog.dice-dialog > * + * {
+  margin-top: 10px;
+}
+dialog.gen-progress h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+/* Runde 3, Abläufe B (2): eigene Rückfragen der App (util.js: confirm2, alert2, prompt2, copyText) – statt der
+   Fenster des Browsers. Am Handy volle Breite unten, Knöpfe groß genug zum Tippen. */
+dialog.app-dialog {
+  width: min(460px, 92vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.app-dialog-title {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.app-dialog-text {
+  margin: 0;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.app-dialog-buttons {
+  gap: 8px;
+}
+.app-dialog-buttons > button {
+  min-height: var(--touch);
+  min-width: 96px;
+}
+input.app-dialog-copy {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+}
+@media (max-width: 520px) {
+  dialog.app-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto 0 0;
+    border-radius: 14px 14px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-dialog-buttons > button {
+    flex: 1 1 0;
+    white-space: normal;
+  }
+}
+
+/* Suche überall (search.js): Lupe in der Kopfzeile, Dialog mit Treffern (Inhalte und Einstellungen) */
+.topbar-search {
+  width: var(--touch);
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.topbar-search .icon {
+  width: 20px;
+  height: 20px;
+}
+dialog.search-dialog {
+  width: min(640px, 94vw);
+  max-height: 86vh;
+  padding: 0;
+  margin-top: 8vh;
+  overflow: hidden;
+}
+.search-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 86vh;
+  padding: 14px;
+}
+.search-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.search-key {
+  white-space: nowrap;
+}
+.search-head .search-scope {
+  min-height: var(--touch);
+}
+button.search-close {
+  width: var(--touch);
+  padding: 0;
+  flex-shrink: 0;
+}
+input.search-input {
+  font-size: 16px;
+}
+.search-list {
+  display: grid;
+  /* Zeilen nie kleiner als ihr Inhalt: in der (in der Höhe begrenzten) Liste schrumpfte das Raster sonst Zeilen mit
+     umbrechenden Aktionen, und die zweite Aktionszeile ragte über die nächste Überschrift */
+  grid-auto-rows: max-content;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.search-group {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.search-row.active {
+  border-color: var(--accent);
+  background: var(--panel2);
+}
+.search-icon {
+  display: inline-flex;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.search-row.active .search-icon {
+  color: var(--accent);
+}
+.search-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+button.search-main:hover {
+  border: none;
+}
+.search-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.search-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 55%;
+}
+.search-actions > button.small {
+  min-height: var(--touch);
+}
+.search-more {
+  justify-self: start;
+  margin-top: 4px;
+}
+.search-empty {
+  margin: 8px 2px;
+}
+@media (max-width: 800px) {
+  /* Spielleitung am Handy: kein Platz in der Kopfzeile – „Suchen …“ steht im Zahnrad-Menü */
+  .topbar-search.narrow-hide {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  dialog.search-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+  .search-box {
+    height: 100%;
+    max-height: 100%;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .search-key {
+    display: none;
+  }
+  /* Aktionen unter den Titel statt daneben – als Raster, damit die Zeile mit mehrzeilig umbrechenden Aktionen
+     mitwächst (mit umbrechendem Flex ragte die zweite Aktionszeile unten heraus) */
+  .search-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+  .search-actions {
+    grid-column: 2;
+    max-width: none;
+    min-width: 0;
+    justify-content: flex-start;
+    padding: 0 0 4px;
+  }
+}
+
+/* „Anzeigen festhalten“ (Frage 9): Schloss am Chip „Anzeigen“, Schalter im Schnellmenü und unter Mein Konto */
+.displays-hold {
+  display: inline-flex;
+  color: var(--accent);
+}
+.displays-hold .icon {
+  width: 15px;
+  height: 15px;
+}
+.displays-chip.held {
+  border-color: var(--accent);
+}
+/* Handy: das Schloss ersetzt das Bildschirm-Symbol – der Chip wird nicht breiter, der Pfad-Knopf behält seinen Platz */
+@media (max-width: 800px) {
+  .topbar .displays-chip.held > .icon {
+    display: none;
+  }
+}
+label.dq-hold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--touch);
+  margin: 2px 0 4px;
+  cursor: pointer;
+}
+label.dq-hold input,
+.follow-hold input {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.dq-hold-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dq-hold-text .icon {
+  color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+.dq-hold-about {
+  margin: 4px 0 0;
+}
+.follow-hold {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.follow-hold label.inline {
+  min-height: var(--touch);
+  gap: 10px;
+}
+
+/* Gesamtprüfung Runde 3 (Nachbesserungen) ----------------------------------------------------------------------- */
+/* Einheitliche Dialoge: Titel in der Überschriftenschrift ohne Symbol und ohne ×, „Abbrechen“ links und Hauptknopf
+   rechts, Breitenstufen S (Rückfragen 460 px), M (Formulare 560 px), L (Würfeln, Karte erzeugen 680 px); am Handy alle
+   als Blatt unten mit gleich breiten Knöpfen in einer Reihe */
+h3.new-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+dialog.gen-progress {
+  width: min(560px, 94vw);
+}
+dialog.dice-dialog,
+dialog.mb-settle-dialog {
+  width: min(680px, 94vw);
+}
+dialog.mb-settle-dialog {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.new-foot,
+.end-foot,
+.mb-settle-dialog form > .row.end {
+  gap: 8px;
+}
+.end-name {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  dialog.new-dialog,
+  dialog.end-dialog,
+  dialog.gen-progress,
+  dialog.dice-dialog,
+  dialog.mb-settle-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    min-width: 0;
+    max-height: 92vh;
+    margin: auto 0 0;
+    border-radius: 14px 14px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .new-foot > button,
+  .end-foot > button,
+  .mb-settle-dialog form > .row.end > button {
+    flex: 1 1 0;
+    min-width: 96px;
+    min-height: var(--touch);
+    white-space: normal;
+  }
+}
+/* Generator „Karte erzeugen“: Auswahl-Chips am Handy und Tablet mit voller Tippfläche */
+@media (max-width: 800px) {
+  .mb-settle-dialog .mb-choice > button.small {
+    min-height: var(--touch);
+  }
+}
+/* Suche: Bereich „Dieses Abenteuer | Ganze Kampagne“ als Umschalter mit gefüllter Wahl */
+.search-scope-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.search-scope.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.search-scope.seg > button {
+  min-height: var(--touch);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.search-scope.seg > button + button {
+  border-left: 1px solid var(--line);
+}
+.search-scope.seg > button.active {
+  background: var(--accent);
+  color: #1b160c;
+}
+@media (max-width: 560px) {
+  .search-scope.seg {
+    flex: 1 1 auto;
+  }
+  .search-scope.seg > button {
+    flex: 1 1 0;
+  }
+}
+/* Geräteliste › Darstellung: „Übernehmen“ unter den Werten */
+.device-apply {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

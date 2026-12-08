@@ -3,7 +3,7 @@ import { $, param, api } from './util.js';
 import { Sync, touches } from './sync.js';
 import { MapRenderer, gridOf, snapViewCenter } from './maprender.js';
 import { cellDevicePxXY } from '/shared/calibration.js';
-import { setupDisplayChrome, connectionBadge, loadingScreen, pauseScreen, displayCampaign, connectDisplay } from './display.js';
+import { setupDisplayChrome, connectionBadge, loadingScreen, pauseScreen, displayCampaign, connectDisplay, loadDeviceSetup, displayRender, reloadOnDeviceChange } from './display.js';
 import { savedTableView } from './table-view.js';
 import { followCampaignLanguage, tr } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
@@ -27,39 +27,27 @@ function cellCssPxXY(settings) {
   return { x: c.x * k, y: c.y * k };
 }
 
-// Auf Kiosk-Geräten mit eigenen Monitordaten gelten diese statt der globalen Kalibrierung
+// Einrichtung dieses Geräts (display.js): Kiosk (?kiosk=…) bzw. freigegebene Anzeige – eigene Monitordaten gelten statt
+// der Spieltisch-Maße, dazu die Darstellung des Geräts
 const kioskId = param('kiosk');
-let kioskCalibration = null;
-// Leistungsprofil: „high“ = flüssiger Nebel und 60 Bilder/s, „low“ = sparsam (Pi Zero). Reihenfolge: ?perf=high|low
-// in der Adresse, sonst „Darstellung“ unter Bildschirme → Spieltisch, sonst beim Kiosk das zum Gerät passende Profil
-// (vom Server), sonst – normaler Browser auf Laptop, TV o.ä. – flüssig.
-const urlPerformance = ['high', 'low'].includes(param('perf')) ? param('perf') : null;
-let devicePerformance = null;
-let deviceHot = false; // das Gerät meldet Hitze: Belebung pausieren, bis es abgekühlt ist
+const setup = await loadDeviceSetup();
+const deviceCalibration = setup.calibration;
+let deviceHot = setup.hot; // das Gerät meldet Hitze: Belebung pausieren, bis es abgekühlt ist
 let onDeviceHot = null;
 if (kioskId) {
-  try {
-    const res = await fetch(`/api/kiosks/${encodeURIComponent(kioskId)}/display`, { cache: 'no-store' });
-    if (res.ok) {
-      const info = await res.json();
-      kioskCalibration = info.calibration || null;
-      devicePerformance = info.performance || null;
-      deviceHot = !!info.hot;
-    }
-  } catch {
-    /* Server nicht erreichbar – globale Kalibrierung */
-  }
   // display.js fragt die Zuweisung alle paar Sekunden ab und reicht die Antwort weiter
   window.addEventListener('kiosk-info', (e) => {
     const hot = !!e.detail?.hot;
     if (hot !== deviceHot) (deviceHot = hot), onDeviceHot?.(hot);
   });
 }
-const tableSettings = (settings) => kioskCalibration || settings.table;
-// Kiosk-Geräte (Einplatinenrechner) haben einen schwachen Grafikchip: Belebung und Lichteffekte in schlanker Fassung.
-// ?anim=full bzw. ?anim=lean legt es von Hand fest.
-const leanDisplay = param('anim') ? param('anim') === 'lean' : !!param('kiosk');
-const performanceFor = (table) => urlPerformance || (['high', 'low'].includes(table?.perf) ? table.perf : null) || devicePerformance || 'high';
+const tableSettings = (settings) => deviceCalibration || settings.table;
+// Darstellung (shared/devices.js): „high“ = flüssiger Nebel und 60 Bilder/s, „low“ = sparsam (Pi Zero); Belebung schlank
+// auf Kiosk-Geräten (schwacher Grafikchip). Reihenfolge: Adresse (?perf, ?anim, ?maxfps, ?scale) › Gerät (Einstellungen ›
+// Anzeigen & Geräte) › dieser Browser (Einstellungen › Dieses Gerät) › älterer Wert der Kampagne › Hardware des Kiosks
+// (vom Server) › flüssig.
+const renderOf = (table) => displayRender(setup, { page: 'table', campaignPerf: table?.perf });
+const performanceFor = (table) => renderOf(table).perf;
 
 if (param('calibrate') || !campaignId) {
   document.getElementById('loading')?.remove();
@@ -82,8 +70,12 @@ async function runTable() {
   sync.on(() => useCampaignUnits(sync.state));
   sync.on(() => followCampaignLanguage(sync.state.display));
   connectionBadge(sync);
-  const renderer = new MapRenderer(canvas, { mode: 'table', campaignId, getState: () => sync.state, renderScale: Number(param('scale')) || 1, performance: performanceFor(sync.state.display?.table), lean: leanDisplay });
-  if (param('maxfps')) renderer.maxFps = Number(param('maxfps'));
+  const look = renderOf(sync.state.display?.table);
+  const renderer = new MapRenderer(canvas, { mode: 'table', campaignId, getState: () => sync.state, renderScale: look.scale, performance: look.perf, lean: look.lean });
+  // Eigene Obergrenze der Bildrate (Expertenwert) – gilt auch nach einem Wechsel flüssig/sparsam (siehe update)
+  const fixedFps = look.maxFps;
+  if (fixedFps !== null) renderer.maxFps = fixedFps;
+  document.body.dataset.anim = look.anim;
   renderer.setCool(deviceHot);
   onDeviceHot = (hot) => renderer.setCool(hot);
   // Ladebildschirm, solange die gewählte Karte noch lädt
@@ -177,7 +169,10 @@ async function runTable() {
     const perf = performanceFor(t);
     if (param('fps') && perf !== renderer.perfLogged) console.log(`[fps] Darstellung: ${perf}`);
     renderer.perfLogged = perf;
+    // Zum Nachsehen (Entwicklerwerkzeuge, Prüfung): welche Darstellung gerade gilt
+    document.body.dataset.perf = perf;
     renderer.setPerformance(perf);
+    if (fixedFps !== null) renderer.maxFps = fixedFps;
     pause.set(pauseOn, t.pauseText);
     renderer.setMap(t.mapId);
     const map = st.maps[t.mapId];
@@ -254,6 +249,7 @@ async function runCalibration() {
   let settings = await api('GET', '/api/settings');
   // eslint-disable-next-line no-undef
   const socket = io();
+  reloadOnDeviceChange(socket);
   socket.on('settings', (s) => {
     settings = s;
     draw();

@@ -4,7 +4,7 @@
 import { h, fill, api, toast, uid, markdown, sortBy, bindInput, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES, locale } from './i18n.js';
-import { scenesOf, carryOverOps } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene } from '../../shared/sessions.js';
 import { evaluateEncounter } from './encounter-view.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { basalt, basaltCampaign, basaltVault } from './basalt.js';
@@ -42,7 +42,7 @@ export function createWrapupView({ sync, cid, go }) {
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
       const P = (...k) => ['sessions', sid, ...k];
       const scenes = scenesOf(s);
-      const open = scenes.filter((x) => x.status !== 'done');
+      const open = scenes.filter(isOpenScene);
 
       // Erfahrungspunkte: Begegnungen der erledigten Szenen
       const encs = scenes.filter((x) => x.status === 'done' && st.encounters?.[x.encounterId]).map((x) => st.encounters[x.encounterId]);
@@ -110,7 +110,10 @@ export function createWrapupView({ sync, cid, go }) {
           ? scenes.map((x, i) => {
               const ta = h('textarea', { rows: 2, placeholder: tr('Stichworte …') });
               refreshers.push(bindInput(ta, () => S().sessions[sid]?.scenes?.[x.id]?.playNotes, (v) => sync.set(P('scenes', x.id, 'playNotes'), v), { debounceMs: 300 }));
-              return h('div.card.scene', { class: `scene-${x.status}` }, h('div.scene-head', h('span.scene-n', x.status === 'done' ? '✓' : String(i + 1)), h('b.grow', x.title), x.improvised ? h('span.chip', tr('Stegreif')) : null, x.status !== 'done' ? h('span.chip', tr('offen')) : null), ta);
+              // Weitergeschoben: die Planung steht in der nächsten Session, die Notizen des Abends bleiben hier
+              const movedTo = x.carriedTo && x.status !== 'done' ? st.sessions[x.carriedTo] : null;
+              const state = x.status === 'done' ? null : x.carriedTo ? h('span.chip.scene-state-chip', { title: tr('Die Planung steht in der nächsten Session – die Notizen dieses Abends bleiben hier.') }, icon('chevronRight'), h('span', movedTo ? tr(' weiter in „{name}“', { name: movedTo.name }) : tr(' weitergeschoben'))) : h('span.chip', tr('offen'));
+              return h('div.card.scene', { class: `scene-${x.status}` }, h('div.scene-head', h('span.scene-n', x.status === 'done' ? '✓' : String(i + 1)), h('b.grow.scene-head-title', x.title), x.improvised ? h('span.chip', tr('Stegreif')) : null, state), ta);
             })
           : h('p.muted', tr('Keine Szenen.')),
         open.length

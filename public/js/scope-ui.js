@@ -37,6 +37,24 @@ export function adventureChips(sync, coll, id) {
 }
 
 /**
+ * Optionen einer Auswahl (z.B. in einer Szene) in zwei Gruppen: oben, was zum Abenteuer gehört, darunter „Aus der
+ * Kampagne“ – Bestiarium, Welt-Lore, Mediathek und andere Abenteuer. Ohne Abenteuer oder ohne Fremdes eine einfache
+ * Liste. option(x) baut die <option> eines Elements.
+ */
+export function groupedOptions(items, advId, option) {
+  const own = items.filter((x) => inAdventure(x, advId));
+  const others = advId ? items.filter((x) => !inAdventure(x, advId)) : [];
+  if (!others.length) return own.map(option);
+  return [
+    own.length ? h('optgroup', { label: tr('In diesem Abenteuer') }, own.map(option)) : null,
+    h('optgroup', { label: tr('Aus der Kampagne') }, others.map(option)),
+  ];
+}
+
+/** Op, die ein Element dem Abenteuer zuordnet, falls es noch nicht dazugehört (sonst null) – z.B. nach der Wahl „Aus der Kampagne“. */
+export const adoptOp = (st, coll, id, advId) => (advId && st?.adventures?.[advId] && st[coll]?.[id] && !inAdventure(st[coll][id], advId) ? membershipOp(st, coll, id, advId, true) : null);
+
+/**
  * Auswahl „aus der Kampagne hinzufügen“: Elemente, die (noch) nicht zum aktuellen Abenteuer gehören, neueste zuerst.
  * label: Beschriftung der leeren Option, name(x): Anzeigename, filter(x): weitere Einschränkung.
  */

@@ -33,6 +33,32 @@ export BR2_CCACHE_DIR="$WORK/ccache"
 # stillschweigend 0 heraus und jeder Prozess mit libgcrypt (u.a. WebKit) bricht sofort ab
 command -v gawk >/dev/null || { echo "!! gawk fehlt (sudo apt-get install gawk)"; exit 1; }
 
+# Signierte Updates: privater Ed25519-Schlüssel außerhalb des Repos – aus KIOSK_UPDATE_KEY, sonst vom Standardort
+# (anlegen mit kiosk/update-key.sh). Mit Schlüssel kommt der öffentliche Teil ins Image und das .kup wird signiert;
+# ohne entsteht beides wie bisher unsigniert. Gleich hier prüfen – nicht erst nach Stunden in post-image.sh.
+DEFAULT_UPDATE_KEY="$HOME/.config/tabletop-forge/kiosk-update.key"
+UPDATE_KEY_ID=""
+if [ -n "${KIOSK_UPDATE_KEY:-}" ] || [ -f "$DEFAULT_UPDATE_KEY" ]; then
+  KIOSK_UPDATE_KEY="$(realpath -m "${KIOSK_UPDATE_KEY:-$DEFAULT_UPDATE_KEY}")"
+  [ -r "$KIOSK_UPDATE_KEY" ] || { echo "!! Update key $KIOSK_UPDATE_KEY not found or not readable (KIOSK_UPDATE_KEY)"; exit 1; }
+  case "$KIOSK_UPDATE_KEY" in
+    "$(realpath -m "$REPO")"/*) echo "!! The private update key must not be stored inside the repository: $KIOSK_UPDATE_KEY"; exit 1 ;;
+  esac
+  command -v openssl >/dev/null || { echo "!! openssl is missing (sudo apt-get install openssl)"; exit 1; }
+  export KIOSK_UPDATE_KEY
+  # shellcheck source=board/update-signing.sh
+  . "$HERE/board/update-signing.sh"
+  UPDATE_KEY_ID="$(kiosk_update_key_id)" || { echo "!! $KIOSK_UPDATE_KEY is not a usable Ed25519 private key"; exit 1; }
+  echo ">> Signing update packages with key $UPDATE_KEY_ID ($KIOSK_UPDATE_KEY)"
+else
+  unset KIOSK_UPDATE_KEY
+  echo "!! ======================================================================================="
+  echo "!! No update key (KIOSK_UPDATE_KEY, or $DEFAULT_UPDATE_KEY)."
+  echo "!! Image and update package will be UNSIGNED: devices flashed with this image install any"
+  echo "!! update package. Create a key once with kiosk/update-key.sh and build again."
+  echo "!! ======================================================================================="
+fi
+
 mkdir -p "$WORK" "$BR2_DL_DIR"
 if [ ! -d "$BR" ]; then
   echo ">> Lade Buildroot $BR_VERSION"
@@ -117,6 +143,11 @@ cp "$WORK/$NAME.img.xz" "$WORK/$NAME.img.xz.sha256" "$DIST/"
 cp "$OUT/images/kiosk-update.kup" "$DIST/${PREFIX}-${VERSION}.kup"
 rm -f "$WORK/$NAME.img.xz" "$WORK/$NAME.img.xz.sha256"
 ls -lh "$OUT/images/sdcard.img" "$DIST/$NAME.img.xz" "$DIST/${PREFIX}-${VERSION}.kup"
+if [ -n "$UPDATE_KEY_ID" ]; then
+  echo ">> Update package signed with key $UPDATE_KEY_ID – the image only installs packages signed with this key"
+else
+  echo "!! Update package and image are UNSIGNED (no update key, see the warning at the start)"
+fi
 
 # Lizenzpflichten: Wer das Image weitergibt, muss u.a. den Quellcode der GPL-Komponenten anbieten. Buildroot sammelt
 # Lizenztexte, Quellen und Patches aller Pakete in legal-info/ – als Archiv neben das Image legen.

@@ -282,31 +282,102 @@ export function uploadFiles(campaignId, files) {
   return api('POST', `/api/campaigns/${campaignId}/assets`, fd);
 }
 
-/** Öffnet einen einfachen modalen Dialog und liefert das Formular-Ergebnis. */
-export function prompt2(title, value = '') {
+// --- Eigene Rückfragen der App (statt alert/confirm/prompt des Browsers) ---------------------------------------------
+// Browser-Fenster sehen am Handy und in eingebetteten Ansichten anders aus, werden teils unterdrückt und halten die ganze
+// Seite an (auch Meldungen anderer Geräte). Die App-Dialoge sind asynchron (await) und überall gleich bedienbar:
+// Esc = Abbrechen, Enter = Bestätigen. Gefährliche Aktionen haben einen Knopf in Gefahrenfarbe mit deutlicher
+// Beschriftung („Löschen“ statt „OK“). Tasten im Dialog erreichen die Karte bzw. den Kartenbauer dahinter nicht.
+
+/**
+ * Grundbaustein. opts: title (Überschrift), message (Text; Zeilenumbrüche bleiben), field (Element im Formular, z.B.
+ * Eingabefeld), ok (Beschriftung des Bestätigens), cancel (Beschriftung des Abbrechens oder null = nur ein Knopf),
+ * danger (Gefahrenfarbe), focus (Element, das zuerst den Fokus bekommt; sonst der Bestätigen-Knopf), setup(okBtn)
+ * (vor dem Öffnen, z.B. um den Knopf erst bei passender Eingabe freizugeben). Liefert Promise<boolean> (true = bestätigt).
+ */
+function appDialog({ title = '', message = '', field = null, ok = 'OK', cancel = null, danger = false, focus = null, setup = null } = {}) {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'text', value });
+    const okBtn = h(danger ? 'button.danger.app-dialog-ok' : 'button.primary.app-dialog-ok', { value: 'ok', type: 'submit' }, ok);
     const dlg = h(
-      'dialog.modal',
+      'dialog.modal.app-dialog',
+      { role: cancel ? 'alertdialog' : 'dialog', 'aria-label': title || message || null },
       h(
         'form',
         { method: 'dialog' },
-        h('h3', title),
-        input,
-        // „Abbrechen“ ist kein Absende-Knopf, damit Enter immer „OK“ auslöst
-        h('div.row.end', h('button', { type: 'button', onclick: () => dlg.close('cancel') }, tr('Abbrechen')), h('button.primary', { value: 'ok', type: 'submit' }, 'OK')),
+        title ? h('h3.app-dialog-title', title) : null,
+        message ? h('p.app-dialog-text', message) : null,
+        field,
+        // „Abbrechen“ ist kein Absende-Knopf: Enter in einem Feld löst immer das Bestätigen aus
+        h('div.row.end.app-dialog-buttons', cancel ? h('button.app-dialog-cancel', { type: 'button', onclick: () => dlg.close('cancel') }, cancel) : null, okBtn),
       ),
     );
+    setup?.(okBtn);
+    dlg.addEventListener('keydown', (e) => {
+      // Tasten gehören dem Dialog (sonst setzte Esc das Werkzeug der Karte zurück, Enter beendete eine Wand im Kartenbauer)
+      e.stopPropagation();
+      if (e.key !== 'Enter' || e.isComposing || e.shiftKey) return;
+      const t = e.target;
+      // Auf einem anderen Knopf bzw. in einem mehrzeiligen Feld gilt Enter dort; in einem Feld sendet das Formular selbst ab
+      if (t.closest?.('button, textarea, select, a, input')) return;
+      e.preventDefault();
+      if (!okBtn.disabled) dlg.close('ok');
+    });
     dlg.addEventListener('close', () => {
-      resolve(dlg.returnValue === 'ok' ? input.value.trim() : null);
+      resolve(dlg.returnValue === 'ok');
       dlg.remove();
     });
     document.body.append(dlg);
     dlg.showModal();
-    input.select();
+    (focus || okBtn).focus();
   });
 }
 
-export const confirm2 = (msg) => Promise.resolve(window.confirm(msg));
+/**
+ * Rückfrage mit Ja/Nein. Liefert Promise<boolean>. opts: title (kurze Überschrift über dem Text), ok (Beschriftung,
+ * z.B. „Löschen“), cancel (Standard „Abbrechen“), danger (Gefahrenfarbe – für alles, was sich nicht rückgängig
+ * machen lässt).
+ */
+export function confirm2(message, { title = '', ok = '', cancel = '', danger = false } = {}) {
+  return appDialog({ title, message, ok: ok || tr('OK'), cancel: cancel || tr('Abbrechen'), danger });
+}
+
+/** Hinweis mit einem Knopf (statt alert). Liefert Promise<void>, sobald er geschlossen ist. */
+export async function alert2(message, { title = '', ok = '' } = {}) {
+  await appDialog({ title, message, ok: ok || tr('OK') });
+}
+
+/**
+ * Öffnet einen einfachen modalen Dialog mit einem Eingabefeld und liefert den eingegebenen Text (null bei Abbrechen).
+ * opts (für Rückfragen wie „Kampagne löschen“): ok = Beschriftung des Bestätigens, danger = in Gefahrenfarbe,
+ * label/placeholder fürs Feld, match = erst aktiv, wenn genau dieser Text eingetippt ist.
+ */
+export async function prompt2(title, value = '', { ok = '', danger = false, label = '', placeholder = '', match = null } = {}) {
+  const input = h('input', { type: 'text', value, placeholder: placeholder || null, 'aria-label': label || title, autocomplete: 'off' });
+  const field = label ? h('label.prompt-field', h('span.small.muted', label), input) : input;
+  const done = await appDialog({
+    title,
+    field,
+    ok: ok || tr('OK'),
+    cancel: tr('Abbrechen'),
+    danger,
+    focus: input,
+    setup: (okBtn) => {
+      const check = () => {
+        if (match != null) okBtn.disabled = input.value.trim() !== match;
+      };
+      input.addEventListener('input', check);
+      check();
+      // Vorgabe markieren: Tippen ersetzt sie
+      requestAnimationFrame(() => input.isConnected && input.select());
+    },
+  });
+  return done ? input.value.trim() : null;
+}
+
+/** Text zum Kopieren zeigen (z.B. wenn der Browser das Kopieren nicht erlaubt): markiert in einem Feld, ein Knopf. */
+export async function copyText(title, text) {
+  const input = h('input.app-dialog-copy', { type: 'text', value: text, readOnly: true, 'aria-label': title, autocomplete: 'off' });
+  input.addEventListener('focus', () => input.select());
+  await appDialog({ title, field: input, ok: tr('Schließen'), focus: input });
+}
 
 export const TOKEN_COLORS = ['#e05252', '#e0a030', '#d8d040', '#4caf50', '#3fa7d6', '#6a5acd', '#c060c0', '#9e9e9e', '#f5f5f5', '#222222'];

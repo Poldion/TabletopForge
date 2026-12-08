@@ -1,6 +1,6 @@
 // Handschriftlicher Notizblock (Stift, Touch, Maus). Striche liegen in logischen Koordinaten
 // (Breite 1000), damit sie auf allen Geräten gleich aussehen.
-import { h, uid } from './util.js';
+import { h, uid, confirm2 } from './util.js';
 import { drawStroke } from './maprender.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
@@ -132,8 +132,8 @@ export function sketchPad(sync, getPath) {
   const widthSel = h('select', { style: { width: '90px' } }, h('option', { value: 2 }, tr('fein')), h('option', { value: 3, selected: true }, tr('normal')), h('option', { value: 6 }, tr('dick')));
   widthSel.addEventListener('change', () => (width = Number(widthSel.value)));
   const clearBtn = h('button.small', {
-    onclick: () => {
-      if (confirm(tr('Notizblatt leeren?'))) {
+    onclick: async () => {
+      if (await confirm2(tr('Notizblatt leeren?'), { ok: tr('Leeren'), danger: true })) {
         const path = getPath();
         sync.set(path, {});
       }

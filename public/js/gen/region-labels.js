@@ -91,7 +91,21 @@ export class Labeler {
       // im Notfall weiter weg (der Name steht dann neben dem Nachbarn statt auf ihm)
       // Spruchbänder (Rahmen vergrößert) und gesperrte Namen zuerst über dem Symbol
       if (area || grow) cands.unshift(cands.splice(4, 1)[0]);
-      if (force) for (const k of [1.8, 2.6]) cands.push([x + (g + hw) * k, y - hh], [x - (g + hw) * k, y - hh], [x, y - (r + hh) * k - 2], [x, y + (r + hh) * k + 2]);
+      if (grow) {
+        // Spruchband: nur über oder unter dem Ort, höchstens leicht seitlich versetzt – nie ganz neben dem Ort (sonst
+        // hängt das breite Band weit vom Ort entfernt, etwa über dem Meer)
+        const up = y - r - hh - 2;
+        const dn = y + r + hh + 2;
+        const side = cands.slice(1);
+        cands.length = 0;
+        for (const k of [0, -0.35, 0.35, -0.7, 0.7]) cands.push([x + hw * k, up], [x + hw * k, dn]);
+        for (const k of [0, -0.5, 0.5]) cands.push([x + hw * k, up - hh * 1.2], [x + hw * k, dn + hh * 1.2]);
+        // zuletzt die Lagen neben dem Ort
+        cands.push(...side);
+        // am Kartenrand nach innen schieben, statt über den Rand zu ragen
+        for (const q of cands) q[0] = clamp(q[0], 9 + hw, this.W - 9 - hw);
+      }
+      if (force && !grow) for (const k of [1.8, 2.6]) cands.push([x + (g + hw) * k, y - hh], [x - (g + hw) * k, y - hh], [x, y - (r + hh) * k - 2], [x, y + (r + hh) * k + 2]);
       for (const [cx, cy] of cands) {
         const b = this.box(text, sz, area, cx, cy, 0, grow);
         if (this.free(b)) return this.put(text, sz, kind, cx, cy, 0, grow);

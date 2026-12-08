@@ -26,24 +26,25 @@ Werkzeugen für alles Spontane. Danach die **Nachbereitung** mit Recap und offen
 | Bereich | Was es kann |
 |---|---|
 | **Kampagnen** | Mehrere Kampagnen, streng getrennt, gegliedert in Abenteuer und Sessions; Mediathek mit allen Karten und Bildern |
-| **Sessions** | Ablauf in Szenen, „Bereit?“-Prüfung, Spielen nach Drehbuch mit Stegreif-Werkzeugen (Strg+K), Nachbereitung mit Recap; offene Szenen wandern in die nächste Session |
+| **Sessions** | Ablauf in Szenen mit „+ Neu …“ in jeder Szenen-Auswahl, „Bereit?“-Prüfung, Spielen nach Drehbuch mit Stegreif-Werkzeugen (Karte erzeugen oder Zufallsbegegnung würfeln, ohne das Spiel zu verlassen), Dialog „Beenden“, Nachbereitung mit Recap; offene Szenen wandern in die nächste Session |
+| **Suche** | Lupe oder Strg+K auf jeder Seite: Karten, Szenen, Kreaturen, Lore, Handouts und über 40 Einstellungen, beim Spielen mit Spiel-Aktionen |
 | **Karten** | Kampf-, Orts- und Weltkarten, Raster per Spalten/Zeilen oder Rechteck ausrichten, fliegender Wechsel |
-| **Kartenbauer** | Karten im gezeichneten Stil selbst bauen: Gelände malen, Räume aufziehen (verschmelzen zu Gebäuden), Türen, Fenster, Flächen mit Bäumen füllen; Dungeons, Höhlen und Ruinen; Übersichtskarten für ganze Städte und Festungen (Häuserviertel als Füllbereich, Straßen, Mauerzüge, Palisaden); Vorlagen; Räume per Klick einrichten; Namen auf der Karte; rund 150 durchsuchbare Gegenstände, acht Umgebungen; Wände halten Licht auf, Türen gehen im Spiel auf und zu, Geheimtüren, Nebel raumweise aufdecken; auf starken Anzeigen wiegen sich Bäume und bewegt sich das Wasser |
-| **Spieltisch** | Kalibrierung über Auflösung, Diagonale oder Maße – ein Feld ist auf dem TV immer genau 1″ × 1″ |
+| **Kartenbauer** | Karten im gezeichneten Stil selbst bauen oder erzeugen lassen (Städte, Burgen, Türme, Tavernen, Schiffe, Dungeons, Grüfte, Höhlen, Ruinen, Begegnungen im Freien, Reisekarten mit Sechseckraster): Gelände malen, Räume aufziehen (verschmelzen zu Gebäuden), Türen, Fenster, Flächen mit Bäumen füllen; Vorlagen; Räume per Klick einrichten; Namen auf der Karte; rund 150 durchsuchbare Gegenstände; Wände halten Licht auf, Türen gehen im Spiel auf und zu, Geheimtüren, Nebel raumweise aufdecken; auf starken Anzeigen wiegen sich Bäume und bewegt sich das Wasser |
+| **Spieltisch** | Kalibrierung über Auflösung, Diagonale oder Maße – ein Feld ist auf dem TV immer genau 1″ × 1″; eigene Monitordaten und Darstellung je Gerät |
 | **Nebel des Krieges** | Pinsel oder Rechteck, dauerhaft über Sessions hinweg gespeichert |
 | **Taktik** | Verdeckt platzierte Gegner, Licht und Fackeln, Zaubereffekte und -bereiche (Kreis, Kegel, Würfel, Linie), Lineal |
 | **Kreaturen** | Kartei mit 5e-Statblöcken, Import per Copy & Paste oder aus den SRD-Daten von Open5e, deutsche Suche, Porträt-Bibliothek |
 | **NSC-Generator** | Würfelt Name, Beruf, Aussehen, Persönlichkeit, Stimme, Geheimnis und passende Spielwerte |
-| **Encounter** | Planer mit Schwierigkeit und EP nach den 5e-Regeln, Zufallsbegegnungen per KI |
+| **Begegnungen** | Planer mit Schwierigkeit und EP nach den 5e-Regeln, Zufallsbegegnungen per KI oder gewürfelt aus den eigenen Monstern |
 | **Kampf-Manager** | Initiative, Zustände mit Dauer, Konzentration, Resistenzen, Todesrettungswürfe, Angriffe direkt aus dem Statblock |
 | **Regeln** | Optionaler Regelwerk-Vault in BasaltNotes: Volltextsuche und eine KI, die Regeln heraussucht und erklärt – als Seite und als Panel beim Spielen |
 | **Notizen & Lore** | Karten-, Session- und Kampagnennotizen, handschriftlicher Notizblock, Lore mit Kontextbezug |
 | **Spieler-Display** | Handouts, Karten, Lore und Vorlesetexte mit weicher Überblendung, Pausenbildschirm |
 | **Tablet & Stift** | Touch-optimiert, Pinch-Zoom, Stiftdruck, Handballen-Erkennung |
 | **LED-Licht** | WLED-Streifen folgen dem Spiel (Kampf rot, Stimmung je Karte) oder halten eine feste Stimmung |
-| **Kiosk** | Schreibgeschütztes Image für den Spieltisch (Raspberry Pi, Orange Pi Zero 2W), aus der App heraus gesteuert, mit Updates über das Netz |
-| **Konten** | Admin und Spielleitung, Anzeigen werden per QR-Code freigegeben, Betrieb hinter HTTPS-Reverse-Proxy |
-| **Sprachen** | Deutsch und Englisch; metrisch (1,5 m) oder imperial (5 ft) je Kampagne |
+| **Anzeigen & Kiosk** | Eine Geräteliste für Kiosks und freigegebene Browser-Anzeigen; „Folgt mir“-Anzeigen, die sich bei einer Kampagne festhalten lassen; schreibgeschütztes Image für den Spieltisch (Raspberry Pi, Orange Pi Zero 2W), aus der App heraus gesteuert, mit signierten Updates über das Netz |
+| **Konten** | Admin und Spielleitung (Technik ändern nur Admins), Anzeigen werden per QR-Code freigegeben, Betrieb hinter HTTPS-Reverse-Proxy |
+| **Sprachen** | Englisch und Deutsch (Englisch als Rückfall); metrisch (1,5 m) oder imperial (5 ft) je Kampagne |
 
 ## Schnellstart
 
@@ -65,7 +66,7 @@ Früher erschien das Projekt als `poldion/dnd-campaign-manager`; dieses Image be
 | Spielleitung (Laptop/Tablet) | `/dm.html?c=<kampagne>` |
 | Spieltisch (liegender TV) | `/table.html?c=<kampagne>` |
 | Spieler-Display | `/player.html?c=<kampagne>` |
-| TV-Kalibrierung | `/settings.html` |
+| Einstellungen (Spieltisch-Maße, Kiosks, Dienste, Konten …) | `/settings.html` – oder Zahnrad oben rechts › Einstellungen |
 
 ## Konfiguration
 
@@ -73,13 +74,22 @@ Früher erschien das Projekt als `poldion/dnd-campaign-manager`; dieses Image be
 |---|---|---|
 | `PORT` / `DATA_DIR` | `3000` / `./data` | Port und Datenordner |
 | `MAX_UPLOAD_MB` | `200` | Größte Upload-Datei |
+| `MAX_IMPORT_MB` | `4096` | Größte Kampagnen-Sicherung beim Import |
 | `SETUP_CODE` | zufällig, im Log | Code für das erste Konto |
-| `TRUST_PROXY` / `PUBLIC_URL` | – | Betrieb hinter einem Reverse-Proxy |
+| `TRUST_PROXY` | `loopback` | Adresse(n) des Reverse-Proxys – setzen, wenn er auf einem anderen Rechner oder in einem anderen Container läuft |
+| `PUBLIC_URL` | – | Öffentliche Adresse für QR-Codes hinter einem Reverse-Proxy |
+| `ALLOWED_HOSTS` | – | Weitere Hostnamen, die ohne Konto gelten (Komma-Liste, `*.domain`) |
+| `KIOSK_UPDATE_PUBKEY` | – | Nur Kiosk-Update-Pakete annehmen, die mit diesem Schlüssel signiert sind |
 | `DEMO_CAMPAIGN` | `1` | Beispielkampagne beim ersten Start anlegen (`en` = englisch, `0` = keine) |
+| `TZ` | System | Zeitzone, z. B. für den Wechsel des Codes der Regelseite |
+
+**Update?** Vorher „Before you update“ im [CHANGELOG](CHANGELOG.md) lesen – hinter einem Reverse-Proxy muss
+`TRUST_PROXY` gesetzt sein, ohne Konto unter einem eigenen Domainnamen `ALLOWED_HOSTS`. Alle Variablen erklärt das
+[Handbuch](docs/handbuch.md#start-ohne-docker).
 
 Eine eigene KI ist nicht nötig: Sprachmodell und Bildgenerator laufen auch über öffentliche, OpenAI-kompatible Dienste.
-Sprachmodell, Bildgenerator und BasaltNotes werden in der Oberfläche unter **Dienste** eingetragen. Was dort nicht aktiv
-ist, erscheint nirgends.
+Sprachmodell, Bildgenerator und BasaltNotes werden in der Oberfläche unter **Einstellungen › Dienste** eingetragen. Was
+dort nicht aktiv ist, erscheint nirgends.
 
 ## Zusammenspiel mit der Poldion-Familie
 
@@ -140,8 +150,9 @@ Server und Browser), `public/` (Oberfläche ohne Build-Schritt), `kiosk/` (Kiosk
 ## Lizenz & Drittanbieter
 
 Der Code steht unter der [MIT-Lizenz](LICENSE). Regelinhalte stammen aus dem SRD 5.1 von Wizards of the Coast
-(CC BY 4.0), die mitgelieferten Porträts von orchidrabbit (CC BY 4.0) – Einzelheiten und alle weitere Software, Daten
-und Bilder in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Dungeons & Dragons und D&D sind Marken von Wizards of
+(CC BY 4.0), die mitgelieferten Porträts von orchidrabbit (CC BY 4.0), die Schrift der Spruchbänder IM Fell English SC
+von Igino Marini (SIL Open Font License 1.1) – Einzelheiten und alle weitere Software, Daten, Schriften und Bilder in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Dungeons & Dragons und D&D sind Marken von Wizards of
 the Coast LLC. Tabletop Forge ist ein inoffizielles Fan-Projekt, steht in keiner Verbindung zu Wizards of the Coast und
 wird von ihnen nicht unterstützt oder geprüft; „5e“ bezeichnet nur die Spielregeln, mit denen die App kompatibel ist.
 

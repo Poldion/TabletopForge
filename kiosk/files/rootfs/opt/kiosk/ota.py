@@ -13,7 +13,14 @@ Ablauf eines Updates:
   3. Meldet sich das neue System beim Server, wird es dauerhaft. Startet es nicht oder bekommt keinen Kontakt,
      landet das Gerät beim nächsten Neustart (Watchdog bzw. kiosk-trial-guard nach 10 min) automatisch wieder
      im alten System.
+
+Signierte Pakete: Wurde das Abbild mit einem Update-Schlüssel gebaut (/etc/kiosk/update.pub), installiert das Gerät
+nur Pakete, deren manifest.json mit dem passenden privaten Schlüssel signiert ist (Eintrag manifest.sig direkt nach
+dem Manifest). Das Manifest enthält Größe und SHA-256 von boot.tar und rootfs.squashfs – die Signatur deckt damit das
+ganze Paket ab. Geprüft wird, bevor etwas auf die Karte geschrieben wird. Ohne Schlüssel im Abbild (ältere Images,
+Bau ohne Schlüssel) gilt das bisherige Verhalten: nur die Prüfsummen aus dem Manifest.
 """
+import base64
 import hashlib
 import http.client
 import json
@@ -26,6 +33,8 @@ import threading
 import time
 import urllib.request
 
+import ed25519
+
 DISK = "/dev/mmcblk0"
 PARTITION = {"a": 2, "b": 3}
 TRYBOOT_FLAG = "/proc/device-tree/chosen/bootloader/tryboot"
@@ -37,6 +46,10 @@ CONFIRMED = "/run/kiosk/update-confirmed"
 CHUNK = 1 << 20
 READ_TIMEOUT = 30  # Sekunden ohne Daten → Verbindung neu aufbauen und fortsetzen
 MAX_RETRIES = 40  # so oft darf der Download insgesamt neu ansetzen (mit wachsender Pause, gut 15 Minuten)
+PUBKEY = "/etc/kiosk/update.pub"  # öffentlicher Schlüssel für signierte Pakete (beim Bauen eingebaut, sonst fehlt er)
+MAX_META = 64 * 1024  # Manifest und Signatur sind klein – mehr wird nicht in den Speicher gelesen
+REQUIRED = {"manifest.json", "boot.tar", "rootfs.squashfs"}
+UNSIGNED = "Update-Paket ist nicht signiert – dieses Gerät installiert nur signierte Updates"
 
 # Zustand für die Anzeige im DM-System (wird mit jedem Heartbeat gemeldet)
 status = {"state": "idle", "version": "", "progress": 0, "message": ""}
@@ -219,6 +232,11 @@ class Ota:
     def _install(self, url, version, headers=None):
         if not self.supported():
             raise RuntimeError("Dieses Gerät unterstützt keine Updates über das Netz (bitte einmal neu flashen)")
+        try:
+            key = update_key()
+        except (OSError, ValueError):
+            # Lieber kein Update als ein ungeprüftes
+            raise RuntimeError(f"Update-Schlüssel des Geräts ist beschädigt ({PUBKEY}) – bitte das Image neu flashen") from None
         cur = self.current_slot()
         target = "b" if cur == "a" else "a"
         dev = f"{DISK}p{PARTITION[target]}"
@@ -229,19 +247,34 @@ class Ota:
         res = _Resumable(url, headers or {}, self.log)
         reader = _Progress(res, res.total, version)
         manifest = None
+        manifest_raw = b""
+        signed = False
         got = set()
         new_dir = os.path.join(self.boot, f"{target}.new")
         with tarfile.open(fileobj=reader, mode="r|") as tf:
             for member in tf:
                 name = member.name.lstrip("./")
+                if name in got:
+                    # Sonst könnte ein zweites, nicht signiertes Manifest das geprüfte ersetzen
+                    raise RuntimeError(f"Paket ungültig ({name} doppelt)")
                 if name == "manifest.json":
-                    manifest = json.load(tf.extractfile(member))
+                    manifest_raw = _small(tf, member)
+                    manifest = json.loads(manifest_raw)
                     if manifest.get("format") != 1 or manifest.get("board") != self.board():
                         raise RuntimeError("Paket passt nicht zu diesem Gerät")
+                    got.add(name)
+                elif name == "manifest.sig":
+                    if not manifest:
+                        raise RuntimeError("Paket unvollständig (manifest.json fehlt am Anfang)")
+                    if key:  # ohne Schlüssel im Abbild wie bisher: Signatur wird übergangen
+                        _check_signature(manifest_raw, _small(tf, member), key)
+                        signed = True
                     got.add(name)
                 elif name == "boot.tar":
                     if not manifest:
                         raise RuntimeError("Paket unvollständig (manifest.json fehlt am Anfang)")
+                    if key and not signed:
+                        raise RuntimeError(UNSIGNED)
                     # Direkt beim Laden entpacken und dabei die Prüfsumme bilden – kein Zwischenspeicher auf der
                     # (kleinen) Boot-Partition; bei falscher Prüfsumme wird der halbe Ordner wieder gelöscht
                     with self.boot_rw():
@@ -262,12 +295,14 @@ class Ota:
                 elif name == "rootfs.squashfs":
                     if not manifest:
                         raise RuntimeError("Paket unvollständig (manifest.json fehlt am Anfang)")
+                    if key and not signed:
+                        raise RuntimeError(UNSIGNED)
                     if member.size > dev_size:
                         raise RuntimeError(f"System zu groß für die Partition ({member.size} > {dev_size} Bytes)")
                     digest = _copy(tf.extractfile(member), dev)
                     _check(digest, member.size, manifest["rootfs"])
                     got.add(name)
-        if got != {"manifest.json", "boot.tar", "rootfs.squashfs"}:
+        if not REQUIRED <= got:
             raise RuntimeError("Paket unvollständig")
         new_version = manifest.get("version") or version
 
@@ -440,6 +475,53 @@ def _drop_cache(fd, offset, length):
 def _check(digest, size, entry):
     if size != entry.get("size") or digest != entry.get("sha256"):
         raise RuntimeError(f"Prüfsumme von {entry.get('file')} stimmt nicht – Download beschädigt")
+
+
+# --- Signierte Pakete -------------------------------------------------------------------------------------------
+
+def update_key():
+    """Öffentlicher Schlüssel für Update-Pakete aus dem Abbild (32 Bytes).
+
+    None: Das Abbild wurde ohne Schlüssel gebaut – Pakete werden wie bisher nur über ihre Prüfsummen geprüft.
+    Ist die Datei da, aber unlesbar, gibt es einen Fehler (OSError/ValueError) – dann wird nichts installiert.
+    """
+    try:
+        with open(PUBKEY, encoding="ascii") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return None
+    return ed25519.public_key_from_pem(text)
+
+
+def key_id():
+    """Kennung des eingebauten Schlüssels für das DM-System (None = keiner bzw. unlesbar)."""
+    try:
+        key = update_key()
+    except (OSError, ValueError):
+        return None
+    return ed25519.key_id(key) if key else None
+
+
+def _small(tf, member):
+    """Kleinen Eintrag des Pakets (Manifest, Signatur) ganz lesen."""
+    if not member.isfile() or member.size > MAX_META:
+        raise RuntimeError(f"Paket ungültig ({member.name})")
+    return tf.extractfile(member).read()
+
+
+def _check_signature(manifest_raw, sig_raw, key):
+    """manifest.sig ({"alg": "ed25519", "key": <Kennung>, "sig": <Base64>}) gegen die Bytes von manifest.json prüfen."""
+    try:
+        sig = json.loads(sig_raw)
+        signature = base64.b64decode(sig["sig"], validate=True)
+        alg, signer = sig.get("alg"), sig.get("key")
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise RuntimeError("Signatur des Update-Pakets ist unlesbar") from None
+    if alg == "ed25519" and ed25519.verify(key, manifest_raw, signature):
+        return
+    if isinstance(signer, str) and signer != ed25519.key_id(key):
+        raise RuntimeError("Update-Paket ist mit einem anderen Schlüssel signiert, als dieses Gerät erwartet")
+    raise RuntimeError("Signatur des Update-Pakets ist ungültig")
 
 
 def _block_size(dev):

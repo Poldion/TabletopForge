@@ -137,7 +137,7 @@ export function openRandomEncounter(sync, onCreated) {
   const levels = () => (levels0.length ? levels0 : Array(Math.max(1, Math.min(10, Number(size.value) || 4))).fill(Math.max(1, Math.min(20, Number(level.value) || 1))));
   const partyField = levels0.length
     ? h('p.small.muted', tr('Gruppe: {n} Charaktere, Stufe {levels} – die Begegnung wird darauf ausgelegt.', { n: levels0.length, levels: [...new Set(levels0)].join('/') }))
-    : h('div.row', h('span.small', tr('Gruppe:')), size, h('span.small', tr('Charaktere, Stufe')), level, h('span.small.muted', tr('(trag die Gruppe im Encounter-Planer ein, dann wird sie übernommen)')));
+    : h('div.row', h('span.small', tr('Gruppe:')), size, h('span.small', tr('Charaktere, Stufe')), level, h('span.small.muted', tr('(trag die Gruppe im Begegnungs-Planer ein, dann wird sie übernommen)')));
   const scene = h('input', { type: 'checkbox', checked: true });
   const imageRow = ai.image ? h('div.row', h('label.inline', scene, tr('Szenenbild erzeugen'))) : null;
 
@@ -172,7 +172,7 @@ export function openRandomEncounter(sync, onCreated) {
       d.tactics ? h('p', h('b', tr('Taktik: ')), d.tactics) : null,
       d.twist ? h('p', h('b', tr('Wendung: ')), d.twist) : null,
       d.loot ? h('p', h('b', tr('Beute: ')), d.loot) : null,
-      h('div.row.end', { style: { marginTop: '10px' } }, h('button.primary', { type: 'button', onclick: accept }, icon('check'), tr(' Als Encounter übernehmen'))),
+      h('div.row.end', { style: { marginTop: '10px' } }, h('button.primary', { type: 'button', onclick: accept }, icon('check'), tr(' Als Begegnung übernehmen'))),
     );
   };
 

@@ -215,6 +215,8 @@ def platform():
     board:   erster Eintrag im Gerätebaum, z.B. „raspberrypi,model-zero-2-w“ oder „xunlong,orangepi-zero2w“
     os:      „buildroot“ | „raspios“ | „armbian“ | „linux“
     updates: Gerätename der Update-Pakete, die dieses System installieren kann (None = keine Updates über das Netz)
+    updateKey: Kennung des eingebauten Update-Schlüssels (None = nimmt auch unsignierte Pakete) – damit das
+               DM-System nur Pakete anbietet, die das Gerät auch installiert
     """
     board = ""
     try:
@@ -238,7 +240,7 @@ def platform():
         variant = "raspios"
     else:
         variant = "linux"
-    return {"board": board[:80], "os": variant, "updates": OTA.board() if OTA.supported() else None}
+    return {"board": board[:80], "os": variant, "updates": OTA.board() if OTA.supported() else None, "updateKey": ota.key_id()}
 
 
 def ip_address():
@@ -447,9 +449,14 @@ def write_start_page(cfg, status="", setup=None, early=False):
         template = template.replace("{{" + key + "}}", html.escape(value, quote=True))
     block = ""
     if setup:
+        # Anleitung auf Englisch und Deutsch; start.html zeigt die Fassung zur Sprache des Browsers (Rückfall Englisch)
         ap_ssid, ap_psk = (html.escape(v) for v in setup)
         block = (
-            '<div class="setup"><h2>Einrichtungsmodus</h2>'
+            '<div class="setup" lang="en"><h2>Setup mode</h2>'
+            f"<p>1. Connect your phone to the Wi-Fi network <b>{ap_ssid}</b><br>Password: <b>{ap_psk}</b></p>"
+            f"<p>2. The setup page opens by itself – otherwise open <b>http://{setup_ap.AP_ADDRESS}</b></p>"
+            "<p>3. Enter Wi-Fi and server address and save</p></div>"
+            '<div class="setup" lang="de" hidden><h2>Einrichtungsmodus</h2>'
             f"<p>1. Mit dem Handy mit dem WLAN <b>{ap_ssid}</b> verbinden<br>Passwort: <b>{ap_psk}</b></p>"
             f"<p>2. Die Einrichtungsseite öffnet sich automatisch – sonst <b>http://{setup_ap.AP_ADDRESS}</b> aufrufen</p>"
             "<p>3. WLAN und Server-Adresse eintragen und speichern</p></div>"
@@ -609,7 +616,8 @@ def heartbeat(cfg):
         "update": dict(ota.status),
         "power": power_state(),
     }
-    headers = {"content-type": "application/json", **auth_headers(cfg)}
+    # Meldungen des Servers (z.B. Grund einer Ablehnung, auf der Startseite angezeigt) auf Englisch wie die Startseite
+    headers = {"content-type": "application/json", "accept-language": "en", **auth_headers(cfg)}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=10) as res:
         result = json.load(res)
@@ -730,12 +738,15 @@ def apply_new_config(old, new):
 def write_hotspot_info(ap_ssid, ap_psk, reason):
     """Zugangsdaten als Textdatei auf die Boot-Partition – lesbar am PC, auch ohne Bildschirm."""
     text = (
-        "Einrichtungsmodus des Spieltischs (Tabletop Forge)\r\n\r\n"
-        f"Grund:        {reason}\r\n"
-        f"WLAN-Name:    {ap_ssid}\r\n"
-        f"Passwort:     {ap_psk}\r\n"
-        f"Einrichtung:  http://{setup_ap.AP_ADDRESS}\r\n\r\n"
-        "Mit dem Handy verbinden – die Einrichtungsseite öffnet sich automatisch.\r\n"
+        "Game table setup mode (Tabletop Forge)\r\n\r\n"
+        f"Reason:       {reason}\r\n"
+        f"Wi-Fi name:   {ap_ssid}\r\n"
+        f"Password:     {ap_psk}\r\n"
+        f"Setup page:   http://{setup_ap.AP_ADDRESS}\r\n\r\n"
+        "Connect with your phone – the setup page opens by itself.\r\n\r\n"
+        "---\r\n"
+        "Einrichtungsmodus des Spieltischs: mit dem Handy mit dem WLAN oben (Passwort oben) verbinden,\r\n"
+        f"die Einrichtungsseite öffnet sich automatisch (sonst http://{setup_ap.AP_ADDRESS}).\r\n"
     )
     try:
         with open(HOTSPOT_INFO, encoding="utf-8") as f:
@@ -814,7 +825,7 @@ def setup_mode(cfg, reason):
     else:
         # Niemand hat etwas eingetragen: mit den bisherigen Daten erneut versuchen
         apply_wifi(cfg)
-    write_start_page(state["cfg"], "Verbinde …")
+    write_start_page(state["cfg"], "Connecting …")
     restart_browser()
     return saved
 
@@ -841,17 +852,17 @@ def run():
             no_net_since = no_net_since or now
             limit = NO_NET_SETUP_AFTER if cfg.get("wifi") else NO_WIFI_SETUP_AFTER
             if now - no_net_since > limit and now - started > NO_WIFI_SETUP_AFTER and not ota.busy():
-                setup_mode(cfg, "Kein WLAN verbunden." if cfg.get("wifi") else "Noch kein WLAN eingerichtet.")
+                setup_mode(cfg, "No Wi-Fi connected." if cfg.get("wifi") else "No Wi-Fi set up yet.")
                 no_net_since = offline_since = None
                 started = time.time()
                 continue
-            write_start_page(cfg, "Suche WLAN …")
+            write_start_page(cfg, "Searching for Wi-Fi …")
             time.sleep(POLL)
             continue
 
         # 2. Server: regelmäßig melden; ist er lange nicht erreichbar, Einrichtungsmodus anbieten
         if not cfg.get("serverUrl"):
-            setup_mode(cfg, "Keine Server-Adresse eingetragen.")
+            setup_mode(cfg, "No server address set.")
             continue
         if now - last_beat >= INTERVAL:
             last_beat = now
@@ -901,15 +912,15 @@ def run():
                     reason = str(exc)
                 log("Server lehnt das Gerät ab:", reason)
                 write_auth_state("denied")
-                write_start_page(cfg, f"Server lehnt das Gerät ab: {reason}")
+                write_start_page(cfg, f"Server rejects the device: {reason}")
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 if offline_since is None:
                     offline_since = now
                     log("Server nicht erreichbar:", exc)
-                write_start_page(cfg, f"Server nicht erreichbar ({cfg['serverUrl']}).")
+                write_start_page(cfg, f"Server not reachable ({cfg['serverUrl']}).")
                 if now - offline_since > SERVER_SETUP_AFTER and not ota.busy():
                     # (während eines Updates nicht: der Hotspot würde den laufenden Download abbrechen)
-                    setup_mode(cfg, f"Server {cfg['serverUrl']} nicht erreichbar.")
+                    setup_mode(cfg, f"Server {cfg['serverUrl']} not reachable.")
                     offline_since = None
                     started = time.time()
                     continue

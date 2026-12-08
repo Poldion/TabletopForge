@@ -72,4 +72,9 @@ mkdir -p "$T/home/kiosk"
 
 # Versionsnummer für Diagnose und Server-Anzeige
 [ -n "${KIOSK_VERSION:-}" ] && echo "$KIOSK_VERSION" > "$T/opt/kiosk/VERSION"
+
+# Signierte Updates: öffentlicher Schlüssel ins Abbild (/etc/kiosk/update.pub) – nur mit KIOSK_UPDATE_KEY, sonst
+# wird ein früher eingebauter entfernt (gilt auch für den Orange Pi, dessen post-build.sh dieses Skript aufruft)
+. "$BR2_EXTERNAL_DND_KIOSK_PATH/board/update-signing.sh"
+kiosk_install_update_key "$T"
 exit 0

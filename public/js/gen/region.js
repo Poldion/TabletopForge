@@ -13,7 +13,7 @@ import { landCover, groundZones, components, cellsPoly } from './region-cover.js
 import { makeNamer } from './region-names.js';
 import { Labeler } from './region-labels.js';
 import { WIDE_RIVER } from './region-terrain.js';
-import { Mask, clamp, sstep, dist, nearOnLine, segCross, RG_SIZE, fbm } from './region-util.js';
+import { Mask, clamp, sstep, dist, nearOnLine, segCross, RG_SIZE, fbm, layerFog } from './region-util.js';
 
 /** Maßstäbe: Meilen je Feld des Sechseckrasters (Reisetempo 5e: 24 Meilen am Tag, 6-Meilen-Feld = Vierteltag). */
 export const REGION_SCALES = { local: { hexMiles: 1 }, county: { hexMiles: 3 }, realm: { hexMiles: 6 }, continent: { hexMiles: 24 } };
@@ -178,6 +178,9 @@ export function generate(params = {}, o = {}) {
     return ob;
   };
   const SET = { city: 'rgCity', town: 'rgTown', market: 'rgMarket', village: 'rgVillage' };
+  // bemalt: Häuser überall gleich groß – kleinere Orte haben weniger Häuser, ihr Symbol ist dafür stärker vergrößert
+  const TF = ill ? { rgTown: 1.25, rgMarket: 1.5, rgVillage: 1.8, rgHamlet: 1.8 } : {};
+  const kOf = (t) => K * (TF[t] || 1);
   const SIZE = { city: 'large', town: 'medium', market: 'small', village: 'village' };
   const castleShare = { city: 0.7, town: 0.4, market: 0.15, village: 0 };
   const PN = rng(seed + 18);
@@ -187,9 +190,9 @@ export function generate(params = {}, o = {}) {
     if (t.culture === 'elf') t.castle = false;
     const ty = t.t || (t.rank === 'village' && p.scale === 'local' && PN.R() < 0.3 ? 'rgHamlet' : SET[t.rank]);
     t.t = ty;
-    t.k = K;
+    t.k = kOf(ty);
     const [w0, h0] = sz(ty);
-    mask.ellipse(t.x, t.y, w0 * 0.55 * K, h0 * 0.55 * K, PLACE);
+    mask.ellipse(t.x, t.y, w0 * 0.55 * t.k, h0 * 0.55 * t.k, PLACE);
   }
   for (const t of holds) {
     t.k = K;
@@ -238,7 +241,8 @@ export function generate(params = {}, o = {}) {
   }
   for (const t of [...places, ...pois, ...deco]) {
     const [w0, h0] = sz(t.t);
-    lab.block(t.x - w0 * 0.45 * K, t.y - h0 * 0.45 * K, t.x + w0 * 0.45 * K, t.y + h0 * 0.45 * K);
+    const kk = kOf(t.t);
+    lab.block(t.x - w0 * 0.45 * kk, t.y - h0 * 0.45 * kk, t.x + w0 * 0.45 * kk, t.y + h0 * 0.45 * kk);
   }
   // Ortsnamen und Daten für die Stadtkarte
   const PW = rng(seed + 24);
@@ -276,7 +280,7 @@ export function generate(params = {}, o = {}) {
     };
     // Spielart des Symbols: Burg (1), Hafen (2), Form (×4)
     const v = (t.castle ? 1 : 0) + (t.port ? 2 : 0) + 4 * PW.int(4);
-    add(t.t, t.x, t.y, { settle: t.settle, ...(t.culture ? { culture: t.culture } : {}) }, K, v);
+    add(t.t, t.x, t.y, { settle: t.settle, ...(t.culture ? { culture: t.culture } : {}) }, kOf(t.t), v);
   }
   for (const t of holds) {
     t.name = t.kind === 'orc_camp' ? names.culture('orc') : names.place(t.kind, null);
@@ -305,9 +309,13 @@ export function generate(params = {}, o = {}) {
   const lbl = (t, size, force) => {
     if (!t.name) return null;
     const banner = ill && (t.rank === 'city' || t.rank === 'town' || t.culture || t.kind === 'orc_camp' || t.kind === 'castle');
-    // bemalt: Name in dunklen Großbuchstaben auf dem Band (Rahmen um Band und breitere Großbuchstaben vergrößert)
-    const l = banner ? lab.point(t.name.toLocaleUpperCase(lang), 'm', t.x, t.y, sz(t.t)[0] * 0.5 * K, force, [t.name.length * 4 + 100, 12]) : lab.point(t.name, size, t.x, t.y, sz(t.t)[0] * 0.5 * K, force);
-    if (l && banner) bannered.push(l);
+    // bemalt: Name in normaler Schreibweise auf dem Band (Rahmen um das Band vergrößert); die Bandschrift (font 'banner',
+    // IM Fell English SC) setzt ihn in Kapitälchen mit dunkler Tinte
+    const l = banner ? lab.point(t.name, 'm', t.x, t.y, sz(t.t)[0] * 0.5 * kOf(t.t), force, [t.name.length * 4 + 100, 12]) : lab.point(t.name, size, t.x, t.y, sz(t.t)[0] * 0.5 * kOf(t.t), force);
+    if (l && banner) {
+      l.font = 'banner';
+      bannered.push(l);
+    }
     return l;
   };
   for (const t of towns.filter((q) => q.rank === 'city' || q.culture)) lbl(t, 'l', true);
@@ -378,23 +386,28 @@ export function generate(params = {}, o = {}) {
   // hintere Symbole zuerst (Fußpunkt weiter oben), Kartenschmuck zuletzt
   const base = (ob) => ob.y + (sz(ob.t)[1] * (ob.s || 1)) / 2;
   objects.sort((a, b) => base(a) - base(b) || (a.id < b.id ? -1 : 1));
-  for (const f of furn) objects.push({ id: uid(), t: f.t, x: Math.round(f.x), y: Math.round(f.y), rot: 0, s: f.s, v: f.v });
-  // bemalt: Nebelschleier über verschneiten Gebieten (die Landschaft schimmert durch)
+  // bemalt: liegt am oberen Rand überwiegend Schnee, zieht dort ein Nebelband auf (die Landschaft schimmert durch)
   if (ill) {
-    const PF = rng(seed + 30);
-    const fogs = [];
-    for (let k = 0; k < 400 && fogs.length < 7; k++) {
-      const c = PF.int(n);
-      if ((!cov.snow[c] && !(cov.tundra[c] && p.climate === 'cold')) || cov.mountain[c]) continue;
-      const x = X(c % gw);
-      const y = Y(Math.floor(c / gw));
-      // wie in alten Karten: Nebel am Rand der bekannten Welt, nicht über den Gipfeln
-      if (y > H * 0.2 && y < H * 0.8 && x > W * 0.1 && x < W * 0.9) continue;
-      if (fogs.some((q) => Math.hypot(q[0] - x, q[1] - y) < 700)) continue;
-      fogs.push([x, y]);
-      objects.push({ id: uid(), t: 'rgFog', x: Math.round(x), y: Math.round(y), rot: 0, s: 1, v: fogs.length });
+    let cold = 0;
+    let all = 0;
+    for (let j = 0; j < Math.floor(gh * 0.15); j++) {
+      for (let i = 0; i < gw; i += 2) {
+        const c = j * gw + i;
+        if (sea[c] || lake[c] >= 0) continue;
+        all++;
+        if (cov.snow[c] || (cov.tundra[c] && p.climate === 'cold')) cold++;
+      }
+    }
+    if (all > 50 && cold / all > 0.45) {
+      const s = W / RG_SIZE.rgFog[0];
+      const fog = { id: uid(), t: 'rgFog', x: Math.round(W / 2), y: Math.round((RG_SIZE.rgFog[1] * s) / 2 - RG_SIZE.rgFog[1] * s * 0.22), rot: 0, s: Math.round(s * 100) / 100, v: 0 };
+      const re = layerFog(objects, fog);
+      objects.length = 0;
+      objects.push(...re);
     }
   }
+  // Kartenschmuck über allem
+  for (const f of furn) objects.push({ id: uid(), t: f.t, x: Math.round(f.x), y: Math.round(f.y), rot: 0, s: f.s, v: f.v });
   // Spruchbänder unter den Namen (über allen Symbolen)
   for (const l of bannered) objects.push({ id: uid(), t: 'rgBanner', x: l.x, y: l.y + 1, rot: l.rot || 0, s: 0.9, v: bannerV(l.text, l.size, 0.9, 0.72) });
   scene.objects = objects;
@@ -1102,30 +1115,32 @@ function landDeco(L, mask, towns, cfg, P) {
 function scatterTrees(L, cov, mask, cfg, P) {
   const { gw, gh, G, sea, lake, temp } = L;
   const out = [];
-  const sp = 104;
-  const block = WATER | RIVER | ROAD | PLACE | RELIEF | FURN | FIELD | WOOD;
+  // Dichte aus einem Rauschfeld: Haine dicht und sich überdeckend, offene Wiese mit wenigen Einzelbäumen
+  const sp = 46;
+  const block = WATER | RIVER | ROAD | PLACE | RELIEF | FURN | FIELD;
+  const f1n = fbm(cfg.seed + 41, 3);
+  const f2n = fbm(cfg.seed + 43, 2);
+  const nz = (x, y) => 0.5 + 0.5 * (f1n(x / 900, y / 900) * 0.75 + f2n(x / 220, y / 220) * 0.25) * 1.6;
   let row = 0;
-  for (let y = 40; y < L.H - 10; y += sp * 0.78, row++) {
+  for (let y = 40; y < L.H - 10; y += sp * 0.8, row++) {
     for (let x = (row % 2) * sp * 0.5 + 20; x < L.W - 10; x += sp) {
       const jx = x + P.rnd(-sp * 0.42, sp * 0.42);
       const jy = y + P.rnd(-sp * 0.32, sp * 0.32);
       const c = clamp(Math.floor(jy / G), 0, gh - 1) * gw + clamp(Math.floor(jx / G), 0, gw - 1);
-      if (sea[c] || lake[c] >= 0 || cov.mountain[c]) continue;
-      let prob = 0.6;
-      if (cov.forest[c]) prob = 0.25;
-      else if (cov.clear[c]) prob = 0.18;
-      else if (cov.swamp[c]) prob = 0.25;
+      if (sea[c] || lake[c] >= 0 || cov.mountain[c] || cov.forest[c]) continue;
+      const g = nz(jx, jy);
       const snow = cov.snow[c] || temp[c] < 0.16 || (cfg.climate === 'cold' && cov.tundra[c]);
       const waste = cov.desert[c] || (cov.tundra[c] && !snow);
-      if (waste) prob *= 0.6;
-      else if (cov.steppe[c]) prob *= 0.7;
+      let prob = g > 0.62 ? 0.8 : g > 0.57 ? 0.3 : 0.035;
+      if (waste) prob = g > 0.6 ? 0.25 : 0.07;
+      else if (cov.clear[c] || cov.swamp[c]) prob *= 0.4;
       if (P.R() > prob) continue;
-      if (mask.any(jx, jy - 8, 14, 12, block)) continue;
-      const v = snow ? 12 + P.int(4) : waste ? (P.R() < 0.8 ? 8 + P.int(4) : P.int(4)) : cov.steppe[c] ? P.pick([4, 7, 7, 6]) : temp[c] < 0.42 || P.R() < 0.55 ? P.int(4) : P.pick([4, 4, 5, 5, 7, 6]);
-      const s = Math.round(P.rnd(1.1, 1.45) * 100) / 100;
+      if (mask.any(jx, jy - 8, 12, 10, block)) continue;
+      const v = snow ? 12 + P.int(4) : waste ? 8 + P.int(4) : cov.steppe[c] ? P.pick([4, 7, 7, 5]) : temp[c] < 0.42 || P.R() < 0.55 ? P.int(4) : P.pick([4, 4, 5, 7, 7, 5, 4, 7, 6]);
+      const s = Math.round(P.rnd(1.1, 1.4) * 100) / 100;
       out.push({ t: 'rgTree', x: jx, y: jy - 20 * s, s, v });
-      mask.ellipse(jx, jy - 6, 10, 8, WOOD);
-      if (out.length >= 1400) return out;
+      mask.ellipse(jx, jy - 6, 8, 6, WOOD);
+      if (out.length >= 2200) return out;
     }
   }
   return out;

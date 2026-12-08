@@ -51,28 +51,39 @@ export const REGARION = {
     { kind: 'rgForest', trees: 'mixed', pts: [[1520, 1074], [1650, 1052], [1800, 1080], [1902, 1132], [1950, 1250], [1850, 1332], [1700, 1362], [1600, 1302], [1540, 1200]] },
     { kind: 'rgForest', trees: 'mixed', pts: [[1160, 472], [1240, 462], [1290, 500], [1270, 548], [1190, 556], [1150, 520]] },
   ],
-  // Gebirgsketten: verschneit oben links (Höhle am Fuß), braun um die Bergstadt
-  ranges: [
-    { kind: 'snow', s: [3.4, 2.2], pts: [[-20, 70], [90, 80], [190, 120], [270, 175], [340, 220], [420, 262]], avoid: [[306, 266]] },
-    { kind: 'brown', s: [2.9, 2.6], pts: [[1850, 560], [1900, 470], [1990, 425], [2080, 430], [2160, 480], [2205, 570], [2200, 660]], avoid: [[2032, 560]] },
+  // Gebirge als Ketten aus wenigen großen Massiven (vorne größer und tiefer, jedes deckt den Fuß des hinteren):
+  // oben links ein Hauptmassiv mit vier kleiner werdenden Nachbarn bis zur Höhle; um die Bergstadt sechs braune Berge
+  mountains: [
+    ['mtn', 42, 118, 2.9, true, 10],
+    ['mtn', 150, 138, 4.8, true, 6],
+    ['mtn', 268, 200, 3.3, true, 7],
+    ['mtn', 352, 236, 2.6, true, 9],
+    ['mtn', 226, 262, 1.7, true, 8],
+    ['mtn', 428, 270, 1.9, true, 11],
+    ['mtn', 2098, 456, 3.2, false, 2],
+    ['mtn', 1976, 470, 2.6, false, 0],
+    ['mtn', 1914, 548, 2.0, false, 4],
+    ['mtn', 2162, 556, 2.6, false, 5],
+    ['mtn', 2150, 632, 1.6, false, 3],
+    ['mtn', 1912, 628, 1.3, false, 1],
   ],
   places: [
-    { id: 'elf', name: 'Elfen Lande', t: 'rgElfCity', x: 132, y: 892, s: 2.7, v: 1, culture: 'elf', banner: [172, 724], settle: { size: 'medium', site: 'plain', castle: 'none', roads: 2, wealth: 0.75, biome: 'magic' } },
+    { id: 'elf', name: 'Elfen Lande', t: 'rgElfCity', x: 132, y: 892, s: 2.3, v: 1, culture: 'elf', banner: [172, 724], settle: { size: 'medium', site: 'plain', castle: 'none', roads: 2, wealth: 0.75, biome: 'magic' } },
     { id: 'bor', name: 'Borarim', t: 'rgCastle', x: 1060, y: 862, s: 5.4, v: 0, place: 'castle', banner: [1090, 770] },
     { id: 'ruk', name: 'Ruk Ramur', t: 'rgOrcCamp', x: 1120, y: 332, s: 2, place: 'orc_camp', banner: [1112, 268] },
     { id: 'berg', name: 'Bergstadt', t: 'rgDwarfHold', x: 2030, y: 552, s: 2.9, culture: 'dwarf', banner: [2008, 356], settle: { size: 'medium', site: 'spur', castle: 'corner', roads: 2, wealth: 0.65, biome: 'shire' } },
-    { id: 'obl', name: 'Oblecks Fleck', t: 'rgVillage', x: 1960, y: 992, s: 5.2, v: 0, banner: [1965, 905], settle: { size: 'village', site: 'river', castle: 'none', roads: 3, wealth: 0.4, biome: 'meadow' } },
-    { id: 'sta', name: 'Stahlheim', t: 'rgCity', x: 1412, y: 1210, s: 2.8, v: 0, banner: [1440, 1112], settle: { size: 'medium', site: 'river', castle: 'none', roads: 3, wealth: 0.6, biome: 'meadow' } },
-    { id: 'wal', name: 'Walgard', t: 'rgCity', x: 646, y: 1448, s: 2.6, v: 2, banner: [652, 1374], settle: { size: 'medium', site: 'river', castle: 'none', roads: 2, wealth: 0.55, biome: 'meadow' } },
+    { id: 'obl', name: 'Oblecks Fleck', t: 'rgVillage', x: 1962, y: 994, s: 6.2, v: 8, banner: [1965, 905], settle: { size: 'village', site: 'river', castle: 'none', roads: 3, wealth: 0.4, biome: 'meadow' } },
+    { id: 'sta', name: 'Stahlheim', t: 'rgCity', x: 1412, y: 1210, s: 3.1, v: 0, banner: [1440, 1112], settle: { size: 'medium', site: 'river', castle: 'none', roads: 3, wealth: 0.6, biome: 'meadow' } },
+    { id: 'wal', name: 'Walgard', t: 'rgCity', x: 640, y: 1468, s: 2.9, v: 2, banner: [652, 1374], settle: { size: 'medium', site: 'river', castle: 'none', roads: 2, wealth: 0.55, biome: 'meadow' } },
     // kleinere Orte
-    { id: 'hof', name: S('Ellerhof', 'Alder Farm'), t: 'rgHamlet', x: 384, y: 984, s: 2.2, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
+    { id: 'hof', name: S('Ellerhof', 'Alder Farm'), t: 'rgHamlet', x: 384, y: 984, s: 6, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
     { id: 'inn', name: S('Gasthaus Zum Grauen Ochsen', 'The Grey Ox Inn'), t: 'rgInn', x: 772, y: 914, s: 2.2, place: 'inn' },
     { id: 'mill', name: S('Kehrmühle', 'Weir Mill'), t: 'rgMill', x: 1004, y: 1022, s: 2.2, place: 'mill' },
     { id: 'shrine', name: S('Schrein der Quelle', 'Shrine of the Spring'), t: 'rgShrine', x: 1522, y: 468, s: 2.2, place: 'shrine' },
-    { id: 'birk', name: S('Birkenau', 'Birchmere'), t: 'rgVillage', x: 1336, y: 566, s: 2.3, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.35, biome: 'meadow' } },
-    { id: 'see', name: S('Seewinkel', 'Lakeside'), t: 'rgVillage', x: 1806, y: 928, s: 2.3, settle: { size: 'village', site: 'river', castle: 'none', roads: 2, wealth: 0.35, biome: 'meadow' } },
-    { id: 'dorn', name: S('Dornfeld', 'Thornfield'), t: 'rgHamlet', x: 1286, y: 1268, s: 2.2, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
-    { id: 'weid', name: S('Weidenhof', 'Willow Farm'), t: 'rgHamlet', x: 902, y: 1448, s: 2.2, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
+    { id: 'birk', name: S('Birkenau', 'Birchmere'), t: 'rgHamlet', x: 1336, y: 566, s: 6.2, v: 4, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.35, biome: 'meadow' } },
+    { id: 'see', name: S('Seewinkel', 'Lakeside'), t: 'rgHamlet', x: 1806, y: 928, s: 6.2, v: 4, settle: { size: 'village', site: 'river', castle: 'none', roads: 2, wealth: 0.35, biome: 'meadow' } },
+    { id: 'dorn', name: S('Dornfeld', 'Thornfield'), t: 'rgHamlet', x: 1286, y: 1268, s: 6, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
+    { id: 'weid', name: S('Weidenhof', 'Willow Farm'), t: 'rgHamlet', x: 902, y: 1448, s: 6, settle: { size: 'village', site: 'plain', castle: 'none', roads: 2, wealth: 0.3, biome: 'meadow' } },
     // Abenteuerorte
     { id: 't1', name: S('Nordwacht', 'North Watch'), t: 'rgTower', x: 1136, y: 466, s: 2.1, v: 0, place: 'tower' },
     { id: 't2', name: S('Westwacht', 'West Watch'), t: 'rgTower', x: 468, y: 856, s: 2.1, v: 0, place: 'tower' },
@@ -86,20 +97,20 @@ export const REGARION = {
     { id: 'k2', name: S('Der Schlund', 'The Maw'), t: 'rgCrater', x: 712, y: 968, s: 2.4, place: 'crater' },
     { id: 'c1', name: S('Die Neun Steine', 'The Nine Stones'), t: 'rgStones', x: 560, y: 826, s: 3, place: 'stones' },
     { id: 'c2', name: S('Hünenring', "Giant's Ring"), t: 'rgStones', x: 2010, y: 1290, s: 3, place: 'stones' },
-    { id: 'camp', name: S('Räuberlager', 'Outlaw Camp'), t: 'rgCamp', x: 1722, y: 1098, s: 2.8, place: 'camp' },
+    { id: 'camp', name: S('Räuberlager', 'Outlaw Camp'), t: 'rgCamp', x: 1722, y: 1098, s: 3.8, place: 'camp' },
     { id: 'lh', name: S('Südfeuer', 'Southlight'), t: 'rgTower', x: 1426, y: 1492, s: 4.2, v: 2, place: 'lighthouse' },
     { id: 'wreck', name: S('Wrack der Seemöwe', 'Wreck of the Gull'), t: 'rgWreck', x: 1452, y: 1606, s: 3, place: 'wreck' },
     { id: 'cave', name: S('Frosthöhle', 'Frost Cave'), t: 'rgCave', x: 306, y: 266, s: 2.8, place: 'dungeon' },
   ],
   deco: [
     // elfische Bauten rings um den großen Baum, im Wald verteilt
-    { t: 'rgElfHome', x: 212, y: 828, s: 3, v: 1 },
-    { t: 'rgElfHome', x: 40, y: 866, s: 2.8, v: 0 },
+    { t: 'rgElfHome', x: 262, y: 772, s: 2.8, v: 1 },
+    { t: 'rgElfHome', x: 34, y: 752, s: 2.6, v: 0 },
     { t: 'rgElfHome', x: 266, y: 968, s: 3.3, v: 2 },
     { t: 'rgElfHome', x: 84, y: 1070, s: 2.8, v: 3 },
     { t: 'rgDragon', x: 470, y: 178, s: 1.6 },
     { t: 'rgSeaMonster', x: 1522, y: 904, s: 2.2 },
-    { t: 'rgShip', x: 606, y: 1526, s: 1.8 },
+    { t: 'rgShip', x: 400, y: 1505, s: 1.8 },
   ],
   roads: [
     { main: true, pts: ['elf', [250, 928], [330, 936], [450, 906], [600, 882], [700, 874], [850, 890], [980, 880], 'bor'] },
@@ -110,8 +121,8 @@ export const REGARION = {
     { main: true, pts: ['bor', [1080, 960], [1085, 1040], [1056, 1140], [1040, 1225], [1090, 1305], [1250, 1318], [1420, 1290], 'sta'] },
     { main: true, pts: ['wal', [720, 1440], [850, 1402], [1000, 1362], [1150, 1335], [1252, 1318]] },
     // Wege zu den kleinen Orten, Pfade zwischen den elfischen Bauten
-    { pts: [[150, 920], [175, 880], [205, 850]] },
-    { pts: [[110, 915], [70, 900], [45, 885]] },
+    { pts: [[150, 920], [205, 860], [248, 800]] },
+    { pts: [[110, 915], [62, 850], [40, 785]] },
     { pts: [[150, 925], [200, 960], [245, 975]] },
     { pts: [[245, 985], [170, 1030], [95, 1065]] },
     { pts: [[70, 905], [55, 980], [80, 1055]] },
@@ -126,7 +137,7 @@ export const REGARION = {
   ],
   fields: [
     [975, 914, 46, 16, -10], [1046, 946, 52, 18, 0], [1132, 912, 48, 16, 15], [1190, 914, 40, 14, 0], [1096, 970, 44, 16, -20], [984, 966, 40, 16, 10], [1186, 966, 42, 16, 0],
-    [1364, 1258, 54, 18, 0], [1426, 1276, 30, 14, 0], [1500, 1274, 40, 16, 0], [1872, 990, 44, 16, -10], [1914, 1034, 36, 14, 8],
+    [1364, 1258, 54, 18, 0], [1426, 1276, 30, 14, 0], [1500, 1274, 40, 16, 0], [1880, 992, 34, 16, -10], [1902, 1030, 30, 14, 8], [2030, 1010, 30, 14, 12], [1886, 958, 28, 13, -4],
   ],
   labels: [
     { text: S('Graue See', 'Grey Sea'), x: 250, y: 1392, size: 'l', rot: 33, tone: null },
@@ -138,15 +149,14 @@ export const REGARION = {
   ],
   // Nebel im Norden und über der Ödnis: als Schleier über der Landschaft
   fog: [
-    [600, 110, 2.1, 1], [950, 90, 2.2, 2], [1300, 70, 2.1, 3], [1650, 60, 2.1, 4], [2000, 70, 2.2, 5],
-    [60, 430, 1.8, 7], [380, 380, 2, 8], [700, 300, 1.9, 9], [1020, 240, 1.8, 10], [1350, 200, 1.7, 11], [1680, 180, 1.7, 12], [2020, 175, 1.7, 13],
+    [1106, 287, 4.76, 1],
   ],
   furniture: [
     { t: 'rgCartouche', x: 236, y: 1582, s: 0.78, v: 1 },
     { t: 'rgCompass', x: 2110, y: 1560, s: 0.75 },
     { t: 'rgScale', x: 860, y: 1618, s: 0.8 },
   ],
-  trees: { forest: 46, open: 88, openShare: 0.66, size: 1.3 },
+  trees: { forest: 38, meadow: 0.035, size: 1.25 },
 };
 
 /** Szene „Regarion“ bauen. o: { seed, uid(), lang ('de' | 'en': Sprache der erfundenen Namen) }. */

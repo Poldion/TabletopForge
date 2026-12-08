@@ -285,8 +285,29 @@ export const DEVICE_COOKIE_MS = 400 * 24 * 3600 * 1000; // Browser begrenzen Coo
 
 // --- Anzeigegeräte und Kopplung ----------------------------------------------------------
 
+// render: Darstellung dieser Anzeige (flüssig/sparsam, Expertenwerte), monitor: eigene Monitordaten – beides von einem
+// Admin unter Einstellungen › Anzeigen & Geräte gesetzt (geprüft in index.js), null = Automatisch bzw. Spieltisch-Maße
 export const listDevices = () =>
-  db.devices.map((d) => ({ id: d.id, name: d.name, kioskId: d.kioskId || null, createdAt: d.createdAt, lastSeen: d.lastSeen || null, approvedBy: d.approvedBy || null }));
+  db.devices.map((d) => ({ id: d.id, name: d.name, kioskId: d.kioskId || null, createdAt: d.createdAt, lastSeen: d.lastSeen || null, approvedBy: d.approvedBy || null, render: d.render || null, monitor: d.monitor || null }));
+
+/** Eine freigegebene Anzeige (oder null). */
+export function getDevice(id) {
+  const d = db.devices.find((x) => x.id === id);
+  return d ? { id: d.id, name: d.name, kioskId: d.kioskId || null, render: d.render || null, monitor: d.monitor || null } : null;
+}
+
+/** Darstellung und/oder Monitordaten einer Anzeige setzen (undefined = unverändert, null = entfernen). Werte geprüft. */
+export function setDeviceSetup(id, { render, monitor } = {}) {
+  const d = db.devices.find((x) => x.id === id);
+  if (!d) throw new Error('Gerät nicht gefunden.');
+  for (const [k, v] of [['render', render], ['monitor', monitor]]) {
+    if (v === undefined) continue;
+    if (v) d[k] = v;
+    else delete d[k];
+  }
+  save();
+  return getDevice(id);
+}
 
 export function renameDevice(id, name) {
   const d = db.devices.find((x) => x.id === id);
@@ -301,6 +322,7 @@ export function revokeDevice(id) {
   if (!d) throw new Error('Gerät nicht gefunden.');
   db.devices = db.devices.filter((x) => x !== d);
   db.sessions = db.sessions.filter((s) => !(s.kind === 'device' && s.subject === id));
+  if (d.kioskId && pendingKiosks().includes(d.kioskId)) db.pendingKiosks = pendingEntries().filter((x) => x.id !== d.kioskId);
   save();
   return d.kioskId || null;
 }
@@ -376,6 +398,9 @@ function deviceFor({ name, kioskId, actor }) {
     d = { id: newId(), name: cleanName(name) || 'Anzeige', kioskId: kioskId || undefined, createdAt: Date.now(), approvedBy: actor?.name || null };
     db.devices.push(d);
   } else if (cleanName(name)) d.name = cleanName(name);
+  // Freigegeben (auch per QR-Code): von der Liste aus der Zeit ohne Anmeldung streichen – wird die Freigabe später
+  // entzogen, braucht das Gerät wieder den QR-Code und taucht dort nicht wieder auf
+  if (kioskId && pendingKiosks().includes(kioskId)) db.pendingKiosks = pendingEntries().filter((x) => x.id !== kioskId);
   save();
   return d;
 }
@@ -394,8 +419,41 @@ export function pollPairing(pairId) {
 
 export const isKioskPaired = (kioskId) => db.devices.some((d) => d.kioskId === kioskId);
 
-/** Kiosk direkt freigeben (z.B. bestehende Kiosks beim Einschalten der Anmeldung). */
-export const pairKiosk = (kioskId, name) => deviceFor({ name, kioskId, actor: null });
+/** Kiosk direkt freigeben (vom Admin bestätigter Kiosk aus der Zeit ohne Anmeldung). actor: wer freigibt. */
+export const pairKiosk = (kioskId, name, actor = null) => deviceFor({ name, kioskId, actor });
+
+// Kiosks aus der Zeit ohne Anmeldung: Beim Anlegen des ersten Kontos werden sie nicht still freigegeben – solange alles
+// offen war, konnte sich jeder im Netz als „Kiosk“ eintragen. Der Server merkt sich, welche es waren; der erste Admin
+// bestätigt sie einmal (oder nicht – dann zeigen sie wie gewohnt ihren QR-Code).
+// Jeder Eintrag merkt sich den Hash des Geräteschlüssels, den der Kiosk beim Anlegen des Kontos hatte: Nur genau dieses
+// Gerät lässt sich so freigeben – ein Gerät, das sich später unter derselben ID mit anderem Schlüssel meldet, nicht.
+// (Einträge ohne Hash stammen aus einer Vorabversion und gelten nicht.)
+const pendingEntries = () =>
+  (db.pendingKiosks || []).map((e) => (typeof e === 'string' ? { id: e, keyHash: null } : e)).filter((e) => e && typeof e.id === 'string');
+/** IDs auf der Liste (unabhängig vom Schlüssel – für die Prüfung pendingFor). */
+export const pendingKiosks = () => pendingEntries().map((e) => e.id);
+/** Steht dieser Kiosk mit genau diesem Geräteschlüssel (Hash) auf der Liste? */
+export const pendingFor = (id, keyHash) => !!keyHash && pendingEntries().some((e) => e.id === id && e.keyHash === keyHash);
+/** Liste setzen: [{ id, keyHash }] */
+export function setPendingKiosks(list) {
+  const seen = new Set();
+  db.pendingKiosks = list
+    .filter((e) => e && typeof e.id === 'string' && typeof e.keyHash === 'string' && !seen.has(e.id) && seen.add(e.id))
+    .slice(0, 100)
+    .map((e) => ({ id: e.id, keyHash: e.keyHash }));
+  save();
+}
+export function dropPendingKiosk(id) {
+  if (!pendingKiosks().includes(id)) return false;
+  db.pendingKiosks = pendingEntries().filter((x) => x.id !== id);
+  save();
+  return true;
+}
+export function clearPendingKiosks() {
+  if (!db.pendingKiosks?.length) return;
+  db.pendingKiosks = [];
+  save();
+}
 
 // Einmal-Anmeldung für den Browser eines freigegebenen Kiosks (der Agent holt sie mit seinem Geräteschlüssel)
 const kioskTokens = new Map(); // Kiosk-ID → { tokenHash, created }

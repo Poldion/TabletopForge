@@ -1,7 +1,7 @@
 // Gruppe der Kampagne: die Spielercharaktere mit Porträt, Werten und Hintergrund. Gilt für die Schwierigkeit von
 // Encountern, für Zufallsbegegnungen und den Kampf (TP/RK). Jeder Charakter kann mit seiner Notiz in BasaltNotes
 // verknüpft sein – der Hintergrund kommt dann von dort und wird dort bearbeitet.
-import { h, fill, uid, bindInput, byOrder, fileUrl, uploadFiles, api, toast } from './util.js';
+import { h, fill, uid, bindInput, byOrder, fileUrl, uploadFiles, api, toast, confirm2 } from './util.js';
 import { figureImages } from './components.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
@@ -63,7 +63,7 @@ export function createPartyView({ sync, cid, go }) {
         'div',
         { style: { padding: '20px', maxWidth: '1000px' } },
         h('h2', icon('user'), tr(' Gruppe')),
-        h('p.muted', tr('Die Spielercharaktere dieser Kampagne. Stufe und Anzahl bestimmen die Schwierigkeit von Encountern und Zufallsbegegnungen, TP und RK übernimmt der Kampf.')),
+        h('p.muted', tr('Die Spielercharaktere dieser Kampagne. Stufe und Anzahl bestimmen die Schwierigkeit von Begegnungen und Zufallsbegegnungen, TP und RK übernimmt der Kampf.')),
         members().length
           ? h(
               'div.party-cards',
@@ -99,7 +99,7 @@ export function createPartyView({ sync, cid, go }) {
                 h('b.grow', icon('book'), ` ${n.title}`),
                 differs ? h('button.small', { title: tr('Name, Spieler:in, Volk, Klasse aus der Notiz übernehmen'), onclick: () => patch(m.id, wants) }, icon('download'), tr(' Angaben übernehmen')) : null,
                 h('a.btn.small', { href: n.url, target: '_blank', rel: 'noopener', title: tr('In BasaltNotes bearbeiten') }, icon('external'), tr(' In BasaltNotes öffnen')),
-                h('button.small', { title: tr('Verknüpfung lösen (die Notiz bleibt in BasaltNotes)'), onclick: () => confirm(tr('Verknüpfung mit „{title}“ lösen?', { title: n.title })) && patch(m.id, { basaltId: null, basaltVault: null }) }, icon('x')),
+                h('button.small', { title: tr('Verknüpfung lösen (die Notiz bleibt in BasaltNotes)'), onclick: async () => (await confirm2(tr('Verknüpfung mit „{title}“ lösen?', { title: n.title }), { ok: tr('Lösen') })) && patch(m.id, { basaltId: null, basaltVault: null }) }, icon('x')),
               ),
               n.images?.length
                 ? h(
@@ -189,7 +189,7 @@ export function createPartyView({ sync, cid, go }) {
             portrait ? h('img', { src: portrait, style: { width: '64px', height: '64px', objectFit: 'cover', borderRadius: '50%' } }) : null,
             h('h2.grow', { style: { margin: 0 } }, m.name || tr('Unbenannt')),
             portrait ? h('button', { onclick: () => (sync.merge(['display', 'player'], { mode: 'image', assetId: m.portraitAssetId, caption: m.name }), toast(tr('Porträt auf dem Spieler-Display'))) }, icon('image'), tr(' Spielern zeigen')) : null,
-            h('button.danger', { onclick: () => confirm(tr('„{name}“ aus der Gruppe entfernen?', { name: m.name || tr('Unbenannt') })) && (setMembers(members().filter((x) => x.id !== m.id)), go('party')) }, tr('Entfernen')),
+            h('button.danger', { onclick: async () => (await confirm2(tr('„{name}“ aus der Gruppe entfernen?', { name: m.name || tr('Unbenannt') }), { ok: tr('Entfernen'), danger: true })) && (setMembers(members().filter((x) => x.id !== m.id)), go('party')) }, tr('Entfernen')),
           ),
           figureImages(sync, cid, [[tr('Porträt'), m.portraitAssetId], [tr('Token'), m.tokenAssetId]], m.name),
           h('div.grid3', f(tr('Name'), inp('name')), f(tr('Spieler:in'), inp('player')), f(tr('Volk'), inp('race', { placeholder: tr('z.B. Halbelf') }))),

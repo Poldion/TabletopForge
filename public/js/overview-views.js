@@ -1,10 +1,15 @@
 // Übersichtsseiten der Ebenen: Kampagne (Startseite der Vorbereitung: erste Schritte, Weiterspielen, Abenteuer, Gruppe)
 // und Abenteuer (worum es geht, Sessions als Zeitleiste, Inhalte des Abenteuers).
-import { h, fill, uid, byOrder, sortBy, fileUrl, bindInput, prompt2 } from './util.js';
+import { h, fill, uid, byOrder, sortBy, fileUrl, bindInput, prompt2, api } from './util.js';
 import { icon } from './icons.js';
 import { tr, locale } from './i18n.js';
 import { statusLabel } from './components.js';
 import { inAdventure, SCOPED } from '../../shared/scope.js';
+import { DEFAULT_SETTINGS } from '../../shared/calibration.js';
+import { ai } from './ai.js';
+import { basalt } from './basalt.js';
+import { techAccess } from './tech-access.js';
+import { openSettings } from './settings-center.js';
 
 const sessionsOf = (st, advId) => sortBy(Object.values(st.sessions).filter((s) => s.adventureId === advId), (s) => s.order);
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(locale) : '');
@@ -19,7 +24,7 @@ export function newSession(sync, adventureId) {
 
 /** Neues Abenteuer anlegen (fragt nach dem Namen); liefert die ID oder null. */
 export async function newAdventure(sync) {
-  const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(sync.state.adventures).length + 1 }));
+  const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(sync.state.adventures).length + 1 }), { ok: tr('Anlegen') });
   if (!name) return null;
   const id = uid();
   sync.set(['adventures', id], { id, name, order: Date.now(), notes: '' });
@@ -35,6 +40,18 @@ const statusChip = (s, st) =>
 
 export function createCampaignOverview({ sync, cid, go, setAdventure, play }) {
   const S = () => sync.state;
+  // Für „Erste Schritte“: Spieltisch-Maße schon eingetragen? Dürfen hier Dienste eingerichtet werden (offen oder Admin)?
+  let tableSet = null;
+  let mayServices = true;
+  const loadExtras = (then) =>
+    Promise.all([
+      api('GET', '/api/settings')
+        .then((s) => (tableSet = Object.keys(DEFAULT_SETTINGS.table).some((k) => s?.table?.[k] !== DEFAULT_SETTINGS.table[k])))
+        .catch(() => {}),
+      techAccess()
+        .then((a) => (mayServices = a.admin))
+        .catch(() => {}),
+    ]).then(then);
   return function view() {
     const page = h('div.page');
     const el = h('div.scroll', { style: { width: '100%' } }, page);
@@ -57,6 +74,31 @@ export function createCampaignOverview({ sync, cid, go, setAdventure, play }) {
         [sessions.length > 0, tr('Erste Session planen'), tr('Im Abenteuer: Ablauf, Karten und Begegnungen für einen Spielabend.'), () => (advs[0] ? openAdventure(advs[0].id) : addAdventure())],
       ];
       const todo = steps.some(([done]) => !done);
+      // Weitere Schritte für den Spieltisch (gelten für alle Kampagnen) – halten die Karte nicht offen
+      const presence = sync.presence || {};
+      // Spielleitungen ohne Adminrecht richten keine Technik ein (Kiosk-Geräte, Spieltisch-Maße): nur Hinweis, ohne „Los“
+      const extras = [
+        [
+          presence.table > 0 || presence.player > 0,
+          tr('Anzeigen verbinden'),
+          mayServices
+            ? tr('Spieltisch und Spieler-Display: Adresse im Browser des TVs bzw. Tablets öffnen oder ein Kiosk-Gerät einrichten.')
+            : tr('Spieltisch und Spieler-Display: Adresse im Browser des TVs bzw. Tablets öffnen. Kiosk-Geräte richtet ein Admin ein.'),
+          () => go('screens'),
+        ],
+        [
+          tableSet !== false,
+          tr('Spieltisch-Maße eintragen'),
+          mayServices
+            ? tr('Auflösung und Größe des Bildschirms im Spieltisch, damit ein Feld genau 1 Zoll groß ist. Gilt für alle Kampagnen.')
+            : tr('Auflösung und Größe des Bildschirms im Spieltisch trägt ein Admin ein (gilt für alle Kampagnen).'),
+          // Einstellungen › Anzeigen & Geräte › Spieltisch-Maße (als Blatt über der Übersicht)
+          mayServices ? () => openSettings('displays', { sub: 'table' }) : null,
+        ],
+        [ai.text || ai.image || basalt.enabled, tr('Dienste einrichten (optional)'), mayServices ? tr('Sprachmodell, Bildgenerator und BasaltNotes – für Texte, Bilder und Notizen per KI.') : tr('Sprachmodell, Bildgenerator und BasaltNotes richtet ein Admin ein.'), mayServices ? () => openSettings('services') : null],
+      ];
+      const stepRow = ([done, title, hint, action], n) =>
+        h('div.step', { class: done ? 'done' : '' }, h('span.step-n', done ? icon('check') : String(n)), h('div.grow', h('b', title), h('div.small.muted', hint)), done || !action ? null : h('button.primary', { onclick: action }, tr('Los')));
 
       const portraitOf = (m) => (m.portraitAssetId && st.assets[m.portraitAssetId] ? fileUrl(cid, st.assets[m.portraitAssetId]) : '');
       fill(
@@ -67,9 +109,9 @@ export function createCampaignOverview({ sync, cid, go, setAdventure, play }) {
           ? h(
               'div.card.overview-steps',
               h('h3', tr('Erste Schritte')),
-              steps.map(([done, title, hint, action], i) =>
-                h('div.step', { class: done ? 'done' : '' }, h('span.step-n', done ? icon('check') : String(i + 1)), h('div.grow', h('b', title), h('div.small.muted', hint)), done ? null : h('button.primary', { onclick: action }, tr('Los'))),
-              ),
+              steps.map((step, i) => stepRow(step, i + 1)),
+              h('div.section-title', tr('Für den Spieltisch')),
+              extras.map((step, i) => stepRow(step, steps.length + i + 1)),
             )
           : null,
         active
@@ -108,6 +150,7 @@ export function createCampaignOverview({ sync, cid, go, setAdventure, play }) {
       );
     };
     render();
+    loadExtras(() => el.isConnected && render());
     return { el, refresh: (changed) => ['adventures', 'sessions', 'party', 'display', 'assets', 'name', 'description', '*'].some((k) => changed.has(k)) && render() };
   };
 }
@@ -136,7 +179,7 @@ export function createAdventureOverview({ sync, go, adventure, setAdventure, pla
         h(
           'div.row',
           h('h1.grow', { style: { margin: 0 } }, icon('flag'), ` ${a.name}`),
-          h('button.small', { title: tr('Umbenennen'), onclick: async () => { const name = await prompt2(tr('Abenteuer umbenennen'), a.name); if (name) sync.merge(['adventures', a.id], { name }); } }, icon('edit')),
+          h('button.small', { title: tr('Umbenennen'), onclick: async () => { const name = await prompt2(tr('Abenteuer umbenennen'), a.name, { ok: tr('Umbenennen') }); if (name) sync.merge(['adventures', a.id], { name }); } }, icon('edit')),
         ),
         notes,
         h('div.row', { style: { marginTop: '18px' } }, h('h2.grow', { style: { margin: 0 } }, icon('calendar'), tr(' Sessions')), h('button.primary', { onclick: () => go(`session/${newSession(sync, a.id)}`) }, icon('plus'), tr(' Neue Session'))),
@@ -162,8 +205,8 @@ export function createAdventureOverview({ sync, go, adventure, setAdventure, pla
             ['maps', 'map', tr('Karten'), n('maps')],
             ['assets', 'image', tr('Handouts & Bilder'), n('assets')],
             ['lore', 'book', tr('Lore'), n('lore')],
-            ['creatures', 'skull', tr('NSCs & Monster'), n('creatures')],
-            ['creatures/encounters', 'swords', tr('Encounter'), n('encounters')],
+            ['creatures', 'skull', tr('Kreaturen'), n('creatures')],
+            ['creatures/encounters', 'swords', tr('Begegnungen'), n('encounters')],
           ].map(([route, ic, label, count]) => h('button.overview-count', { onclick: () => go(route) }, icon(ic), h('b', String(count)), h('span.small', label))),
         ),
       );

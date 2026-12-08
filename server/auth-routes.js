@@ -5,9 +5,12 @@
 //  – Geräte dürfen nur lesen, was eine Anzeige braucht (Einstellungen, Bilder, Kiosk-Zuweisung, Ziel eines
 //    „folgt mir“-Links – der Link wählt nur die Kampagne, er ersetzt nie die Freigabe des Geräts)
 //  – Regelseite für Spieler (/regeln): offen; ihre Schnittstellen prüfen selbst den Gastcode (guest.js)
-//  – Benutzerverwaltung: nur Admins
+//  – Benutzerverwaltung, Dienste und Technik ändern: nur Admins (siehe ADMIN_ROUTES). Bedienen dürfen alle
+//    Spielleitungen: was Tisch und Spieler-Display zeigen, neu laden, LED-Stimmung, Testmuster, neuer Regel-Code.
+// Ohne Konto (offener Betrieb) ist alles offen; dann gelten nur die Herkunftsprüfung und die Prüfung des Hostnamens.
 import qrcode from 'qrcode-generator';
 import * as auth from './auth.js';
+import { createHostCheck, hostRejectedPage, hostRejectedText, parseTrustProxy, plainAddress, trustProxyWarning } from './network.js';
 
 const DISPLAY_PAGES = new Set(['table', 'player', 'kiosk']);
 const PUBLIC_PAGES = new Set(['login', 'pair', 'regeln']);
@@ -25,15 +28,50 @@ const isPublicApi = (req) =>
 // Nur für Admins: Benutzerverwaltung, Einstellungen der Dienste (Adressen, Schlüssel). Schrägstriche am Ende zählen
 // nicht – Express nimmt „/api/ai/config/“ wie „/api/ai/config“ an (die Routen prüfen zusätzlich selbst, index.js).
 export const ADMIN_PATHS = ['/api/ai/config', '/api/ai/test', '/api/basalt/config', '/api/basalt/test'];
-const adminOnly = (req) => {
+// Technik ändern (Entscheidung des Besitzers): Spieltisch-Maße, LED-Streifen einrichten und testen, Kiosk-Updates
+// hochladen/löschen, Kiosks entfernen, Regelseite an/aus und Wechselrhythmus, Anzeigen umbenennen/Freigabe entziehen,
+// in der offenen Phase gemeldete Kiosks freigeben. Einzelne Felder (Kiosk-Netz, WLAN, Browser, Monitor, Name) und der
+// Befehl „update“ prüft die Route selbst (index.js); Anzeigen freigeben prüft /api/auth/pair/approve.
+export const ADMIN_ROUTES = [
+  ['PUT', /^\/api\/settings$/],
+  ['PUT', /^\/api\/wled$/],
+  ['GET', /^\/api\/wled\/test$/],
+  ['POST', /^\/api\/kiosk-updates$/],
+  ['DELETE', /^\/api\/kiosk-updates\/[^/]+$/],
+  ['DELETE', /^\/api\/kiosks\/[^/]+$/],
+  ['*', /^\/api\/kiosks-pending(\/[^/]+)?$/],
+  ['PUT', /^\/api\/rules-access$/],
+  ['PUT', /^\/api\/devices\/[^/]+$/],
+  ['DELETE', /^\/api\/devices\/[^/]+$/],
+  // Darstellung und Monitordaten einer freigegebenen Anzeige (Einstellungen › Anzeigen & Geräte)
+  ['PUT', /^\/api\/devices\/[^/]+\/setup$/],
+  // Einstellungen › System: Serverwerte (Datenordner, Proxy, Hostnamen) nur für Admins
+  ['GET', /^\/api\/system\/info$/],
+];
+export const adminOnly = (req) => {
   const p = req.path.replace(/\/+$/, '');
-  return p.startsWith('/api/users') || ADMIN_PATHS.includes(p);
+  return p.startsWith('/api/users') || ADMIN_PATHS.includes(p) || ADMIN_ROUTES.some(([m, re]) => (m === '*' || m === req.method) && re.test(p));
 };
 
-// Was gekoppelte Anzeigen lesen dürfen (/api/follow/t/…: welche Kampagne ein „folgt mir“-Link gerade zeigt)
+// Prüfung des Hostnamens im offenen Betrieb (gegen DNS-Rebinding, siehe network.js)
+const hostAllowed = createHostCheck({ warn: true });
+// Der Kiosk-Agent (kein Browser, schickt keinen Origin) meldet sich unter der Adresse, die auf dem Gerät eingetragen ist –
+// Lebenszeichen und Update-Download dürfen deshalb nicht am Hostnamen scheitern (sonst wechselt er in den Einrichtungsmodus)
+const isKioskAgent = (req) =>
+  !req.get('origin') && ((req.method === 'POST' && req.path === '/api/kiosks/heartbeat') || (req.method === 'GET' && /^\/api\/kiosk-updates\/[^/]+\/download$/.test(req.path)));
+const warnedHosts = new Set();
+function warnHost(host) {
+  const name = String(host || '').slice(0, 100);
+  if (warnedHosts.has(name) || warnedHosts.size >= 20) return;
+  warnedHosts.add(name);
+  console.warn(`Rejected a request for the host name "${name}": no account is set up yet, so only local names are accepted. Add it to ALLOWED_HOSTS (or set PUBLIC_URL) if this is a name of your own – or set up an account.`);
+}
+
+// Was gekoppelte Anzeigen lesen dürfen (/api/follow/t/…: welche Kampagne ein „folgt mir“-Link gerade zeigt;
+// /api/devices/me: eigene Darstellung und Monitordaten)
 const deviceAllowed = (req) =>
   (req.method === 'GET' || req.method === 'HEAD') &&
-  (req.path === '/api/settings' || /^\/api\/kiosks\/[^/]+\/display$/.test(req.path) || /^\/api\/follow\/t\/[^/]+$/.test(req.path) || req.path.startsWith('/files/'));
+  (req.path === '/api/settings' || req.path === '/api/devices/me' || /^\/api\/kiosks\/[^/]+\/display$/.test(req.path) || /^\/api\/follow\/t\/[^/]+$/.test(req.path) || req.path.startsWith('/files/'));
 
 const pageName = (p) => (p === '/' ? 'index' : p.replace(/^\//, '').replace(/\.html$/, ''));
 const loginKey = (req, name) => `${req.ip}|${String(name || '').toLowerCase()}`;
@@ -53,11 +91,48 @@ const errMsg = (err) => (err instanceof Error ? err.message : String(err));
 
 /**
  * Anmeldung einbauen. Muss vor den statischen Dateien und allen anderen Routen stehen.
- * hooks.kiosks: Kiosk-Verwaltung (für Freigaben), hooks.onChange(): Oberflächen über Änderungen informieren.
+ * hooks.kiosks: Kiosk-Verwaltung (für Freigaben), hooks.onChange(): Oberflächen über Änderungen informieren,
+ * hooks.devicePresence(): Map Geräte-ID → { online, shows } (welche Anzeige gerade verbunden ist und was sie zeigt).
  */
-export function installAuth(app, { kiosks, onChange = () => {} }) {
-  // Hinter einem Reverse-Proxy (HTTPS im Internet): dessen Angaben zu Protokoll und Absender-IP nutzen
-  app.set('trust proxy', process.env.TRUST_PROXY ?? 'loopback, linklocal, uniquelocal');
+export function installAuth(app, { kiosks, onChange = () => {}, devicePresence = () => new Map() }) {
+  // Hinter einem Reverse-Proxy (HTTPS im Internet): dessen Angaben zu Protokoll und Absender-IP nutzen – aber nur, wenn
+  // er eingetragen ist (TRUST_PROXY). Sonst könnte jeder im Netz mit erfundenem X-Forwarded-For die Bremse gegen das
+  // Durchprobieren von Passwörtern und Gastcodes umgehen. Ohne Eintrag gilt nur ein Proxy auf demselben Rechner.
+  try {
+    app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+    const warning = trustProxyWarning(process.env.TRUST_PROXY);
+    if (warning) console.warn(warning);
+  } catch (err) {
+    console.error(`TRUST_PROXY="${process.env.TRUST_PROXY}" is not valid (${err.message}) – trusting only a proxy on this machine (loopback).`);
+    app.set('trust proxy', 'loopback');
+  }
+  let proxyWarned = false;
+  app.use((req, res, next) => {
+    const hd = req.headers;
+    if (!proxyWarned && (hd['x-forwarded-for'] || hd['x-forwarded-proto'] || hd['x-forwarded-host'])) {
+      const from = req.socket?.remoteAddress || '';
+      if (!app.get('trust proxy fn')(from, 0)) {
+        proxyWarned = true;
+        const addr = plainAddress(from);
+        console.warn(`Ignoring X-Forwarded-For/-Proto headers from ${addr}: that address is not a trusted proxy, so login rate limits use ${addr} itself and HTTPS is not detected behind it. Set TRUST_PROXY=${addr} if this is your reverse proxy (and PUBLIC_URL if QR codes show the wrong address).`);
+      }
+    }
+    next();
+  });
+
+  // Offener Betrieb: nur bekannte Hostnamen (DNS-Rebinding). Mit Konto entfällt die Prüfung.
+  app.use((req, res, next) => {
+    if (auth.active() || hostAllowed(req.headers.host) || isKioskAgent(req)) return next();
+    warnHost(req.headers.host);
+    const [en, de] = hostRejectedText(req.headers.host);
+    res.status(403).set('X-Content-Type-Options', 'nosniff').set('Cache-Control', 'no-store');
+    if (/^\/(api|files)\//i.test(req.path)) return res.json({ error: `${en}\n\n${de}` });
+    // Seiten im Browser (Accept: text/html): kleine HTML-Seite in der Sprache des Browsers (Englisch, wenn er keine
+    // nennt); alles andere (Skripte, Stile, Werkzeuge): nur Text
+    if (!/text\/html/i.test(req.get('accept') || '')) return res.type('text/plain; charset=utf-8').send(`${en}\n\n${de}\n`);
+    const lang = req.get('accept-language') && req.acceptsLanguages('en', 'de') === 'de' ? 'de' : 'en';
+    res.set('Vary', 'Accept, Accept-Language').type('html').send(hostRejectedPage(req.headers.host, lang));
+  });
 
   app.use((req, res, next) => {
     req.auth = auth.resolve(auth.tokenFromCookie(req.headers.cookie));
@@ -197,6 +272,8 @@ export function installAuth(app, { kiosks, onChange = () => {} }) {
 
   app.post('/api/auth/pair/approve', (req, res) => {
     if (req.auth?.kind !== 'user') return fail(res, 401, 'Bitte anmelden.');
+    // Geräte freigeben ist Technik: nur Admins (Spielleitungen sehen den Code, bitten aber einen Admin)
+    if (req.auth.role !== 'admin') return fail(res, 403, 'Nur Admins können Anzeigen freigeben.');
     try {
       const d = auth.approvePairing(req.body?.code, req.body?.name, req.auth);
       onChange();
@@ -246,8 +323,14 @@ export function installAuth(app, { kiosks, onChange = () => {} }) {
     }
   });
 
-  app.get('/api/devices', (req, res) => res.json(auth.listDevices()));
-  app.put('/api/devices/:id', (req, res) => {
+  // Freigegebene Anzeigen: alle Spielleitungen sehen die Liste, umbenennen und Freigabe entziehen nur Admins
+  // (Wächter und hier an der Route; ohne Konten gelten alle als Admin)
+  const adminRoute = (req, res, next) => (req.auth?.role === 'admin' ? next() : fail(res, 403, 'Nur für Admins.'));
+  app.get('/api/devices', (req, res) => {
+    const live = devicePresence();
+    res.json(auth.listDevices().map((d) => ({ ...d, online: !!live.get(d.id)?.online, shows: live.get(d.id)?.shows || [] })));
+  });
+  app.put('/api/devices/:id', adminRoute, (req, res) => {
     try {
       auth.renameDevice(req.params.id, req.body?.name);
       onChange();
@@ -256,7 +339,7 @@ export function installAuth(app, { kiosks, onChange = () => {} }) {
       fail(res, 400, errMsg(err));
     }
   });
-  app.delete('/api/devices/:id', (req, res) => {
+  app.delete('/api/devices/:id', adminRoute, (req, res) => {
     try {
       auth.revokeDevice(req.params.id);
       onChange();
@@ -276,6 +359,7 @@ function approveUrl(req, code) {
 /**
  * Socket.IO: nur angemeldete Personen und gekoppelte Geräte; Herkunft muss passen – auch ohne Konten, sonst könnte
  * jede fremde Webseite im Browser per WebSocket Kampagnen lesen und ändern. (Agenten ohne Browser senden keinen Origin.)
+ * Ohne Konten zusätzlich nur bekannte Hostnamen (DNS-Rebinding, wie bei HTTP).
  */
 export function socketAuth(socket, next) {
   let a = null;
@@ -283,6 +367,10 @@ export function socketAuth(socket, next) {
     const h = socket.handshake.headers;
     a = auth.resolve(auth.tokenFromCookie(h.cookie));
     if (a && h.origin && new URL(h.origin).host !== h.host) a = null;
+    if (a?.kind === 'open' && !hostAllowed(h.host)) {
+      warnHost(h.host);
+      a = null;
+    }
   } catch {
     a = null; // Unsinniger Origin oder Cookie: ablehnen, nie den Server mitreißen (Socket.IO fängt hier keine Ausnahmen)
   }

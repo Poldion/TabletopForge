@@ -2,7 +2,7 @@
 import { $, $$, fileUrl, markdown, preloadImage } from './util.js';
 import { Sync, touches } from './sync.js';
 import { MapRenderer } from './maprender.js';
-import { setupDisplayChrome, connectionBadge, displayCampaign, connectDisplay } from './display.js';
+import { setupDisplayChrome, connectionBadge, displayCampaign, connectDisplay, loadDeviceSetup, displayRender } from './display.js';
 import { followCampaignLanguage } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
 
@@ -19,7 +19,13 @@ sync.on(() => useCampaignUnits(sync.state));
 sync.on(() => followCampaignLanguage(sync.state.display));
 connectionBadge(sync);
 
-const renderer = new MapRenderer($('#mapCanvas'), { mode: 'player', campaignId, getState: () => sync.state });
+// Darstellung je Gerät (Kiosk, freigegebene Anzeige oder dieser Browser; Adressparameter haben Vorrang). Ohne eigene
+// Werte wie bisher: sparsam (30 Bilder/s) und voll belebt.
+const look = displayRender(await loadDeviceSetup(), { page: 'player' });
+const renderer = new MapRenderer($('#mapCanvas'), { mode: 'player', campaignId, getState: () => sync.state, performance: look.perf, lean: look.lean, renderScale: look.scale });
+if (look.maxFps !== null) renderer.maxFps = look.maxFps;
+// Zum Nachsehen (Entwicklerwerkzeuge, Prüfung): welche Darstellung gilt
+Object.assign(document.body.dataset, { perf: look.perf, anim: look.anim });
 
 let lastKey = '';
 

@@ -4,25 +4,25 @@ import { tr } from './i18n.js';
 import { convert } from './units-ui.js';
 
 /**
- * Zustände. short = Kürzel für die Marke am Token, color = Markenfarbe, incap = macht kampfunfähig
+ * Zustände (name in der Sprache der Oberfläche – gespeichert wird immer nur der Schlüssel). short = Kürzel für die Marke am Token, color = Markenfarbe, incap = macht kampfunfähig
  * (beendet u.a. Konzentration), rules = Kurzfassung der Auswirkungen.
  */
 export const CONDITIONS = {
-  blinded: { name: 'Blind', short: tr('Bl'), color: '#607d8b', rules: [tr('Sieht nichts – Proben, die Sicht erfordern, scheitern'), tr('Angriffe gegen ihn mit Vorteil, seine Angriffe mit Nachteil')] },
-  charmed: { name: 'Bezaubert', short: tr('Bz'), color: '#e91e63', rules: [tr('Kann den Bezauberer nicht angreifen oder schädlich zum Ziel nehmen'), tr('Bezauberer hat Vorteil bei sozialen Proben gegen ihn')] },
-  deafened: { name: 'Taub', short: tr('Ta'), color: '#78909c', rules: [tr('Hört nichts – Proben, die Gehör erfordern, scheitern')] },
-  frightened: { name: 'Verängstigt', short: tr('Va'), color: '#9c27b0', rules: [tr('Nachteil auf Proben und Angriffe, solange die Quelle der Angst in Sicht ist'), tr('Kann sich der Quelle nicht freiwillig nähern')] },
-  grappled: { name: 'Gepackt', short: tr('Gp'), color: '#8d6e63', rules: [tr('Bewegungsrate 0'), tr('Endet, wenn der Packende kampfunfähig ist oder aus der Reichweite gebracht wird')] },
-  incapacitated: { name: 'Kampfunfähig', short: tr('Ku'), color: '#ff7043', incap: true, rules: [tr('Keine Aktionen und keine Reaktionen')] },
-  invisible: { name: 'Unsichtbar', short: tr('Us'), color: '#4dd0e1', rules: [tr('Ohne besondere Sinne nicht zu sehen (gilt als schwer verborgen)'), tr('Seine Angriffe mit Vorteil, Angriffe gegen ihn mit Nachteil')] },
-  paralyzed: { name: 'Gelähmt', short: tr('Gl'), color: '#fdd835', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen oder sprechen'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil – Treffer aus bis zu 1,5 m sind kritisch')] },
-  petrified: { name: 'Versteinert', short: tr('Vs'), color: '#9e9e9e', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen oder sprechen, nimmt nichts wahr'), tr('ST- und GE-Rettungswürfe scheitern, Angriffe gegen ihn mit Vorteil'), tr('Resistenz gegen jeden Schaden, immun gegen Gift und Krankheit')] },
-  poisoned: { name: 'Vergiftet', short: tr('Vg'), color: '#7cb342', rules: [tr('Nachteil auf Angriffe und Attributsproben')] },
-  prone: { name: 'Liegend', short: tr('Li'), color: '#a1887f', rules: [tr('Kann nur kriechen; Aufstehen kostet die halbe Bewegungsrate'), tr('Seine Angriffe mit Nachteil'), tr('Angriffe gegen ihn aus bis zu 1,5 m mit Vorteil, sonst mit Nachteil')] },
-  restrained: { name: 'Festgesetzt', short: tr('Fs'), color: '#6d4c41', rules: [tr('Bewegungsrate 0'), tr('Angriffe gegen ihn mit Vorteil, seine Angriffe mit Nachteil'), tr('Nachteil auf GE-Rettungswürfe')] },
-  stunned: { name: 'Betäubt', short: tr('Bt'), color: '#ffb300', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen, spricht nur stockend'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil')] },
-  unconscious: { name: 'Bewusstlos', short: tr('Bw'), color: '#d32f2f', incap: true, rules: [tr('Kampfunfähig, bewegt sich nicht, nimmt nichts wahr, lässt fallen, was er hält, liegt am Boden'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil – Treffer aus bis zu 1,5 m sind kritisch')] },
-  exhaustion: { name: 'Erschöpfung', short: 'E', color: '#5c6bc0', levels: true, rules: [] },
+  blinded: { name: tr('Blind'), short: tr('Bl'), color: '#607d8b', rules: [tr('Sieht nichts – Proben, die Sicht erfordern, scheitern'), tr('Angriffe gegen ihn mit Vorteil, seine Angriffe mit Nachteil')] },
+  charmed: { name: tr('Bezaubert'), short: tr('Bz'), color: '#e91e63', rules: [tr('Kann den Bezauberer nicht angreifen oder schädlich zum Ziel nehmen'), tr('Bezauberer hat Vorteil bei sozialen Proben gegen ihn')] },
+  deafened: { name: tr('Taub'), short: tr('Ta'), color: '#78909c', rules: [tr('Hört nichts – Proben, die Gehör erfordern, scheitern')] },
+  frightened: { name: tr('Verängstigt'), short: tr('Va'), color: '#9c27b0', rules: [tr('Nachteil auf Proben und Angriffe, solange die Quelle der Angst in Sicht ist'), tr('Kann sich der Quelle nicht freiwillig nähern')] },
+  grappled: { name: tr('Gepackt'), short: tr('Gp'), color: '#8d6e63', rules: [tr('Bewegungsrate 0'), tr('Endet, wenn der Packende kampfunfähig ist oder aus der Reichweite gebracht wird')] },
+  incapacitated: { name: tr('Kampfunfähig'), short: tr('Ku'), color: '#ff7043', incap: true, rules: [tr('Keine Aktionen und keine Reaktionen')] },
+  invisible: { name: tr('Unsichtbar'), short: tr('Us'), color: '#4dd0e1', rules: [tr('Ohne besondere Sinne nicht zu sehen (gilt als schwer verborgen)'), tr('Seine Angriffe mit Vorteil, Angriffe gegen ihn mit Nachteil')] },
+  paralyzed: { name: tr('Gelähmt'), short: tr('Gl'), color: '#fdd835', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen oder sprechen'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil – Treffer aus bis zu 1,5 m sind kritisch')] },
+  petrified: { name: tr('Versteinert'), short: tr('Vs'), color: '#9e9e9e', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen oder sprechen, nimmt nichts wahr'), tr('ST- und GE-Rettungswürfe scheitern, Angriffe gegen ihn mit Vorteil'), tr('Resistenz gegen jeden Schaden, immun gegen Gift und Krankheit')] },
+  poisoned: { name: tr('Vergiftet'), short: tr('Vg'), color: '#7cb342', rules: [tr('Nachteil auf Angriffe und Attributsproben')] },
+  prone: { name: tr('Liegend'), short: tr('Li'), color: '#a1887f', rules: [tr('Kann nur kriechen; Aufstehen kostet die halbe Bewegungsrate'), tr('Seine Angriffe mit Nachteil'), tr('Angriffe gegen ihn aus bis zu 1,5 m mit Vorteil, sonst mit Nachteil')] },
+  restrained: { name: tr('Festgesetzt'), short: tr('Fs'), color: '#6d4c41', rules: [tr('Bewegungsrate 0'), tr('Angriffe gegen ihn mit Vorteil, seine Angriffe mit Nachteil'), tr('Nachteil auf GE-Rettungswürfe')] },
+  stunned: { name: tr('Betäubt'), short: tr('Bt'), color: '#ffb300', incap: true, rules: [tr('Kampfunfähig, kann sich nicht bewegen, spricht nur stockend'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil')] },
+  unconscious: { name: tr('Bewusstlos'), short: tr('Bw'), color: '#d32f2f', incap: true, rules: [tr('Kampfunfähig, bewegt sich nicht, nimmt nichts wahr, lässt fallen, was er hält, liegt am Boden'), tr('ST- und GE-Rettungswürfe scheitern automatisch'), tr('Angriffe gegen ihn mit Vorteil – Treffer aus bis zu 1,5 m sind kritisch')] },
+  exhaustion: { name: tr('Erschöpfung'), short: 'E', color: '#5c6bc0', levels: true, rules: [] },
 };
 
 /** Erschöpfungsstufen (wirken zusammen mit allen niedrigeren Stufen). */
@@ -57,19 +57,19 @@ const abilityFromWord = (w) => Object.entries(ABILITY_WORDS).find(([, words]) =>
 
 /** Schadensarten mit deutschen und englischen Bezeichnungen. */
 export const DAMAGE_TYPES = {
-  slashing: { name: 'Hieb', words: ['slashing', 'hieb', 'hiebschaden'] },
-  piercing: { name: 'Stich', words: ['piercing', 'stich', 'stichschaden'] },
-  bludgeoning: { name: 'Wucht', words: ['bludgeoning', 'wucht', 'wuchtschaden'] },
-  fire: { name: 'Feuer', words: ['fire', 'feuer', 'feuerschaden'] },
-  cold: { name: 'Kälte', words: ['cold', 'kälte', 'kälteschaden'] },
-  lightning: { name: 'Blitz', words: ['lightning', 'blitz', 'blitzschaden'] },
-  thunder: { name: 'Schall', words: ['thunder', 'schall', 'schallschaden', 'donner', 'donnerschaden'] },
-  acid: { name: 'Säure', words: ['acid', 'säure', 'säureschaden'] },
-  poison: { name: 'Gift', words: ['poison', 'gift', 'giftschaden'] },
-  necrotic: { name: 'Nekrotisch', words: ['necrotic', 'nekrotisch', 'nekrotischer', 'nekrotischen', 'nekrotischschaden'] },
-  radiant: { name: 'Gleißend', words: ['radiant', 'gleißend', 'gleißender', 'gleißenden', 'gleißendschaden', 'strahlend', 'strahlender'] },
-  psychic: { name: 'Psychisch', words: ['psychic', 'psychisch', 'psychischer', 'psychischen', 'psychischschaden'] },
-  force: { name: 'Energie', words: ['force', 'energie', 'energieschaden', 'kraft', 'kraftschaden'] },
+  slashing: { name: tr('Hieb'), words: ['slashing', 'hieb', 'hiebschaden'] },
+  piercing: { name: tr('Stich'), words: ['piercing', 'stich', 'stichschaden'] },
+  bludgeoning: { name: tr('Wucht'), words: ['bludgeoning', 'wucht', 'wuchtschaden'] },
+  fire: { name: tr('Feuer'), words: ['fire', 'feuer', 'feuerschaden'] },
+  cold: { name: tr('Kälte'), words: ['cold', 'kälte', 'kälteschaden'] },
+  lightning: { name: tr('Blitz'), words: ['lightning', 'blitz', 'blitzschaden'] },
+  thunder: { name: tr('Schall'), words: ['thunder', 'schall', 'schallschaden', 'donner', 'donnerschaden'] },
+  acid: { name: tr('Säure'), words: ['acid', 'säure', 'säureschaden'] },
+  poison: { name: tr('Gift'), words: ['poison', 'gift', 'giftschaden'] },
+  necrotic: { name: tr('Nekrotisch'), words: ['necrotic', 'nekrotisch', 'nekrotischer', 'nekrotischen', 'nekrotischschaden'] },
+  radiant: { name: tr('Gleißend'), words: ['radiant', 'gleißend', 'gleißender', 'gleißenden', 'gleißendschaden', 'strahlend', 'strahlender'] },
+  psychic: { name: tr('Psychisch'), words: ['psychic', 'psychisch', 'psychischer', 'psychischen', 'psychischschaden'] },
+  force: { name: tr('Energie'), words: ['force', 'energie', 'energieschaden', 'kraft', 'kraftschaden'] },
 };
 const PHYSICAL = ['slashing', 'piercing', 'bludgeoning'];
 

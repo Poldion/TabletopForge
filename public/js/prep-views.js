@@ -1,21 +1,18 @@
 // Verwaltungsansichten der Kampagne (Kampagne, Sessions, Karten, Handouts, Lore).
 // Werden in der App-Oberfläche (dm.html) als Bereiche der Seitennavigation angezeigt.
-import { $$, h, clear, fill, uid, bindInput, byOrder, sortBy, markdown, fileUrl, getImage, api, toast, prompt2 } from './util.js';
+import { $$, h, clear, fill, uid, bindInput, byOrder, sortBy, markdown, fileUrl, getImage, api, toast, prompt2, confirm2 } from './util.js';
 import { MapRenderer, gridOf } from './maprender.js';
 import { Viewport } from './viewport.js';
-import { thumb, dropzone, newMap, MAP_KINDS, statusLabel, isHandout, characterImageIds } from './components.js';
+import { thumb, dropzone, newMap, MAP_KINDS, statusLabel, isHandout, characterImageIds, mapImageIds } from './components.js';
 import { icon } from './icons.js';
-import { tr, lang, LANGUAGES, languageSelect, locale } from './i18n.js';
-import { UNIT_SYSTEMS, unitsOf } from '../../shared/units.js';
+import { tr, locale } from './i18n.js';
 import { t } from './i18n.js';
-import { distIn, distFrom, unitLabel } from './units-ui.js';
-import { isHex, hexFromRect, hexCount } from './hexgrid.js';
-import { fmtMiles } from './travel.js';
+import { isHex, hexFromRect } from './hexgrid.js';
 import { ai, aiTextButton, aiImageButton, mergeText } from './ai.js';
-import { basalt, basaltVault } from './basalt.js';
+import { basalt } from './basalt.js';
 import { inScope, adventureChips, addFromCampaign, scope } from './scope-ui.js';
 import { membershipOp } from '../../shared/scope.js';
-import { followLinks } from './screens.js';
+import { mapSettings } from './map-settings.js';
 
 /**
  * @param {{ sync: import('./sync.js').Sync, cid: string, go: (route: string) => void, play: (opts?: { mapId?: string, sessionId?: string }) => void }} ctx
@@ -79,109 +76,13 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
   // --- Ansichten ---------------------------------------------------------------
 
   const views = {
-    campaign() {
-      // Sprache: dieses Gerät (je Person) und die Anzeigen der Kampagne; Einheiten gelten für die ganze Kampagne
-      const languageCard = () => {
-        const st = S();
-        const displayLang = h(
-          'select',
-          { onchange: (e) => sync.set(['display', 'lang'], e.target.value || null) },
-          h('option', { value: '' }, tr('wie die Spielleitung ({x})', { x: LANGUAGES[lang] })),
-          ...Object.entries(LANGUAGES).map(([k, l]) => h('option', { value: k, selected: st.display?.lang === k }, l)),
-        );
-        const units = h(
-          'select',
-          { onchange: (e) => sync.set(['units'], e.target.value) },
-          ...Object.entries(UNIT_SYSTEMS).map(([k, l]) => h('option', { value: k, selected: unitsOf(st, st.display?.lang || 'de') === k }, tr(l))),
-        );
-        return h(
-          'div.card',
-          { style: { marginTop: '14px' } },
-          h('h3', tr('Sprache & Einheiten')),
-          h('div.grid3',
-            field(tr('Sprache auf diesem Gerät'), languageSelect(h)),
-            field(tr('Sprache für Spieltisch & Spieler-Display'), displayLang),
-            field(tr('Einheiten'), units),
-          ),
-          h('p.small.muted', tr('Die eigene Sprache wählt jede Person für ihr Gerät. Einheiten: metrisch rechnet nach den deutschen Regelwerken (1 Feld = 1,5 m, 1 Meile = 1,5 km, 1 Pfund = 0,5 kg); gespeichert wird intern immer in Fuß, ein Wechsel ändert keine Daten.')),
-        );
-      };
-      // Vault und Kampagne in BasaltNotes (für Charaktere und Hintergründe); ohne Auswahl Standard-Vault bzw. gleichnamig
-      const basaltCard = () => {
-        const setB = (v) => sync.set(['basalt'], { ...(S().basalt || {}), ...v });
-        const sel = h('select', { onchange: (e) => setB({ campaign: e.target.value || null }) });
-        const hint = h('p.small.muted', tr('Lädt aus BasaltNotes …'));
-        const loadCampaigns = () => {
-          fill(sel, h('option', { value: '' }, tr('gleichnamig („{name}“)', { name: S().name })));
-          api('GET', `/api/basalt/campaigns?vault=${encodeURIComponent(basaltVault(S()))}`)
-            .then((list) => {
-              const cur = S().basalt?.campaign;
-              sel.append(...list.map((c) => h('option', { value: c.title, selected: c.title === cur }, c.title)));
-              if (cur && !list.some((c) => c.title === cur)) sel.append(h('option', { value: cur, selected: true }, cur));
-              hint.textContent = list.length ? tr('Charaktere der Gruppe lassen sich mit ihren Notizen in dieser Kampagne verknüpfen.') : tr('In diesem Vault gibt es noch keine Kampagnen.');
-            })
-            .catch((err) => (hint.textContent = err.message));
-        };
-        // Vault wechseln: Kampagnenauswahl zurücksetzen (die alte gibt es dort meist nicht)
-        const vaultSel = h('select', { onchange: (e) => (setB({ vault: e.target.value || null, campaign: null }), loadCampaigns()) }, h('option', { value: '' }, tr('Standard („{vault}“)', { vault: basalt.vault })));
-        api('GET', '/api/basalt/vaults')
-          .then((list) => {
-            const cur = S().basalt?.vault;
-            vaultSel.append(...list.map((v) => h('option', { value: v.id, selected: v.id === cur }, v.name === v.id ? v.id : `${v.name} (${v.id})`)));
-            if (cur && !list.some((v) => v.id === cur)) vaultSel.append(h('option', { value: cur, selected: true }, cur));
-          })
-          .catch((err) => (hint.textContent = err.message));
-        loadCampaigns();
-        return h('div.card', { style: { marginTop: '14px' } }, h('h3', icon('book'), tr(' BasaltNotes')), h('div.grid2', field(tr('Vault'), vaultSel), field(tr('Kampagne in BasaltNotes'), sel)), hint);
-      };
-      const name = h('input', { maxlength: 120 });
-      const desc = h('textarea', { rows: 4 });
-      const stats = h('div.small');
-      const refreshers = [
-        bindInput(name, () => S().name, (v) => sync.set(['name'], v.trim() || 'Unbenannt')),
-        bindInput(desc, () => S().description, (v) => sync.set(['description'], v)),
-      ];
-      const refresh = () => {
-        refreshers.forEach((f) => f());
-        const st = S();
-        stats.textContent = tr('{length} Abenteuer · {length2} Sessions · {length3} Karten · {length4} Dateien · {length5} Lore-Einträge', { length: Object.keys(st.adventures).length, length2: Object.keys(st.sessions).length, length3: Object.keys(st.maps).length, length4: Object.keys(st.assets).length, length5: Object.keys(st.lore).length });
-      };
-      const el = h(
-        'div.scroll',
-        { style: { width: '100%' } },
-        h(
-          'div.page',
-          h('div.card', h('h2', tr('Kampagne')), field(tr('Name'), name), field(tr('Beschreibung / Pitch'), desc), h('div.section-title', tr('Umfang')), stats),
-          languageCard(),
-          basalt.enabled ? basaltCard() : null,
-          h(
-            'div.card',
-            { style: { marginTop: '14px' } },
-            h('h3', tr('Anzeigen verbinden')),
-            h('p.muted.small', tr('Öffne diese Adressen auf den jeweiligen Geräten im lokalen Netzwerk (z.B. im Browser des TVs oder eines angeschlossenen Mini-PCs):')),
-            ...[
-              [tr('Spielleitung (Laptop/Tablet)'), `/dm.html?c=${cid}`],
-              [tr('Spieltisch (liegender TV)'), `/table.html?c=${cid}`],
-              [tr('Spieler-Display'), `/player.html?c=${cid}`],
-            ].map(([label, path]) => h('div.row', h('span', { style: { width: '220px' } }, label), h('a', { href: path, target: '_blank' }, location.origin + path))),
-            // Zeigen immer die Kampagne, die du gerade offen hast (QR-Code und „Neue Links“ unter Bildschirme)
-            followLinks({ compact: true }),
-            h('div.section-title', tr('Sicherung')),
-            h('a.btn', { href: `/api/campaigns/${cid}`, download: `${S().name}.json` }, tr('Kampagnendaten als JSON herunterladen')),
-          ),
-        ),
-      );
-      refresh();
-      return { el, refresh };
-    },
-
     sessions(selectedId, { solo = false } = {}) {
       const tree = h('div.tree');
       const editorBox = h('section');
       let editor = null;
 
       const addAdventure = async () => {
-        const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(S().adventures).length + 1 }));
+        const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(S().adventures).length + 1 }), { ok: tr('Anlegen') });
         if (!name) return;
         const id = uid();
         sync.set(['adventures', id], { id, name, order: Date.now(), notes: '' });
@@ -231,7 +132,7 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
                   {
                     title: tr('Umbenennen'),
                     onclick: async () => {
-                      const name = await prompt2(tr('Abenteuer umbenennen'), adv.name);
+                      const name = await prompt2(tr('Abenteuer umbenennen'), adv.name, { ok: tr('Umbenennen') });
                       if (name) sync.merge(['adventures', adv.id], { name });
                     },
                   },
@@ -241,8 +142,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
                   'button.small',
                   {
                     title: tr('Löschen'),
-                    onclick: () => {
-                      if (!confirm(tr('Abenteuer „{name}“ samt {length} Sessions löschen?', { name: adv.name, length: sessions.length }))) return;
+                    onclick: async () => {
+                      if (!(await confirm2(tr('Abenteuer „{name}“ samt {length} Sessions löschen?', { name: adv.name, length: sessions.length }), { ok: tr('Löschen'), danger: true }))) return;
                       sync.do([...sessions.map((s) => ({ t: 'del', p: ['sessions', s.id] })), { t: 'del', p: ['adventures', adv.id] }]);
                     },
                   },
@@ -317,7 +218,7 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
           if (!mapsBox.children.length) mapsBox.append(h('p.muted.small', tr('Noch keine Karten angelegt.')));
 
           clear(assetsBox);
-          const mapAssets = new Set(Object.values(S().maps).map((m) => m.assetId));
+          const mapAssets = mapImageIds(S()); // auch Stockwerkbilder gebauter Karten
           const charIds = characterImageIds(S());
           for (const a of byOrder(S().assets).filter((a) => !mapAssets.has(a.id) && ((inScope(a) && isHandout(S(), a, charIds)) || cur.assetIds?.includes(a.id)))) {
             assetsBox.append(
@@ -360,8 +261,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
               h(
                 'button.danger',
                 {
-                  onclick: () => {
-                    if (!confirm(tr('Session löschen?'))) return;
+                  onclick: async () => {
+                    if (!(await confirm2(tr('Session löschen?'), { ok: tr('Löschen'), danger: true }))) return;
                     sync.del(['sessions', s.id]);
                     go('sessions');
                   },
@@ -495,11 +396,12 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
               style: { marginTop: '8px', width: '100%' },
               title: tr('Karte aus Gelände, Räumen und Gegenständen selbst zusammenstellen'),
               onclick: async () => {
-                const title = await prompt2(tr('Name der neuen Karte'), tr('Neue Karte'));
+                const title = await prompt2(tr('Name der neuen Karte'), tr('Neue Karte'), { ok: tr('Weiter') });
                 if (!title) return;
                 // erst hier laden: der Katalog des Kartenbauers wird nur gebraucht, wenn jemand eine Karte baut
                 const { pickTemplate, reserveTemplate } = await import('./mb-templates.js');
-                const tpl = await pickTemplate();
+                // eingegebener Name als Vorgabe für den Namen auf der erzeugten Karte (nicht der Platzhalter „Neue Karte“)
+                const tpl = await pickTemplate({ name: title === tr('Neue Karte') ? '' : title });
                 if (tpl === null) return;
                 const m = { ...newMap({ id: null, name: title }, 'battle'), built: true };
                 try {
@@ -627,24 +529,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
         const name = h('input');
         const kind = h('select', ...Object.entries(MAP_KINDS).map(([v, l]) => h('option', { value: v }, l)));
         const image = h('select');
-        const gShow = h('input', { type: 'checkbox' });
-        const gSize = h('input', { type: 'number', step: 0.1, min: 5 });
-        const gCols = h('input', { type: 'number', step: 1, min: 0, placeholder: 'z.B. 30' });
-        const gRows = h('input', { type: 'number', step: 1, min: 0, placeholder: 'z.B. 20' });
-        const gOx = h('input', { type: 'number', step: 0.5 });
-        const gOy = h('input', { type: 'number', step: 0.5 });
-        const gFeet = h('input', { type: 'number', step: 'any', min: 0.1 });
-        const gColor = h('input', { type: 'color' });
-        const gOpacity = h('input', { type: 'range', min: 0, max: 1, step: 0.05 });
-        // Rasterart (Quadrate/Sechsecke), Ausrichtung der Sechsecke, Einheit (Fuß bzw. Meter oder Meilen je Feld)
-        const gType = h('select', h('option', { value: 'square' }, tr('Quadrate')), h('option', { value: 'hex' }, tr('Sechsecke')));
-        const gOrient = h('select', h('option', { value: 'flat' }, tr('Flache Seite oben')), h('option', { value: 'pointy' }, tr('Spitze oben')));
-        const gUnit = h('select', h('option', { value: 'ft' }, tr('{unit} (Kampfkarte)', { unit: unitLabel() })), h('option', { value: 'mi' }, tr('Meilen (Reisekarte)')));
-        const gPer = h('input', { type: 'number', step: 'any', min: 0.1 });
-        const fogOn = h('input', { type: 'checkbox' });
-        const lightOn = h('input', { type: 'checkbox' });
-        const ambient = h('input', { type: 'range', min: 0, max: 1, step: 0.05 });
-        const info = h('div.small.muted');
+        // Raster, Nebel, Licht, Stimmung, Reise: derselbe Baustein wie im Spiel (Panel Karte → „Karte einstellen“)
+        const settings = mapSettings({ sync, mapId: id });
         const handoutsBox = h('div.thumbs');
         const notes = mdEditor(
           () => M()?.notes,
@@ -655,8 +541,6 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             about: () => `${campaignAbout()}, notes for the ${M()?.kind === 'battle' ? 'battle map' : 'map'} "${M()?.name || ''}"`,
           },
         );
-        const num = (v) => parseFloat(v) || 0;
-        const g = (k) => () => gridOf(M())[k];
         const refreshers = [
           bindInput(name, () => M()?.name, (v) => sync.set(P('name'), v)),
           bindInput(kind, () => M()?.kind, (v) => sync.set(P('kind'), v), { debounceMs: 0, event: 'change' }),
@@ -664,67 +548,19 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             fitted = false;
             sync.set(P('assetId'), v);
           }, { debounceMs: 0, event: 'change' }),
-          bindInput(gShow, g('show'), (v) => sync.merge(P('grid'), { show: v }), { debounceMs: 0, event: 'change' }),
-          bindInput(gSize, () => Math.round(gridOf(M()).size * 100) / 100, (v) => num(v) >= 5 && sync.merge(P('grid'), { size: num(v), cols: 0, rows: 0 }), { debounceMs: 150 }),
-          bindInput(gCols, () => gridOf(M()).cols || '', (v) => sync.merge(P('grid'), { cols: Math.max(0, Math.round(num(v))), show: true }), { debounceMs: 250 }),
-          bindInput(gRows, () => gridOf(M()).rows || '', (v) => sync.merge(P('grid'), { rows: Math.max(0, Math.round(num(v))), show: true }), { debounceMs: 250 }),
-          bindInput(gOx, g('offsetX'), (v) => sync.merge(P('grid'), { offsetX: num(v) }), { debounceMs: 150 }),
-          bindInput(gOy, g('offsetY'), (v) => sync.merge(P('grid'), { offsetY: num(v) }), { debounceMs: 150 }),
-          bindInput(gFeet, () => distIn(g('feet')() || 5), (v) => num(v) > 0 && sync.merge(P('grid'), { feet: distFrom(v) }), { debounceMs: 150 }),
-          bindInput(gColor, g('color'), (v) => sync.merge(P('grid'), { color: v }), { debounceMs: 100 }),
-          bindInput(gType, () => (isHex(gridOf(M())) ? 'hex' : 'square'), (v) => {
-            const cur = gridOf(M());
-            // Sechsecke auf einer Reise-/Weltkarte rechnen gleich in Meilen (6 Meilen je Feld)
-            const travel = v === 'hex' && M()?.kind === 'world' && !cur.unit ? { unit: 'mi', per: 6 } : {};
-            sync.merge(P('grid'), v === 'hex' ? { type: 'hex', orient: cur.orient === 'pointy' ? 'pointy' : 'flat', cols: 0, rows: 0, ...travel } : { type: 'square' });
-          }, { debounceMs: 0, event: 'change' }),
-          bindInput(gOrient, () => (gridOf(M()).orient === 'pointy' ? 'pointy' : 'flat'), (v) => sync.merge(P('grid'), { orient: v }), { debounceMs: 0, event: 'change' }),
-          bindInput(gUnit, () => (gridOf(M()).unit === 'mi' ? 'mi' : 'ft'), (v) => sync.merge(P('grid'), v === 'mi' ? { unit: 'mi', per: Number(gridOf(M()).per) > 0 ? gridOf(M()).per : 6 } : { unit: 'ft' }), { debounceMs: 0, event: 'change' }),
-          bindInput(gPer, () => gridOf(M()).per || 6, (v) => num(v) > 0 && sync.merge(P('grid'), { per: num(v) }), { debounceMs: 150 }),
-          bindInput(gOpacity, g('opacity'), (v) => sync.merge(P('grid'), { opacity: num(v) }), { debounceMs: 50 }),
-          bindInput(fogOn, () => M()?.fog?.enabled, (v) => sync.merge(P('fog'), { enabled: v }), { debounceMs: 0, event: 'change' }),
-          bindInput(lightOn, () => M()?.lighting?.enabled, (v) => sync.merge(P('lighting'), { enabled: v }), { debounceMs: 0, event: 'change' }),
-          bindInput(ambient, () => M()?.lighting?.ambient ?? 0.15, (v) => sync.merge(P('lighting'), { ambient: num(v) }), { debounceMs: 50 }),
           notes.refresh,
         ];
-        const nudge = (k, d) => h('button.small', { type: 'button', onclick: () => sync.merge(P('grid'), { [k]: Math.round((gridOf(M())[k] + d) * 100) / 100 }) }, d > 0 ? '+' : '−');
-        // Felder, die nur zu einer Rasterart bzw. Einheit gehören (refresh blendet sie ein und aus)
-        const countRow = h(
-          'div.grid3',
-          field(tr('Spalten (Felder in der Breite)'), gCols),
-          field(tr('Zeilen (Felder in der Höhe)'), gRows),
-          h('div.small.muted', { style: { alignSelf: 'end', paddingBottom: '8px' } }, tr('Bei Kampfkarten mit bekannter Feldanzahl genügt das – die Rastergröße wird daraus berechnet. Leer lassen für manuelle Rastergröße.')),
-        );
-        const orientField = field(tr('Ausrichtung'), gOrient);
-        const feetField = field(tr('{unit} pro Feld', { unit: unitLabel() }), gFeet);
-        const perField = field(tr('Meilen pro Feld'), gPer);
-        const sizeLabel = h('label', tr('Rastergröße (px im Bild)'));
 
         const refresh = () => {
           const map = M();
           if (!map) return;
           clear(image).append(...byOrder(S().assets).filter((a) => a.kind === 'image').map((a) => h('option', { value: a.id }, a.name)));
           refreshers.forEach((f) => f());
+          settings.refresh();
           const gr = gridOf(map);
-          const hex = isHex(gr);
-          const miles = gr.unit === 'mi' && gr.per > 0;
-          const byCount = !hex && gr.cols > 0 && gr.rows > 0;
-          gSize.disabled = byCount;
-          countRow.classList.toggle('hidden', hex);
-          orientField.classList.toggle('hidden', !hex);
-          feetField.classList.toggle('hidden', miles);
-          perField.classList.toggle('hidden', !miles);
-          sizeLabel.textContent = hex ? tr('Feldgröße (px von flacher Seite zu flacher Seite)') : tr('Rastergröße (px im Bild)');
-          calibBtn.title = hex ? (gr.orient === 'pointy' ? tr('Rechteck um n nebeneinanderliegende Sechsecke ziehen (von Ecke zu Ecke)') : tr('Rechteck um n übereinanderliegende Sechsecke ziehen (von Ecke zu Ecke)')) : '';
-          const hc = hex && map.width ? hexCount(gr, map.width, map.height) : null;
-          info.textContent = hc
-            ? tr('Bild {width} × {height} px · etwa {cols} × {rows} Sechsecke', { width: map.width, height: map.height, cols: hc.cols.toFixed(1), rows: hc.rows.toFixed(1) }) + (miles ? tr(' · {per} je Feld', { per: fmtMiles(gr.per) }) : '')
-            : map.width
-            ? tr('Bild {width} × {height} px · {toFixed} × {toFixed2} Felder', { width: map.width, height: map.height, toFixed: ((map.width - gr.offsetX) / gr.sizeX).toFixed(1), toFixed2: ((map.height - gr.offsetY) / gr.sizeY).toFixed(1) }) +
-              (byCount ? tr(' · Feld {toFixed} × {toFixed2} px (aus Spalten/Zeilen berechnet)', { toFixed: gr.sizeX.toFixed(1), toFixed2: gr.sizeY.toFixed(1) }) : '')
-            : '';
+          calibBtn.title = isHex(gr) ? (gr.orient === 'pointy' ? tr('Rechteck um n nebeneinanderliegende Sechsecke ziehen (von Ecke zu Ecke)') : tr('Rechteck um n übereinanderliegende Sechsecke ziehen (von Ecke zu Ecke)')) : '';
           // Handouts zur Karte: antippen ordnet zu bzw. entfernt
-          const mapAssets = new Set(Object.values(S().maps).map((m) => m.assetId));
+          const mapAssets = mapImageIds(S()); // auch Stockwerkbilder gebauter Karten
           const charIds = characterImageIds(S());
           const assets = byOrder(S().assets).filter((a) => !mapAssets.has(a.id) && ((inScope(a) && isHandout(S(), a, charIds)) || map.handoutIds?.includes(a.id)));
           fill(
@@ -751,8 +587,9 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             h(
               'button.danger',
               {
-                onclick: () => {
-                  if (!confirm(tr('Karte „{name}“ löschen? Das Bild bleibt in den Dateien erhalten.', { name: M().name }))) return;
+                onclick: async () => {
+                  if (!(await confirm2(tr('Karte „{name}“ löschen? Das Bild bleibt in den Dateien erhalten.', { name: M().name }), { ok: tr('Löschen'), danger: true }))) return;
+                  if (!S().maps[id]) return;
                   const ops = [{ t: 'del', p: ['maps', id] }];
                   for (const s of Object.values(S().sessions)) {
                     if (s.mapIds?.includes(id)) ops.push({ t: 'set', p: ['sessions', s.id, 'mapIds'], v: s.mapIds.filter((x) => x !== id) });
@@ -774,26 +611,7 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             ...renderer.layers,
             h('div.preview-tools', calibBtn, h('span.chip', tr('über'), cellsN, tr('Felder')), h('span.chip.small', tr('Ziehen = verschieben · Mausrad = zoomen'))),
           ),
-          info,
-          h('div.section-title', tr('Raster')),
-          h('div.grid3', field(tr('Rasterart'), gType), orientField, field(tr('Einheit'), gUnit)),
-          countRow,
-          h(
-            'div.grid3',
-            h('div', sizeLabel, h('div.row', nudge('size', -0.5), h('div.grow', gSize), nudge('size', 0.5))),
-            field(tr('Versatz X'), h('div.row', nudge('offsetX', -1), h('div.grow', gOx), nudge('offsetX', 1))),
-            field(tr('Versatz Y'), h('div.row', nudge('offsetY', -1), h('div.grow', gOy), nudge('offsetY', 1))),
-          ),
-          h('div.grid3', feetField, perField, field(tr('Linienfarbe'), gColor), field(tr('Deckkraft'), gOpacity)),
-          h('label.inline', { style: { marginTop: '8px' } }, gShow, tr('Raster anzeigen')),
-          h('div.section-title', tr('Nebel & Licht')),
-          h(
-            'div.row',
-            h('label.inline', fogOn, tr('Nebel des Krieges')),
-            h('button.small', { onclick: () => confirm(tr('Nebel komplett zurücksetzen (alles verdeckt)?')) && sync.set(P('fog', 'ops'), []) }, tr('Alles verdecken')),
-            h('button.small', { onclick: () => sync.set(P('fog', 'ops'), [{ m: 'reveal', s: 'all' }]) }, tr('Alles aufdecken')),
-          ),
-          h('div.row', { style: { marginTop: '8px' } }, h('label.inline', lightOn, tr('Dynamische Beleuchtung')), h('span.small.muted', tr('Umgebungslicht')), h('div.grow', ambient)),
+          settings.el,
           h('div.section-title', tr('Kartennotizen')),
           notes.el,
           h('div.section-title', tr('Handouts zur Karte')),
@@ -846,7 +664,7 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
         ),
       );
       const usage = (a) => {
-        const maps = Object.values(S().maps).filter((m) => m.assetId === a.id);
+        const maps = Object.values(S().maps).filter((m) => [m, ...(m.uppers || []), ...(m.lowers || [])].some((f) => f?.assetId === a.id));
         const sessions = Object.values(S().sessions).filter((s) => s.assetIds?.includes(a.id));
         return { maps, sessions };
       };
@@ -943,8 +761,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
             {
               style: { marginTop: '16px', width: '100%' },
               onclick: async () => {
-                if (u.maps.length && !confirm(tr('Diese Datei wird von Karten verwendet. Trotzdem löschen?'))) return;
-                if (!u.maps.length && !confirm(tr('„{name}“ endgültig löschen?', { name: a.name }))) return;
+                if (u.maps.length && !(await confirm2(tr('Diese Datei wird von Karten verwendet. Trotzdem löschen?'), { ok: tr('Löschen'), danger: true }))) return;
+                if (!u.maps.length && !(await confirm2(tr('„{name}“ endgültig löschen?', { name: a.name }), { ok: tr('Löschen'), danger: true }))) return;
                 const ops = [];
                 for (const s of u.sessions) ops.push({ t: 'set', p: ['sessions', s.id, 'assetIds'], v: s.assetIds.filter((x) => x !== a.id) });
                 for (const m of Object.values(S().maps)) {
@@ -1075,8 +893,8 @@ export function createPrepViews({ sync, cid, go, play, adventure = () => null, s
               h(
                 'button.danger',
                 {
-                  onclick: () => {
-                    if (!confirm(tr('Eintrag löschen?'))) return;
+                  onclick: async () => {
+                    if (!(await confirm2(tr('Eintrag löschen?'), { ok: tr('Löschen'), danger: true }))) return;
                     sync.del(['lore', id]);
                     go('lore');
                   },

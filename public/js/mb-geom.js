@@ -1948,6 +1948,25 @@ export function autoLight(cur, want, first) {
 }
 
 /**
+ * Kartenart einer gebauten Karte nach dem Maßstab im Kartenbauer: Regionalkarte → Reise-/Weltkarte, Übersichtskarte
+ * (Stadt, Dorf, Burg von außen) → Ortskarte, sonst Kampfkarte.
+ */
+export const builtMapKind = (scale) => (scale === 'region' ? 'world' : scale === 'overview' ? 'location' : 'battle');
+
+/**
+ * Kartenart beim Übernehmen im Kartenbauer: beim ersten Übernehmen und später, solange die Kartenart noch die ist, die
+ * der Kartenbauer selbst gesetzt hat (autoKind). Hat die Spielleitung sie von Hand geändert, bleibt sie. Ältere gebaute
+ * Karten (ohne autoKind, schon übernommen) bleiben ebenfalls, wie sie sind. Liefert { kind, autoKind } oder null.
+ */
+export function autoMapKind(map, scale, first) {
+  const want = builtMapKind(scale);
+  const auto = !!map?.autoKind && map.autoKind === map.kind;
+  if (!first && !auto) return null;
+  if (map?.kind === want && map?.autoKind === want) return null;
+  return { kind: want, autoKind: want };
+}
+
+/**
  * Fremde Szene prüfen und bereinigen: Listen ergänzen, Größe begrenzen, unbekannte Gegenstände weglassen
  * (known(t) sagt, ob es den Katalogeintrag gibt). Liefert null, wenn es keine Szene ist.
  */

@@ -69,9 +69,9 @@ def get(path, host="127.0.0.1"):
         return e.code, e.read().decode(), e.headers
 
 
-def post(data):
+def post(data, lang=None):
     body = urllib.parse.urlencode(data).encode()
-    req = urllib.request.Request("http://127.0.0.1:8765/save", data=body, method="POST")
+    req = urllib.request.Request("http://127.0.0.1:8765/save", data=body, method="POST", headers={"Accept-Language": lang} if lang else {})
     try:
         r = urllib.request.urlopen(req, timeout=5)
         return r.status, r.read().decode()
@@ -86,8 +86,15 @@ code, _, headers = get("/generate_204", host="connectivitycheck.gstatic.com")
 results.append(ok(code == 302 and headers.get("Location") == "http://10.42.0.1/", "Android-Prüfung → Weiterleitung zur Einrichtung (Captive Portal)"))
 code, _, headers = get("/hotspot-detect.html", host="captive.apple.com")
 results.append(ok(code == 302, "iOS-Prüfung → Weiterleitung zur Einrichtung"))
+results.append(ok('lang="en"' in body and "Set up game table" in body and "Save &amp; connect" in body, "Einrichtungsseite ohne Sprachangabe englisch"))
+de_req = urllib.request.Request("http://127.0.0.1:8765/", headers={"Host": "127.0.0.1", "Accept-Language": "de-DE,de;q=0.9,en;q=0.8"})
+de_body = opener.open(de_req, timeout=5).read().decode()
+results.append(ok('lang="de"' in de_body and "Spieltisch einrichten" in de_body and "Speichern &amp; verbinden" in de_body, "Einrichtungsseite deutsch, wenn das Handy Deutsch nennt"))
+results.append(ok(setup_ap.pick_lang("fr-FR,fr;q=0.9") == "en" and setup_ap.pick_lang("fr,de;q=0.8,en;q=0.5") == "de" and setup_ap.pick_lang("en-US,de;q=0.9") == "en" and setup_ap.pick_lang("") == "en", "Sprachwahl: Englisch als Rückfall, sonst die bevorzugte von de/en"))
 code, body = post({"ssid": "Spielort", "psk": "kurz", "serverUrl": "http://srv:4300"})
-results.append(ok(code == 400 and "mindestens 8 Zeichen" in body and not saved, "zu kurzes Passwort wird abgelehnt"))
+results.append(ok(code == 400 and "at least 8 characters" in body and not saved, "zu kurzes Passwort wird abgelehnt (englisch)"))
+code, body = post({"ssid": "Spielort", "psk": "kurz", "serverUrl": "http://srv:4300"}, lang="de")
+results.append(ok(code == 400 and "mindestens 8 Zeichen" in body and not saved, "zu kurzes Passwort wird abgelehnt (deutsch)"))
 code, body = post({"ssid": "", "psk": "", "serverUrl": ""})
 results.append(ok(code == 400 and not saved, "leere Pflichtfelder werden abgelehnt"))
 code, body = post({"ssid": "Spielort", "psk": "spielort-pw", "serverUrl": "192.168.1.10:3000", "hostname": "Tisch-2"})
@@ -111,6 +118,10 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 
 agent.RUN = tmp
+agent.write_start_page({**agent.DEFAULTS, "serverUrl": "http://srv:4300"}, "Searching for Wi-Fi …", setup=("DnD-Kiosk-1234", "abc-def-ghj-kmn"), early=True)
+start_page = open(os.path.join(tmp, "start.html"), encoding="utf-8").read()
+results.append(ok('<html lang="en">' in start_page and "Setup mode" in start_page and '<div class="setup" lang="de" hidden>' in start_page and "Einrichtungsmodus" in start_page and "Searching for Wi-Fi …" in start_page, "Startseite: englisch, deutsche Fassung der Anleitung dabei"))
+results.append(ok("Geräte-ID" not in start_page.split("<script>")[0].replace('data-de="Geräte-ID"', ""), "Startseite: Gerätedaten englisch beschriftet"))
 marker = os.path.join(tmp, "PWNED")
 evil = {**agent.DEFAULTS, "monitor": {"output": f'1280x720@60"; touch {marker}; echo "'}, "browser": {"engine": "cog", "flags": '--a"; touch x'}}
 agent.write_browser_env(evil)
@@ -136,6 +147,18 @@ results.append(ok(re.fullmatch(r"[a-z2-9]{3}(-[a-z2-9]{3}){3}", pw) is not None,
 results.append(ok(json.load(open(agent.CONFIG)).get("apPassword") == pw and agent.hotspot_password(agent.load_config()) == pw, "Hotspot-Passwort bleibt in kiosk.json"))
 results.append(ok(setup_ap.ap_credentials("pi-abcd1234", pw) == ("DnD-Kiosk-1234", pw), "Hotspot nutzt das gespeicherte Passwort"))
 results.append(ok("apPassword" not in agent.public_config(agent.load_config()), "Hotspot-Passwort geht nicht an den Server"))
+
+# --- 2c. Update-Schlüssel melden (signierte Updates) ------------------------------------
+print("2c. Update-Schlüssel")
+import base64  # noqa: E402
+import hashlib  # noqa: E402
+pub = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")  # RFC 8032, TEST 1
+agent.ota.PUBKEY = os.path.join(tmp, "update.pub")
+with open(agent.ota.PUBKEY, "w") as f:
+    f.write("-----BEGIN PUBLIC KEY-----\n" + base64.b64encode(bytes.fromhex("302a300506032b6570032100") + pub).decode() + "\n-----END PUBLIC KEY-----\n")
+results.append(ok(agent.platform()["updateKey"] == hashlib.sha256(pub).hexdigest()[:16], "Plattform meldet die Kennung des eingebauten Update-Schlüssels"))
+os.remove(agent.ota.PUBKEY)
+results.append(ok(agent.platform()["updateKey"] is None, "ohne Schlüssel im Abbild: keine Kennung (nimmt auch unsignierte Pakete)"))
 
 # --- 3. Lokale Änderung an den Server melden -------------------------------------------
 print("3. Abgleich mit dem Server")

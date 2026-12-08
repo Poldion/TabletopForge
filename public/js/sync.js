@@ -1,7 +1,7 @@
 // Client-seitige Synchronisation: hält eine lokale Kopie des Kampagnenzustands,
 // wendet eigene Änderungen sofort an (optimistisch) und gleicht sie über Socket.IO ab.
 import { applyOps } from '/shared/ops.js';
-import { toast, goToLogin } from './util.js';
+import { toast, goToLogin, alert2 } from './util.js';
 import { tr, tMsg } from './i18n.js';
 
 const FLUSH_MS = 30;
@@ -85,8 +85,8 @@ export class Sync {
         this.emitStatus();
       });
       this.socket.on('fx', (fx) => this.fxListeners.forEach((fn) => fn(fx)));
-      this.socket.on('campaign-deleted', () => {
-        alert(tr('Diese Kampagne wurde gelöscht.'));
+      this.socket.on('campaign-deleted', async () => {
+        await alert2(tr('Diese Kampagne wurde gelöscht.'));
         location.href = '/';
       });
     });

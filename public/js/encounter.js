@@ -18,12 +18,13 @@ export const CR_XP = {
   21: 33000, 22: 41000, 23: 50000, 24: 62000, 25: 75000, 26: 90000, 27: 105000, 28: 120000, 29: 135000, 30: 155000,
 };
 
+// Namen übersetzt (früher fest deutsch – in der englischen Oberfläche stand dann „Leicht“ im Chip)
 export const DIFFICULTIES = [
-  { key: 'trivial', name: 'Trivial', color: '#78909c', text: tr('Kaum eine Herausforderung.') },
-  { key: 'easy', name: 'Leicht', color: '#5aa469', text: tr('Verbraucht kaum Ressourcen, ein Charakter wird höchstens leicht verletzt.') },
-  { key: 'medium', name: 'Mittel', color: '#c9a24a', text: tr('Ein paar Treffer, vielleicht ein verbrauchter Zauber – aber kein Charakter sollte fallen.') },
-  { key: 'hard', name: 'Schwer', color: '#e07a30', text: tr('Kann ungünstig laufen: schwache Charaktere können fallen, ein Tod ist unwahrscheinlich, aber möglich.') },
-  { key: 'deadly', name: 'Tödlich', color: '#c0473a', text: tr('Kann für einen oder mehrere Charaktere tödlich enden – die Gruppe braucht Glück und gute Taktik.') },
+  { key: 'trivial', name: tr('Trivial'), color: '#78909c', text: tr('Kaum eine Herausforderung.') },
+  { key: 'easy', name: tr('Leicht'), color: '#5aa469', text: tr('Verbraucht kaum Ressourcen, ein Charakter wird höchstens leicht verletzt.') },
+  { key: 'medium', name: tr('Mittel'), color: '#c9a24a', text: tr('Ein paar Treffer, vielleicht ein verbrauchter Zauber – aber kein Charakter sollte fallen.') },
+  { key: 'hard', name: tr('Schwer'), color: '#e07a30', text: tr('Kann ungünstig laufen: schwache Charaktere können fallen, ein Tod ist unwahrscheinlich, aber möglich.') },
+  { key: 'deadly', name: tr('Tödlich'), color: '#c0473a', text: tr('Kann für einen oder mehrere Charaktere tödlich enden – die Gruppe braucht Glück und gute Taktik.') },
 ];
 
 const MULTIPLIER_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];

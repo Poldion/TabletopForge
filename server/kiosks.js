@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, getSettings } from './store.js';
 import { sanitizeTable } from '../shared/calibration.js';
+import { cleanRender } from '../shared/devices.js';
 
 const FILE = path.join(DATA_DIR, 'kiosks.json');
 const ONLINE_MS = 45_000;
@@ -43,6 +44,9 @@ function blank(id) {
     // Gewünschte Geräte-Einstellungen; rev steigt bei jeder Änderung
     // monitor: Monitordaten des Geräts (Auflösung, Größe …) – null = globale Kalibrierung verwenden
     desired: { rev: 0, serverUrl: '', hostname: '', country: 'DE', wifi: [], monitor: null },
+    // Darstellung der Anzeige auf diesem Gerät (flüssig/sparsam, Expertenwerte – shared/devices.js); null = Automatisch.
+    // Liegt nur auf dem Server (die Anzeige liest sie über /api/kiosks/<id>/display), das Gerät selbst kennt sie nicht.
+    render: null,
     reportedRev: 0,
     commands: [],
     reloadToken: 0,
@@ -62,6 +66,7 @@ export function publicView(k) {
     display: k.display,
     desired: { ...k.desired, wifi: k.desired.wifi.map((w) => ({ ssid: w.ssid, hasPsk: !!w.psk || !!w.keep })) },
     reportedRev: k.reportedRev,
+    render: k.render || null,
     pendingCommands: k.commands.map((c) => c.cmd),
   };
 }
@@ -92,13 +97,15 @@ const hotSeen = new Map();
 export const hotFor = (k, now = Date.now()) => !!k && hot.has(k.id) && now - k.lastSeen < 3 * 60_000;
 
 /** Heartbeat des Agenten: Gerät anlegen/aktualisieren, ausstehende Änderungen zurückgeben. */
-export function heartbeat(id, body = {}) {
+export function heartbeat(id, body = {}, { from = '' } = {}) {
   if (!kiosks[id]) kiosks[id] = blank(id);
   const k = kiosks[id];
   k.lastSeen = Date.now();
   k.info = {
     hostname: String(body.hostname || '').slice(0, 64),
     ip: String(body.ip || '').slice(0, 64),
+    // Absenderadresse, wie der Server sie sieht (hostname und ip oben meldet das Gerät selbst)
+    from: String(from || '').replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '').slice(0, 64),
     model: String(body.model || '').slice(0, 80),
     // Gerät und Systemvariante (Buildroot, Raspberry Pi OS, Armbian) und welche Update-Pakete passen
     platform: sanitizePlatform(body.platform, body.slot),
@@ -157,10 +164,13 @@ function sanitizePlatform(p, slot) {
   const legacy = ['a', 'b'].includes(slot) ? 'zero2w' : null;
   if (!p || typeof p !== 'object') return { board: '', os: legacy ? 'buildroot' : '', updates: legacy };
   const updates = typeof p.updates === 'string' && /^[\w.-]{1,40}$/.test(p.updates) ? p.updates : null;
+  // Kennung des Update-Schlüssels im Abbild (ab Agent mit signierten Updates): das Gerät nimmt nur damit signierte Pakete
+  const updateKey = typeof p.updateKey === 'string' && /^[0-9a-f]{16}$/.test(p.updateKey) ? p.updateKey : null;
   return {
     board: String(p.board || '').slice(0, 80),
     os: OS_VARIANTS.includes(p.os) ? p.os : '',
     updates,
+    ...(updateKey ? { updateKey } : {}),
   };
 }
 
@@ -178,6 +188,18 @@ export function performanceFor(k) {
 
 /** Passt ein Update-Paket (manifest → board) zu diesem Gerät? */
 export const acceptsUpdate = (k, pkg) => Boolean(pkg && k?.info?.platform?.updates && pkg.board === k.info.platform.updates);
+
+/**
+ * Würde das Gerät das Paket wegen seiner Signatur ablehnen? Rückgabe: Fehlertext oder null. Prüft nur, was der Server
+ * weiß (Kennung des Schlüssels im Gerät, Prüfung mit KIOSK_UPDATE_PUBKEY) – die eigentliche Prüfung macht das Gerät.
+ */
+export function updateSignatureProblem(k, pkg) {
+  if (!pkg) return null;
+  if (pkg.verified === false) return pkg.signed ? 'Die Signatur des Update-Pakets ist ungültig' : 'Das Update-Paket ist nicht signiert';
+  const need = k?.info?.platform?.updateKey;
+  if (!need || pkg.keyId === need) return null;
+  return pkg.signed ? 'Das Update-Paket ist mit einem anderen Schlüssel signiert, als dieses Gerät erwartet' : 'Dieses Gerät installiert nur signierte Update-Pakete';
+}
 
 function sanitizeUpdate(u) {
   if (!u || typeof u !== 'object') return null;
@@ -229,6 +251,8 @@ export function update(id, patch = {}) {
   const k = kiosks[id];
   if (!k) return null;
   if (typeof patch.name === 'string') k.name = patch.name.trim().slice(0, 60) || k.name;
+  // Darstellung je Gerät: null bzw. leer = Automatisch
+  if (patch.render !== undefined) k.render = cleanRender(patch.render);
   if (patch.display) {
     const mode = ['player', 'calibrate'].includes(patch.display.mode) ? patch.display.mode : 'table';
     // Entweder eine feste Kampagne oder einem Konto folgen (geprüft wird der Besitzer in index.js)

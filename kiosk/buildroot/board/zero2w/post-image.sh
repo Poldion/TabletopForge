@@ -35,9 +35,15 @@ entry() { # entry <datei>
 }
 printf '{\n  "format": 1,\n  "board": "zero2w",\n  "version": "%s",\n  "created": "%s",\n  "boot": %s,\n  "rootfs": %s\n}\n' \
   "$VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(entry boot.tar)" "$(entry rootfs.squashfs)" > "$UPD/manifest.json"
-tar -C "$UPD" --owner=0 --group=0 -cf "$BINARIES_DIR/kiosk-update.kup" manifest.json boot.tar rootfs.squashfs
+# Signatur über das Manifest (nur mit Update-Schlüssel, siehe update-signing.sh) – als zweiter Eintrag, damit das
+# Gerät sie prüfen kann, bevor es etwas schreibt. Ältere Agenten überspringen den Eintrag.
+. "$BR2_EXTERNAL_DND_KIOSK_PATH/board/update-signing.sh"
+kiosk_sign_manifest "$UPD"
+SIG=""
+[ -f "$UPD/manifest.sig" ] && SIG=manifest.sig
+tar -C "$UPD" --owner=0 --group=0 -cf "$BINARIES_DIR/kiosk-update.kup" manifest.json $SIG boot.tar rootfs.squashfs
 rm -rf "$UPD"
-echo ">> Update-Paket $VERSION: $(du -h "$BINARIES_DIR/kiosk-update.kup" | cut -f1)"
+echo ">> Update-Paket $VERSION: $(du -h "$BINARIES_DIR/kiosk-update.kup" | cut -f1) ($([ -n "$SIG" ] && echo signed || echo NOT signed))"
 
 GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 ROOTPATH_TMP="$(mktemp -d)"

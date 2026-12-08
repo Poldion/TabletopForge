@@ -1,8 +1,20 @@
 // Bestätigungsseite (Handy der Spielleitung nach dem Scannen des QR-Codes): Anzeige benennen und freigeben.
 import { $, h, fill, api, param } from './util.js';
 import { tr } from './i18n.js';
+import { techAccess, adminOnlyNote } from './tech-access.js';
 
 const fmt = (c) => `${c.slice(0, 3)} ${c.slice(3)}`;
+
+/** Spielleitung ohne Admin-Rechte: Geräte freigeben dürfen nur Admins – Code zum Weitergeben zeigen. */
+function adminNeeded(code) {
+  fill(
+    $('#body'),
+    h('p', adminOnlyNote(tr('Anzeigen freigeben dürfen nur Admins.'))),
+    code ? h('div', h('div.small.muted', tr('Code auf der Anzeige')), h('div.big-code', fmt(code))) : null,
+    h('p.small.muted', tr('Bitte einen Admin, den Code der Anzeige unter Einstellungen › Anzeigen & Geräte → „Code eingeben“ zu bestätigen oder den QR-Code zu scannen.')),
+    h('a.btn', { href: '/' }, tr('Zur Startseite')),
+  );
+}
 
 function askCode(message = '') {
   const input = h('input', { required: true, autocomplete: 'off', placeholder: tr('Code von der Anzeige'), maxlength: 7, style: { textTransform: 'uppercase', fontSize: '20px', letterSpacing: '0.1em' } });
@@ -32,7 +44,7 @@ async function show(code) {
     k
       ? h('p.small', tr('Kiosk-Gerät {id}{x}{x2}', { id: k.id, x: k.hostname ? ` · ${k.hostname}` : '', x2: k.ip ? ` · ${k.ip}` : '' }))
       : h('p.small.muted', tr('Browser: {x}{x2}', { x: info.info?.agent || 'unbekannt', x2: info.info?.ip ? ` · ${info.info.ip}` : '' })),
-    h('p.small.muted', tr('Nur freigeben, wenn derselbe Code gerade auf deiner Anzeige steht. Die Anzeige bleibt angemeldet, bis du die Freigabe unter „Benutzer & Geräte“ entziehst.')),
+    h('p.small.muted', tr('Nur freigeben, wenn derselbe Code gerade auf deiner Anzeige steht. Die Anzeige bleibt angemeldet, bis du die Freigabe unter Einstellungen › Anzeigen & Geräte entziehst.')),
     h('label', h('span.small.muted', tr('Name der Anzeige')), name),
     error,
     btn,
@@ -43,7 +55,7 @@ async function show(code) {
     error.textContent = '';
     try {
       const d = await api('POST', '/api/auth/pair/approve', { code: info.code, name: name.value });
-      fill($('#body'), h('p', tr('„{name}“ ist freigegeben – die Anzeige wechselt in wenigen Sekunden.', { name: d.name })), h('a.btn', { href: '/users.html' }, tr('Zu Benutzer & Geräte')), ' ', h('a.btn', { href: '/' }, tr('Zur Startseite')));
+      fill($('#body'), h('p', tr('„{name}“ ist freigegeben – die Anzeige wechselt in wenigen Sekunden.', { name: d.name })), h('a.btn', { href: '/settings.html#displays/devices' }, tr('Zu Anzeigen & Geräte')), ' ', h('a.btn', { href: '/' }, tr('Zur Startseite')));
     } catch (err) {
       error.textContent = err.message;
       btn.disabled = false;
@@ -53,5 +65,6 @@ async function show(code) {
 }
 
 const code = (param('code') || '').toUpperCase();
-if (code) show(code);
+if (!(await techAccess()).admin) adminNeeded(/^[A-Z0-9]{6}$/.test(code) ? code : '');
+else if (code) show(code);
 else askCode();

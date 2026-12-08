@@ -1,6 +1,7 @@
 // Sicherheit: Nachstellungen bekannter Angriffe gegen einen echten Server (leerer Datenordner) – erst ohne Konten
 // (offener Betrieb), dann mit Anmeldung – sowie Prüfungen einzelner Module (Kiosk-Liste, DOM-Helfer h()).
 import { test, before, after } from 'node:test';
+import { freePort } from './free-port.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -9,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 
-const PORT = 4010 + Math.floor(Math.random() * 80);
-const BASE = `http://127.0.0.1:${PORT}`;
+let PORT;
+let BASE;
 const CODE = 'SEC-TEST';
 let server;
 let dataDir;
@@ -32,6 +33,8 @@ async function startServer() {
 }
 
 before(async () => {
+  PORT = await freePort();
+  BASE = `http://127.0.0.1:${PORT}`;
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dnd-sec-'));
   await startServer();
 });

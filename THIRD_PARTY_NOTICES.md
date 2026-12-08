@@ -35,6 +35,12 @@ OGL 1.0a). Anyone who redistributes imported data must observe these licenses.
 | `server/demo/dorfplatz.png` – map of the example campaign (made with `server/demo/make-map.mjs`) | own work | MIT |
 | `docs/bilder/tabletopforge.png` – screenshot of the example campaign | own work | MIT |
 
+## Fonts
+
+| Font | Author | License |
+|---|---|---|
+| `public/fonts/IMFeENsc28P.ttf` – IM FELL English SC (from [google/fonts](https://github.com/google/fonts/tree/main/ofl/imfellenglishsc)), names on the banners of the painted travel map style | Igino Marini (<https://iginomarini.com>) | [SIL Open Font License 1.1](https://openfontlicense.org), unmodified, with Reserved Font Name "IM FELL English SC" ([license text](public/fonts/OFL.txt)) |
+
 ## Runtime software
 
 | Component | License | Purpose |

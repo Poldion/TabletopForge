@@ -88,7 +88,7 @@ export function createDemoCampaign(store, setting = process.env.DEMO_CAMPAIGN) {
   // Karte
   const mapAsset = asset(path.join(HERE, 'dorfplatz.png'), t.map);
   const map = id();
-  ops.push({ t: 'set', p: ['maps', map], v: { id: map, name: t.map, kind: 'battle', assetId: mapAsset, createdAt: now, width: 1400, height: 980, grid: { size: 70, offsetX: 0, offsetY: 0, feet: 5, show: true, color: '#000000', opacity: 0.35 }, fog: { enabled: false, ops: [] }, lighting: { enabled: false, ambient: 0.15 }, tokens: {}, lights: {}, aoes: {}, drawings: {}, notes: t.mapNotes, adventureIds: [adv] } });
+  ops.push({ t: 'set', p: ['maps', map], v: { id: map, name: t.map, kind: 'battle', assetId: mapAsset, createdAt: now, width: 1400, height: 980, grid: { size: 70, offsetX: 0, offsetY: 0, cols: 20, rows: 14, feet: 5, show: true, color: '#000000', opacity: 0.35 }, fog: { enabled: false, ops: [] }, lighting: { enabled: false, ambient: 0.15 }, tokens: {}, lights: {}, aoes: {}, drawings: {}, notes: t.mapNotes, adventureIds: [adv] } });
 
   // Kreaturen und Begegnung
   const creature = (c) => {

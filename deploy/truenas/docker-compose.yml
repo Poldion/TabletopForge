@@ -15,6 +15,12 @@ services:
       # Anmeldung: Der Einrichtungscode fürs erste Konto steht beim Start im Log. Hinter einem Reverse-Proxy
       # mit HTTPS (Zugriff aus dem Internet) ggf. die öffentliche Adresse für die QR-Codes angeben:
       # PUBLIC_URL: "https://forge.example.org"
+      # Läuft der Reverse-Proxy auf einem anderen Rechner oder in einem anderen Container, dessen Adresse eintragen
+      # (sonst gelten seine X-Forwarded-For/-Proto-Angaben nicht; das Log nennt die Adresse). Keine Zahl wie "1":
+      # dann glaubt der Server jedem, der den Port direkt erreicht.
+      # TRUST_PROXY: "192.168.1.20"
+      # Ohne Konto nimmt der Server nur lokale Namen an (IP, .lan, .local, Namen ohne Punkt …); weitere eigene Namen:
+      # ALLOWED_HOSTS: "forge.example.org"
     volumes:
       - dnd-data:/data
       # Alternative mit eigenem Dataset (Eigentümer apps 568:568), dann zusätzlich

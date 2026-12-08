@@ -132,9 +132,11 @@ export function makeImages({ cid, name, imagePrompt, portrait, token, set }) {
  * Dialog „Mit KI erstellen“. mode: 'npc' | 'monster' | 'pc' (Spielercharakter für die Gruppe).
  * onCreated(id) nach dem Übernehmen.
  */
-export function openAiCreator(sync, { mode = 'npc', onCreated } = {}) {
+export function openAiCreator(sync, { mode = 'npc', onCreated, text = '' } = {}) {
   const st0 = sync.state;
   const prompt = h('textarea', { rows: 3, placeholder: mode === 'pc' ? tr('z.B. „Halbelfische Barden-Hochstaplerin mit Laute und Schulden bei der Diebesgilde“') : tr('z.B. „Mürrische Zwergenschmiedin, die heimlich Waffen an Banditen verkauft“ oder „Sumpfhexe mit Froschdienern, HG 3“') });
+  // Vorbelegung (z.B. Name aus „+ Neuer NSC“ in einer Szene) – als Text, nie als Markup
+  if (text) prompt.value = String(text);
   const kind = h('select', { style: { width: 'auto' } }, h('option', { value: 'npc', selected: mode === 'npc' }, tr('NSC')), h('option', { value: 'monster', selected: mode === 'monster' }, tr('Monster')));
   const cr = h('input', { placeholder: tr('HG (optional)'), style: { width: '110px' } });
   const level = h('input', { type: 'number', min: 1, max: 20, value: Math.max(1, ...partyLevels(st0), 1), style: { width: '80px' } });

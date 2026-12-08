@@ -1,11 +1,15 @@
 // WLED (LED-Streifen am Spieltisch): Einrichtung unter „Bildschirme“ und Stimmungswahl beim Spielen.
-import { h, fill, api, toast } from './util.js';
+import { h, fill, api, toast, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { tr, tMsg } from './i18n.js';
+import { techAccess, adminOnlyNote } from './tech-access.js';
 
 let status = null;
 const listeners = new Set();
 let subscribed = false;
+
+// Stimmungsnamen kommen deutsch vom Server (server/wled.js) – hier in die Sprache der Oberfläche
+const localize = (st) => (st && Array.isArray(st.moods) ? { ...st, moods: st.moods.map((m) => ({ ...m, name: tMsg(m.name) })) } : st);
 
 /** Aktuellen WLED-Status laden und bei Änderungen (Socket „wled“) alle Anzeigen aktualisieren. */
 function watch(sync, fn) {
@@ -13,16 +17,16 @@ function watch(sync, fn) {
   if (!subscribed) {
     subscribed = true;
     sync.socket.on('wled', (st) => {
-      status = st;
-      for (const l of listeners) l(st);
+      status = localize(st);
+      for (const l of listeners) l(status);
     });
   }
   if (status) fn(status);
   else
     api('GET', '/api/wled')
       .then((st) => {
-        status = st;
-        for (const l of listeners) l(st);
+        status = localize(st);
+        for (const l of listeners) l(status);
       })
       .catch(() => {});
   return () => listeners.delete(fn);
@@ -30,7 +34,7 @@ function watch(sync, fn) {
 
 const setMood = async (sync, mood) => {
   try {
-    status = await api('POST', '/api/wled/mood', { mood, campaignId: sync.campaignId });
+    status = localize(await api('POST', '/api/wled/mood', { mood, campaignId: sync.campaignId }));
     for (const l of listeners) l(status);
   } catch (err) {
     toast(err.message);
@@ -60,10 +64,16 @@ export function createWledCard(sync) {
   let draft = null; // { devices: [...] } – Bearbeitungsstand bis „Speichern“
   let dirty = false;
   let last = null;
+  // Einrichten (Adressen, Test, Helligkeit, Automatik) nur Admins; die Stimmung wählen alle Spielleitungen
+  let access = { admin: false };
+  techAccess().then((a) => {
+    access = a;
+    if (last && draft) render(last);
+  });
 
   const save = async () => {
     try {
-      status = await api('PUT', '/api/wled', draft);
+      status = localize(await api('PUT', '/api/wled', draft));
       dirty = false;
       draft = null;
       toast(tr('LED-Einstellungen gespeichert'));
@@ -90,12 +100,15 @@ export function createWledCard(sync) {
         'div.row',
         { style: { gap: '6px' } },
         h('input', { value: d.name, placeholder: tr('Name, z.B. Decke'), style: { flex: 1, fontWeight: 600 }, oninput: change((t) => (d.name = t.value)) }),
-        check(d, 'enabled', 'aktiv'),
+        check(d, 'enabled', tr('aktiv')),
         h('button.small', {
           title: tr('Streifen entfernen'),
-          onclick: () => {
-            if (!confirm(tr('„{name}“ entfernen?', { name: d.name }))) return;
-            draft.devices.splice(i, 1);
+          onclick: async () => {
+            if (!(await confirm2(tr('„{name}“ entfernen?', { name: d.name }), { ok: tr('Entfernen'), danger: true }))) return;
+            // Stelle neu suchen: die Liste kann sich während der Rückfrage geändert haben
+            const at = draft.devices.indexOf(d);
+            if (at < 0) return;
+            draft.devices.splice(at, 1);
             dirty = true;
             render(last);
           },
@@ -167,8 +180,48 @@ export function createWledCard(sync) {
     );
   };
 
+  /** Stimmung von Hand (für alle Spielleitungen). */
+  const moodButtons = (st) =>
+    st.hasAuto
+      ? [
+          h('div.small.muted', { style: { marginTop: '10px' } }, tr('Stimmung für alle Streifen mit Automatik (gilt bis zum nächsten Kartenwechsel; Kampf und Verdunkeln haben Vorrang):')),
+          h(
+            'div.row',
+            { style: { gap: '4px', marginTop: '6px' } },
+            h('button.small', { class: !st.manual ? 'active' : '', onclick: () => setMood(sync, null) }, tr('Automatik')),
+            st.moods.map((m) => h('button.small', { class: st.manual === m.key ? 'active' : '', onclick: () => setMood(sync, m.key) }, m.name)),
+          ),
+        ]
+      : null;
+
+  /** Spielleitung ohne Admin-Rechte: eingerichtete Streifen nur ansehen, Stimmung wählen. */
+  const renderReadOnly = (st) =>
+    fill(
+      el,
+      h('div.section-title', icon('bulb'), tr(' LED-Streifen (WLED)')),
+      st.devices.length
+        ? h(
+            'div.list',
+            st.devices.map((d) =>
+              h(
+                'div.row.small',
+                h('b', d.name || '–'),
+                h(
+                  'span',
+                  { style: { color: d.enabled && d.error ? 'var(--danger)' : '' } },
+                  !d.enabled ? tr('aus') : d.error ? `✘ ${tMsg(d.error)}` : tr('Jetzt: {moodName}', { moodName: moodName(st, d.current) }),
+                ),
+              ),
+            ),
+          )
+        : h('p.small.muted', tr('Noch keine LED-Streifen eingerichtet.')),
+      h('div', { style: { marginTop: '8px' } }, adminOnlyNote(tr('LED-Streifen einrichten und testen: nur Admins'))),
+      moodButtons(st),
+    );
+
   const render = (st) => {
     last = st;
+    if (!access.admin) return renderReadOnly(st);
     fill(
       el,
       h('div.section-title', icon('bulb'), tr(' LED-Streifen (WLED)')),
@@ -192,17 +245,7 @@ export function createWledCard(sync) {
         dirty ? h('span.small.muted', tr('Ungespeicherte Änderungen ')) : null,
         h('button.primary.small', { onclick: save }, icon('check'), tr(' Speichern')),
       ),
-      st.hasAuto
-        ? [
-            h('div.small.muted', { style: { marginTop: '10px' } }, tr('Stimmung für alle Streifen mit Automatik (gilt bis zum nächsten Kartenwechsel; Kampf und Verdunkeln haben Vorrang):')),
-            h(
-              'div.row',
-              { style: { gap: '4px', marginTop: '6px' } },
-              h('button.small', { class: !st.manual ? 'active' : '', onclick: () => setMood(sync, null) }, tr('Automatik')),
-              st.moods.map((m) => h('button.small', { class: st.manual === m.key ? 'active' : '', onclick: () => setMood(sync, m.key) }, m.name)),
-            ),
-          ]
-        : null,
+      moodButtons(st),
     );
   };
 

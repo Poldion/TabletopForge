@@ -1,18 +1,21 @@
 // Anmeldung Ende-zu-Ende: echter Server mit leerem Datenordner, Anfragen wie Browser und Kiosk-Agent.
 import { test, before, after } from 'node:test';
+import { freePort } from './free-port.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const PORT = 3900 + Math.floor(Math.random() * 90);
-const BASE = `http://127.0.0.1:${PORT}`;
+let PORT;
+let BASE;
 const CODE = 'TEST-CODE';
 let server;
 let dataDir;
 
 before(async () => {
+  PORT = await freePort();
+  BASE = `http://127.0.0.1:${PORT}`;
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dnd-auth-'));
   server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, SETUP_CODE: CODE }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
@@ -155,7 +158,22 @@ test('Freigabe entziehen meldet die Anzeige ab', async () => {
 });
 
 test('Kiosk: Schlüssel nötig, Einstellungen erst nach Freigabe, Browser meldet sich mit Einmal-Token an', async () => {
-  // Vor der Einrichtung mit Schlüssel bekannt → gilt als freigegeben
+  // Vor der Einrichtung mit Schlüssel bekannt → NICHT still freigegeben (damals konnte sich jeder als Kiosk eintragen),
+  // sondern auf der Liste, die der Admin einmal bestätigt; bis dahin zeigt er seinen QR-Code
+  const waiting = await heartbeat(KIOSK, KEY);
+  assert.equal(waiting.status, 200);
+  assert.equal(waiting.json.pairing, true);
+  assert.equal(waiting.json.browserToken, undefined);
+  assert.equal(waiting.json.desired, null);
+  const pending = (await req('GET', '/api/kiosks-pending', { cookie: admin })).json;
+  assert.deepEqual(pending.map((k) => k.id), [KIOSK]);
+  assert.equal(pending[0].hostname, 'pi');
+  assert.ok(pending[0].lastSeen > 0);
+  assert.equal((await req('GET', '/api/kiosks', { cookie: admin })).json.find((k) => k.id === KIOSK).pendingApproval, true);
+  assert.equal((await req('POST', '/api/kiosks-pending/pi-gibtsnicht', { cookie: admin })).status, 404);
+  assert.equal((await req('POST', `/api/kiosks-pending/${KIOSK}`, { cookie: admin })).status, 200);
+  assert.deepEqual((await req('GET', '/api/kiosks-pending', { cookie: admin })).json, []);
+  assert.equal((await req('GET', '/api/devices', { cookie: admin })).json.find((d) => d.kioskId === KIOSK).approvedBy, 'Pold');
   const known = await heartbeat(KIOSK, KEY);
   assert.equal(known.status, 200);
   assert.ok(known.json.browserToken);

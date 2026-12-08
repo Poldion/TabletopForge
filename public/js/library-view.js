@@ -1,7 +1,7 @@
 // Mediathek der Kampagne: alle Karten, Bilder und Dokumente aller Abenteuer an einem Ort – neueste zuerst, nach Tag,
 // Woche oder Monat gruppiert (aufklappbar), mit Filter nach Art und Abenteuer. Rechts: Vorschau, Zuordnung zu
 // Abenteuern und der Weg zur Bearbeitung.
-import { h, fill, byOrder, fileUrl, api, toast } from './util.js';
+import { h, fill, byOrder, fileUrl, api, toast, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { tr, locale } from './i18n.js';
 import { thumb, dropzone, MAP_KINDS, isHandout, characterImageIds } from './components.js';
@@ -177,7 +177,7 @@ export function createLibraryView({ sync, cid, go, setAdventure }) {
           : h('button.danger', {
               style: { width: '100%', marginTop: '16px' },
               onclick: async () => {
-                if (!confirm(tr('„{name}“ endgültig löschen?', { name: item.name }))) return;
+                if (!(await confirm2(tr('„{name}“ endgültig löschen?', { name: item.name }), { ok: tr('Löschen'), danger: true }))) return;
                 await api('DELETE', `/api/campaigns/${cid}/assets/${item.id}`);
                 go('library');
               },

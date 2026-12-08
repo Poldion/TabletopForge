@@ -1,3 +1,5 @@
 dist/
 # Private Voreinstellungen mit WLAN-Passwort – niemals einchecken
 kiosk.local.json
+# Privater Schlüssel für signierte Updates – gehört nie ins Repository (Standardort: ~/.config/tabletop-forge)
+*.key

@@ -4,10 +4,10 @@
 // Linien bekommen natürliche Unregelmäßigkeit (Mittelpunktverschiebung, Glättung), Nebenflüsse und Straßen rasten an
 // ihrem Ziel ein, Brücken entstehen dort, wo Straßen breite Flüsse kreuzen, und Bäume werden je Zone gestreut
 // (verschneit im Schnee, kahl in der Ödnis, herbstlich in der Heide, dicht im Wald).
-import { CELL, newScene, rng, hashStr, inPoly } from '../mb-geom.js';
+import { CELL, newScene, rng, hashStr, inPoly, valueNoise } from '../mb-geom.js';
 import { REGION_SCALES, HEX_PX, bannerV } from './region.js';
 import { WIDE_RIVER } from './region-terrain.js';
-import { Mask, RG_SIZE, clamp, nearOnLine, segCross } from './region-util.js';
+import { Mask, RG_SIZE, clamp, nearOnLine, segCross, layerFog } from './region-util.js';
 import { Labeler } from './region-labels.js';
 
 // Bits im Belegungsraster
@@ -46,6 +46,64 @@ function roughen(pts, closed, amp, minSeg, P) {
   }
   if (!closed) out.push(pts[pts.length - 1]);
   return out;
+}
+
+/**
+ * Seeufer zerklüften: zwei Rauschebenen entlang des Umfangs – große Buchten und Halbinseln (etwa 8 % des Durchmessers)
+ * und kleine Zacken (etwa 1 %). An Flussenden laufen die Buchten aus, damit Zu- und Abflüsse den See weiter erreichen.
+ */
+function bays(pts, sd, ends) {
+  const d = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+    for (let q = 0; q < m; q++) d.push([a[0] + ((b[0] - a[0]) * q) / m, a[1] + ((b[1] - a[1]) * q) / m]);
+  }
+  const xs = d.map((p) => p[0]);
+  const ys = d.map((p) => p[1]);
+  const D = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const nz = valueNoise(sd >>> 0);
+  // Außennormale: Richtung so wählen, dass ein kleiner Schritt aus dem Umriss hinaus führt
+  const a0 = d[d.length - 1];
+  const b0 = d[1];
+  const L0 = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) || 1;
+  const sign = inPoly(d, d[0][0] + ((b0[1] - a0[1]) / L0) * 3, d[0][1] - ((b0[0] - a0[0]) / L0) * 3) ? -1 : 1;
+  const out = [];
+  let s = 0;
+  for (let i = 0; i < d.length; i++) {
+    const a = d[(i - 1 + d.length) % d.length];
+    const b = d[(i + 1) % d.length];
+    if (i) s += Math.hypot(d[i][0] - d[i - 1][0], d[i][1] - d[i - 1][1]);
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = ((b[1] - a[1]) / L) * sign;
+    const ny = (-(b[0] - a[0]) / L) * sign;
+    const big = (nz(s / (D * 0.32), 3.7) - 0.5) * 2.8;
+    const small = (nz(s / 13, 9.1) - 0.5) * 2;
+    let k = D * 0.08 * (big - 0.2);
+    const e = Math.min(Infinity, ...ends.map((p) => Math.hypot(p[0] - d[i][0], p[1] - d[i][1])));
+    if (e < 110) k *= e / 110;
+    k += D * 0.01 * small;
+    out.push([d[i][0] + nx * k, d[i][1] + ny * k]);
+  }
+  return out;
+}
+
+/** Punkt im Vieleck, mit vorgeschalteter Prüfung des umgebenden Rechtecks (das Rechteck wird je Vieleck gemerkt). */
+const BOX = new WeakMap();
+function inPolyFast(pts, x, y) {
+  let b = BOX.get(pts);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [px, py] of pts) {
+      if (px < b[0]) b[0] = px;
+      if (py < b[1]) b[1] = py;
+      if (px > b[2]) b[2] = px;
+      if (py > b[3]) b[3] = py;
+    }
+    BOX.set(pts, b);
+  }
+  return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inPoly(pts, x, y);
 }
 
 /** Ecken abrunden (Chaikin); offene Linien behalten ihre Endpunkte. */
@@ -108,13 +166,14 @@ export function buildSketch(sk, o = {}) {
     water.push({ k: 'poly', pts: round(pts) });
   }
   const lakePolys = [];
+  const riverEnds = (sk.rivers || []).flatMap((rv) => [T(rv.pts[0]), T(rv.pts[rv.pts.length - 1])]);
   for (const lk of sk.lakes || []) {
-    const pts = chaikin(roughen(lk.pts.map(T), true, 0.15, 22, P), true, 2);
+    const pts = bays(chaikin(roughen(lk.pts.map(T), true, 0.15, 22, P), true, 2), (seed ^ 0x1a4e) + lakePolys.length * 7919, riverEnds);
     lakePolys.push(pts);
     water.push({ k: 'poly', pts: round(pts) });
   }
   for (const pts of [...seaPolys, ...lakePolys]) mask.poly(pts, WATER);
-  const inWater = (x, y) => seaPolys.some((p) => inPoly(p, x, y)) || lakePolys.some((p) => inPoly(p, x, y));
+  const inWater = (x, y) => seaPolys.some((p) => inPolyFast(p, x, y)) || lakePolys.some((p) => inPolyFast(p, x, y));
 
   // Flüsse: Ziel (join) und Abzweig (from) rasten am fertigen Lauf ein; Breite wächst flussab
   const rivers = new Map();
@@ -148,7 +207,7 @@ export function buildSketch(sk, o = {}) {
     grounds.push({ k: 'poly', g: g.g, pts: round(pts) });
     (zones[g.g] ||= []).push(pts);
   }
-  const inZone = (g, x, y) => (zones[g] || []).some((p) => inPoly(p, x, y));
+  const inZone = (g, x, y) => (zones[g] || []).some((p) => inPolyFast(p, x, y));
   const fills = [];
   const forestPolys = [];
   for (const f of sk.forests || []) {
@@ -170,10 +229,10 @@ export function buildSketch(sk, o = {}) {
     mask.ellipse(x, y, w0 * k * s, h0 * k * s, PLACE);
   };
   // Gebirge
-  sk.mountains?.forEach(([art, x0, y0, s, snow], i) => {
+  sk.mountains?.forEach(([art, x0, y0, s, snow, vv], i) => {
     const [x, y] = T([x0, y0]);
     const t = art === 'peak' ? 'rgPeak' : 'rgMountain';
-    const v = art === 'peak' ? i % 6 : (snow ? 6 : 0) + (i % 6);
+    const v = vv ?? (art === 'peak' ? i % 6 : (snow ? 6 : 0) + (i % 6));
     add(t, x, y, {}, s, v);
     const [w0, h0] = sz(t);
     mask.ellipse(x, y + h0 * s * 0.1, w0 * s * 0.5, h0 * s * 0.45, RELIEF);
@@ -322,9 +381,11 @@ export function buildSketch(sk, o = {}) {
   for (const { q, name } of placed) {
     if (!name || !q.banner) continue;
     const [bx, by] = T(q.banner);
-    // Namen auf dem Band in dunklen Großbuchstaben (wie Kapitälchen)
-    const l = lab.put(name.toLocaleUpperCase(lang), 'm', 'place', bx, by, 0, [130, 14]);
+    // Name auf dem Band in normaler Schreibweise; die Bandschrift (font 'banner', IM Fell English SC) setzt ihn in
+    // Kapitälchen mit dunkler Tinte
+    const l = lab.put(name, 'm', 'place', bx, by, 0, [130, 14]);
     if (!l) continue;
+    l.font = 'banner';
     banners.push(l);
     mask.ellipse(bx, by, (name.length * 40 * 0.7 + 300) / 2, 40, PLACE);
   }
@@ -349,35 +410,35 @@ export function buildSketch(sk, o = {}) {
   };
   const kindAt = (x, y, forest) => {
     if (inZone('snow', x, y)) return PT.R() < 0.75 ? 12 + 2 * PT.int(2) : 13 + 2 * PT.int(2);
-    if (inZone('ruin', x, y)) return PT.R() < 0.85 ? 8 + PT.int(4) : PT.int(4);
+    if (inZone('ruin', x, y)) return 8 + PT.int(4);
     if (inZone('leaves', x, y) || inZone('mud', x, y)) return PT.R() < 0.75 ? 5 + PT.int(2) : PT.int(4);
     if (forest === 'pine') return PT.int(4);
-    if (forest === 'elf') return PT.R() < 0.45 ? PT.int(4) : PT.pick([4, 7, 4, 7, 6, 5]);
-    return PT.R() < 0.55 ? PT.int(4) : PT.pick([4, 7, 4, 7, 5]);
+    if (forest === 'elf') return PT.R() < 0.5 ? PT.int(4) : PT.pick([4, 7, 4, 7, 5, 4, 7, 6]);
+    return PT.R() < 0.6 ? PT.int(4) : PT.pick([4, 7, 4, 7, 5, 4, 7, 5, 4, 7, 7, 5, 4, 4, 7, 7, 5, 4, 7, 6]);
   };
-  const grid = (sp, x0, y0, x1, y1, fn) => {
-    let row = 0;
-    for (let y = y0; y < y1; y += sp * 0.8, row++) for (let x = x0 + (row % 2) * sp * 0.5; x < x1; x += sp) fn(x + PT.rnd(-sp * 0.4, sp * 0.4), y + PT.rnd(-sp * 0.3, sp * 0.3));
-  };
-  const spF = sk.trees?.forest || 40;
-  const spO = sk.trees?.open || 78;
-  for (const f of forestPolys) {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const [x, y] of f.pts) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y));
-    grid(spF, x0, y0, x1, y1, (x, y) => {
-      if (x < 14 || y < 30 || x > W - 14 || y > H - 6 || !inPoly(f.pts, x, y) || PT.R() > 0.88) return;
-      if (mask.any(x, y - 6, 12, 9, block) || inWater(x, y)) return;
-      tree(x, y, kindAt(x, y, f.trees), f.fill.id);
-    });
+  // Dichte aus einem Rauschfeld: Wälder (Füllbereiche, Ränder ausgefranst) und Haine dicht und sich überdeckend,
+  // offene Wiese mit wenigen Einzelbäumen; in Schnee und Heide Gruppen, in der Ödnis kahle Bäume locker verstreut
+  const nz = valueNoise((seed ^ 0x7a3c) >>> 0);
+  const nzE = valueNoise((seed ^ 0x13f1) >>> 0);
+  const sp = sk.trees?.forest || 40;
+  const meadow = sk.trees?.meadow ?? 0.035;
+  let row = 0;
+  for (let y = 36; y < H - 6; y += sp * 0.8, row++) {
+    for (let x0 = 14 + (row % 2) * sp * 0.5; x0 < W - 14; x0 += sp) {
+      const x = x0 + PT.rnd(-sp * 0.4, sp * 0.4);
+      const yy = y + PT.rnd(-sp * 0.3, sp * 0.3);
+      const f = forestPolys.find((q) => inPolyFast(q.pts, x, yy));
+      const g = nz(x / 640, yy / 640) * 0.75 + nzE(x / 150, yy / 150) * 0.25;
+      let p;
+      if (f) p = 0.95 - (nzE(x / 90, yy / 90) < 0.3 ? 0.5 : 0);
+      else if (inZone('ruin', x, yy)) p = g > 0.6 ? 0.3 : 0.09;
+      else if (inZone('snow', x, yy)) p = g > 0.6 ? 0.5 : 0.03;
+      else p = g > 0.67 ? 0.85 : g > 0.62 ? 0.3 : meadow;
+      if (PT.R() > p) continue;
+      if (mask.any(x, yy - 6, 12, 9, block & ~WOOD) || inWater(x, yy)) continue;
+      tree(x, yy, kindAt(x, yy, f ? f.trees : g > 0.62 ? 'grove' : null), f ? f.fill.id : null);
+    }
   }
-  grid(spO, 16, 40, W - 16, H - 8, (x, y) => {
-    if (PT.R() > (sk.trees?.openShare ?? 0.6) * (inZone('snow', x, y) ? 0.45 : 1) || forestPolys.some((f) => inPoly(f.pts, x, y))) return;
-    if (mask.any(x, y - 6, 14, 11, block) || inWater(x, y)) return;
-    tree(x, y, kindAt(x, y, null));
-  });
 
   // --- Szene ------------------------------------------------------------------------------------------------------
   const style = sk.style || 'illustrated';
@@ -396,11 +457,14 @@ export function buildSketch(sk, o = {}) {
   // hintere Symbole zuerst (Fußpunkt weiter oben), dann Spruchbänder und Kartenschmuck
   const base = (ob) => ob.y + (sz(ob.t)[1] * (ob.s || 1)) / 2;
   objects.sort((a, b) => base(a) - base(b) || (a.id < b.id ? -1 : 1));
-  // Nebelschleier über allem (die Landschaft schimmert durch), dann Spruchbänder und Kartenschmuck
+  // Nebelband: über allem, was darunter durchschimmern soll; Gebirge und der dichte obere Teil bleiben darüber
+  let layered = objects;
   for (const [fx0, fy0, fs, fv] of sk.fog || []) {
     const [x, y] = T([fx0, fy0]);
-    objects.push({ id: uid(), t: 'rgFog', x: Math.round(x), y: Math.round(y), rot: 0, s: fs || 1, v: fv || 0 });
+    layered = layerFog(layered, { id: uid(), t: 'rgFog', x: Math.round(x), y: Math.round(y), rot: 0, s: fs || 1, v: fv || 0 });
   }
+  objects.length = 0;
+  objects.push(...layered);
   for (const l of banners) objects.push({ id: uid(), t: 'rgBanner', x: l.x, y: l.y + 1, rot: 0, s: 1.15, v: bannerV(l.text, 'm', 1.15, 0.72) });
   for (const f of sk.furniture || []) {
     const [x, y] = T([f.x, f.y]);

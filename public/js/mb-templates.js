@@ -50,7 +50,7 @@ export async function loadTemplate(id) {
 /** Fremde Szene (Vorlage oder Datei) für diese Karte herrichten; wirft, wenn es keine Szene ist. */
 export function prepare(raw) {
   const scene = cleanScene(raw, (t) => !!CATALOG[t]);
-  if (!scene) throw new Error(tr('Das ist keine Kartenbauer-Szene.'));
+  if (!scene) throw new Error(tr('Das ist kein Bauplan des Kartenbauers.'));
   return freshIds(scene, uid);
 }
 
@@ -64,6 +64,11 @@ export async function reserveTemplate(mapId, id) {
   }
   else pending.set(mapId, await loadTemplate(id));
 }
+// Rückweg aus dem Kartenbauer: eine Karte, die aus einer Szene heraus entsteht („+ Neue Karte anlegen …“ › im
+// Kartenbauer bauen), führt oben links zurück in die Session bzw. ins Spiel statt zur Kartenseite. back: { route, label }
+const returns = new Map();
+export const setBuilderReturn = (mapId, back) => back?.route && returns.set(mapId, { route: String(back.route), label: String(back.label || '') });
+export const builderReturn = (mapId) => returns.get(mapId) || null;
 // Wunsch für eine Karte, die das Sprachmodell entwerfen soll (Karte → Beschreibung)
 const wishes = new Map();
 export const takeWish = (mapId) => {
@@ -74,9 +79,10 @@ export const takeWish = (mapId) => {
 
 /**
  * Auswahl: leere Karte, eine Vorlage oder (mit eingerichtetem Sprachmodell) ein Entwurf der KI. Liefert '' (leer), die
- * Kennung der Vorlage, 'ai:<Wunsch>' oder null (abgebrochen).
+ * Kennung der Vorlage, 'ai:<Wunsch>' oder null (abgebrochen). name: eben eingegebener Kartenname – Vorgabe für „Name der
+ * Karte“ im Generator, damit Kartusche und Kartenname übereinstimmen.
  */
-export function pickTemplate() {
+export function pickTemplate({ name = '' } = {}) {
   return new Promise((resolve) => {
     const card = (id, label, hint, img) =>
       h('button.mb-tpl', { type: 'button', onclick: () => dlg.close(`pick:${id}`) }, img ? h('img', { src: img, alt: '', loading: 'lazy' }) : h('div.mb-tpl-empty', id === 'ai' ? '✦' : id === 'generate' ? '⌂' : '+'), h('strong', label), h('span.small.muted', hint));
@@ -91,7 +97,7 @@ export function pickTemplate() {
       const pick = dlg.returnValue.startsWith('pick:') ? dlg.returnValue.slice(5) : null;
       dlg.remove();
       if (pick === 'generate') {
-        const g = await askGenerate();
+        const g = await askGenerate(undefined, {}, { name });
         return resolve(g ? `gen:${g.kind}:${JSON.stringify(g.params)}` : null);
       }
       if (pick !== 'ai') return resolve(pick);
@@ -105,11 +111,15 @@ export function pickTemplate() {
 
 /**
  * Dialog „Karte erzeugen“: Kartenart (Reiter) und ihre Eckdaten (gen/index.js). kind/prev: zuletzt gewählte Art und
- * Werte je Art. Liefert { kind, params } oder null (abgebrochen).
+ * Werte je Art. opts.intro: eigener Einleitungstext (z.B. im Spiel, wo eine neue Karte entsteht statt den Inhalt zu
+ * ersetzen); opts.name: Vorgabe für ein leeres Feld „Name der Karte“. Liefert { kind, params } oder null (abgebrochen).
  */
-export function askGenerate(kind = 'settlement', prev = {}) {
+export function askGenerate(kind = 'settlement', prev = {}, { intro = '', name = '' } = {}) {
   const values = {};
-  for (const k of Object.keys(GENERATORS)) values[k] = genParams(k, prev[k] || {});
+  for (const k of Object.keys(GENERATORS)) {
+    values[k] = genParams(k, prev[k] || {});
+    if (name && !values[k].name && GENERATORS[k].params.some((p) => p.key === 'name' && !p.hidden)) values[k].name = String(name).slice(0, 80);
+  }
   let cur = GENERATORS[kind] ? kind : 'settlement';
   return new Promise((resolve) => {
     const body = h('div.mb-gen-params');
@@ -153,7 +163,7 @@ export function askGenerate(kind = 'settlement', prev = {}) {
         'form',
         { method: 'dialog' },
         h('h3', tr('Karte erzeugen')),
-        h('p.small.muted', tr('Die Karte entsteht nach Regeln echter Vorbilder und guter Spielkarten aus wenigen Eckdaten. Sie ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig) und lässt sich frei weiterbearbeiten; erneut erzeugen ergibt eine andere Variante.')),
+        h('p.small.muted', intro || tr('Die Karte entsteht nach Regeln echter Vorbilder und guter Spielkarten aus wenigen Eckdaten. Sie ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig) und lässt sich frei weiterbearbeiten; erneut erzeugen ergibt eine andere Variante.')),
         tabs,
         body,
         h('div.row.end', h('button', { type: 'button', onclick: () => dlg.close('cancel') }, tr('Abbrechen')), h('button.primary', { value: 'ok', type: 'submit' }, tr('Erzeugen'))),
@@ -189,7 +199,7 @@ export async function generateScene(kind, params, seed = Math.floor(Math.random(
 }
 
 /** Fragt, was die KI bauen soll. Liefert die Beschreibung oder null. */
-export const askWish = () => prompt2(tr('Was soll die Karte zeigen? (z. B. „Wachturm an einer Furt, daneben ein Lager“)'));
+export const askWish = () => prompt2(tr('Was soll die Karte zeigen? (z. B. „Wachturm an einer Furt, daneben ein Lager“)'), '', { ok: tr('Entwerfen') });
 
 /** Szene als Datei herunterladen. */
 export function downloadScene(scene, name) {
@@ -209,7 +219,7 @@ export function uploadScene() {
       try {
         resolve(prepare(JSON.parse(await file.text())));
       } catch (err) {
-        reject(err instanceof SyntaxError ? new Error(tr('Das ist keine Kartenbauer-Szene.')) : err);
+        reject(err instanceof SyntaxError ? new Error(tr('Das ist kein Bauplan des Kartenbauers.')) : err);
       }
     });
     input.addEventListener('cancel', () => resolve(null));

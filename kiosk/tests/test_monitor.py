@@ -24,11 +24,24 @@ agent.CONFIG = os.path.join(tmp, "kiosk.json")
 agent.BACKUP = agent.CONFIG + ".bak"
 agent.CMDLINE = os.path.join(tmp, "cmdline.txt")
 agent.RUN = tmp
+agent.AUTH_STATE = os.path.join(tmp, "auth.json")  # Anmeldestatus nicht nach /run/kiosk schreiben
 agent.ip_address = lambda: "127.0.0.1"
 with open(agent.CMDLINE, "w") as f:
     f.write("console=tty1 root=PARTUUID=x-02 rootwait quiet\n")
 calls = []
 agent.sh = lambda *a, **k: calls.append(a) or ""
+# Wieder schreibgeschützt einhängen läuft direkt über subprocess.run (mit Wiederholung) – hier nur mitschreiben
+_run = agent.subprocess.run
+
+
+def _fake_run(cmd, *a, **k):
+    if list(cmd[:3]) == ["mount", "-o", "remount,ro"]:
+        calls.append(tuple(cmd))
+        return agent.subprocess.CompletedProcess(cmd, 0, "", "")
+    return _run(cmd, *a, **k)
+
+
+agent.subprocess.run = _fake_run
 agent.device_id = lambda: "pi-mon00001"
 agent.current_ssid = lambda: "Test"
 BASE = "http://localhost:3000"

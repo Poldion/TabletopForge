@@ -6,11 +6,57 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
+/* Das Attribut hidden gilt auch für Elemente mit eigener display-Regel (z.B. der Regel-Chip ohne Regelwerk) */
+[hidden] {
+  display: none !important;
+}
 
 .topbar .session-pick {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+/* Kopfzeile am Desktop immer einzeilig: lange Namen (Pfad, Session, Chips) werden gekürzt statt umzubrechen */
+@media (min-width: 801px) {
+  .topbar {
+    flex-wrap: nowrap;
+  }
+  .topbar > * {
+    flex-shrink: 0;
+  }
+  .topbar .crumbs,
+  .topbar .session-pick,
+  .topbar .status-chip {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .topbar .session-pick select {
+    min-width: 90px;
+  }
+  .topbar .crumbs > .crumb,
+  .topbar .crumbs > .crumb-select {
+    flex-shrink: 1;
+    min-width: 70px;
+  }
+  /* Breiten so, dass bei 1440 px alles nebeneinander passt (Session-Ebene: Kampagne › Abenteuer › Session + Chips) */
+  .topbar .crumb {
+    max-width: 200px;
+    justify-content: flex-start;
+  }
+  .topbar .crumb > .icon {
+    flex-shrink: 0;
+  }
+  .topbar .crumb-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar .crumb-select {
+    max-width: 200px;
+  }
+  .topbar .mode-switch > button {
+    padding: 0 11px;
+  }
 }
 .topbar .session-pick select {
   width: auto;
@@ -35,6 +81,15 @@ body {
 }
 .status-chip:hover {
   border-color: var(--accent);
+}
+.status-chip > * {
+  flex-shrink: 0;
+}
+.status-chip > .chip-label {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #app {
@@ -1056,12 +1111,19 @@ input.cm-ini-in {
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
-  /* Schmal/hochkant: Karte oben, Panel unten – nicht in der Ein-Panel-Ansicht (dort gibt es keine Karte) */
-  .play:not(.layout-map):not(.layout-panels):not(.layout-panel) {
+  /* Schmal/hochkant: Karte oben, Panel darunter als hochziehbares Blatt (halb, fast ganz oder eingeklappt) – nicht in
+     der Ein-Panel-Ansicht (dort gibt es keine Karte) */
+  .play.layout-full {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr 45%;
+    grid-template-rows: minmax(0, 1fr) 45%;
   }
-  .play:not(.layout-map):not(.layout-panels):not(.layout-panel) .panel-col {
+  .play.layout-full.sheet-full {
+    grid-template-rows: minmax(0, 1fr) 82%;
+  }
+  .play.layout-full.sheet-dragging {
+    grid-template-rows: minmax(0, 1fr) var(--sheet-drag, 45%) !important;
+  }
+  .play.layout-full .panel-col {
     border-left: none;
     border-top: 1px solid var(--line);
   }
@@ -1202,60 +1264,33 @@ input.cm-ini-in {
 }
 
 /* --- Handy (schmal): Navigation unten, kompakte Kopfzeile, Liste ODER Details --------------------------- */
-.mobile-back {
-  display: none;
-}
 @media (max-width: 800px) {
-  .topbar {
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 6px 8px;
-    min-height: 48px;
-  }
+  /* Pfad und aktive Session stecken im Pfad-Knopf (Auswahlblatt mit allen Ebenen) */
   .topbar .session-pick {
-    min-width: 0;
-    flex: 1;
-  }
-  .topbar .session-pick select {
-    max-width: none;
-    width: 100%;
-    min-width: 0;
+    display: none !important;
   }
   .topbar .spacer {
     display: none;
   }
-  /* Status nur als Punkt + Symbol – der Text steht unter „Bildschirme“ */
+  /* Status nur als Punkt + Symbol – Einzelheiten im Schnellmenü „Anzeigen“ */
   .status-chip {
     padding: 0 8px;
-    min-height: 34px;
+    min-height: var(--touch);
     gap: 4px;
     flex-shrink: 0;
   }
   .status-chip .chip-label {
     display: none;
   }
-  body.has-detail .mobile-back {
-    display: inline-flex;
-    flex-shrink: 0;
-    min-height: 34px;
-    padding: 0 10px 0 6px;
-  }
-  body.has-detail .topbar .brand,
-  body.has-detail .topbar .session-pick {
-    display: none;
-  }
   .mode-switch > button {
-    padding: 0 10px;
-    min-height: 34px;
+    padding: 0 9px;
+    min-height: var(--touch);
   }
   .mode-switch .mode-label {
     display: none;
   }
   body.mode-play #app {
     grid-template-rows: 1fr;
-  }
-  body.has-detail .mobile-back {
-    margin-right: auto;
   }
 
   #app {
@@ -1656,13 +1691,17 @@ input.cm-ini-in {
 .mb-floors {
   position: absolute;
   left: 10px;
+  right: 10px;
   top: 10px;
   display: flex;
+  flex-wrap: wrap; /* schmale Zeichenfläche (Handy): umbrechen statt rechts abgeschnitten */
   gap: 4px;
   z-index: 2;
+  pointer-events: none; /* die leere Fläche der Leiste gehört der Zeichenfläche */
 }
 .mb-floors button {
   background: rgba(20, 18, 14, 0.82);
+  pointer-events: auto;
 }
 .mb-floors button.active {
   border-color: var(--accent);
@@ -1737,4 +1776,775 @@ dialog.mb-tpl-dialog {
   font-size: 40px;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.04);
+}
+
+/* --- Spielen: Kartenleiste, Ablauf, Handy-Panel ---------------------------------------------------------------- */
+/* Offene Karte, die nicht zur Liste gehört (z.B. frisch gebaut): gestrichelt vorn in der Kartenleiste */
+.mapstrip-item.outside {
+  border-style: dashed;
+}
+/* „Keine aktive Session“ mit Angebot, die nächste zu starten */
+.scenebar-offer {
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.scene-map-pick {
+  width: 100%;
+}
+/* Einklappen des Panels gibt es nur am Handy (Panel unter der Karte) */
+.panel-col .tabs .tab-fold {
+  display: none;
+  flex: 0 0 44px;
+}
+@media (max-width: 800px) {
+  .panel-col .tabs .tab-fold {
+    display: inline-flex;
+  }
+  .play.panel-folded .tab-fold .icon {
+    transform: rotate(180deg);
+  }
+  .play.layout-full.panel-folded {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .play.panel-folded .panel-body {
+    display: none;
+  }
+  /* Szenenleiste: langer Session-Name in einer Zeile */
+  .scenebar .strip-label {
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* --- Nachbesserungen nach der Prüfung (Runde 1): Kartenleiste, Szenenleiste und Karte am Handy, Kopfzeile ------- */
+/* Kartenleiste: Aktionen für die offene Karte fest links, die Liste daneben zum Wischen */
+.mapstrip {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  align-items: stretch;
+}
+.mapstrip-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 8px;
+  background: var(--panel);
+  border-right: 1px solid var(--accent);
+}
+.mapstrip-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+}
+.mapstrip .lbl-short {
+  display: none;
+}
+@media (max-width: 600px) {
+  .mapstrip .lbl-long,
+  .mapstrip .strip-label {
+    display: none;
+  }
+  .mapstrip .lbl-short {
+    display: inline;
+  }
+  .mapstrip-actions {
+    padding: 6px;
+  }
+  .mapstrip-actions button.small {
+    min-height: 40px;
+  }
+  .mapstrip-item {
+    max-width: 170px;
+  }
+}
+
+@media (max-width: 800px) {
+  /* Kartenoptionen (Auswahl-Werkzeug) am Handy nur als Symbole – sonst decken zwei Knopfreihen die Karte zu */
+  .map-options .opt-label {
+    display: none;
+  }
+  .map-options > button.small {
+    min-width: 40px;
+    min-height: 36px;
+  }
+  /* Ohne aktive Session: das Angebot nimmt den Platz neben „Stegreif“ ein und bricht bei Bedarf um, statt darunter
+     zu rutschen; „Keine aktive Session.“ steht im Panel */
+  .scenebar-offer {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .scenebar-offer > span.small.muted {
+    display: none;
+  }
+  .scenebar .start-offer {
+    min-height: 40px;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    text-align: left;
+    white-space: normal;
+    line-height: 1.25;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+}
+.start-offer {
+  max-width: 100%;
+}
+.start-offer-label {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  /* Szenenleiste am Handy: die Szenen bekommen den Platz (vorher auf wenige Pixel gequetscht) – der Session-Name
+     steht in der Kopfzeile, Stegreif und Beenden nur als Symbole (Name im Tooltip) */
+  .scenebar > .strip-label,
+  .scenebar .sb-label {
+    display: none;
+  }
+  .scenebar-list {
+    flex: 1 1 auto;
+  }
+  .scenebar-item {
+    max-width: 180px;
+  }
+  .scenebar > .quick-menu > button.small,
+  .scenebar > button.small {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
+/* Kopfzeile ab 801 px: freien Platz nutzen (gekürzt wird erst, wenn es eng wird) */
+@media (min-width: 801px) {
+  .topbar .crumb {
+    max-width: 360px;
+  }
+  .topbar .crumb-select,
+  .topbar .session-pick select {
+    max-width: 320px;
+    text-overflow: ellipsis;
+  }
+}
+/* Tablet und kleine Laptops: Chips (Anzeigen, Regel-Code) nur als Punkt und Symbol (Text im Tooltip bzw. Schnellmenü),
+   Pfad und Auswahl bleiben lesbar */
+@media (min-width: 801px) and (max-width: 1199px) {
+  .topbar .status-chip .chip-label {
+    display: none;
+  }
+  .topbar .status-chip {
+    padding: 0 10px;
+    flex-shrink: 0;
+  }
+  .topbar .crumb {
+    max-width: 320px;
+  }
+  .topbar .crumb-select,
+  .topbar .session-pick select {
+    max-width: 260px;
+  }
+}
+
+/* --- Karteneinstellungen (map-settings.js): derselbe Baustein in „Karte bearbeiten“ und im Spiel als Blatt ---------- */
+.map-settings details.ms-sec > summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: var(--touch);
+  margin: 8px 0 2px;
+  user-select: none;
+}
+.map-settings details.ms-sec > summary::-webkit-details-marker {
+  display: none;
+}
+.map-settings details.ms-sec > summary::before {
+  content: '▸';
+  width: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.map-settings details.ms-sec[open] > summary::before {
+  content: '▾';
+}
+.map-settings .ms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0 12px;
+  align-items: end;
+}
+.map-settings .ms-field {
+  min-width: 0;
+}
+.map-settings .ms-check {
+  display: flex;
+  min-height: var(--touch);
+  margin: 2px 0;
+  cursor: pointer;
+}
+.map-settings .ms-check span {
+  overflow-wrap: break-word;
+}
+.map-settings .ms-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.map-settings button {
+  min-height: var(--touch);
+}
+.map-settings .ms-nudged {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.map-settings .ms-nudged input {
+  flex: 1;
+  min-width: 0;
+}
+.map-settings .ms-nudge {
+  flex: none;
+  width: var(--touch);
+  padding: 0;
+  font-size: 18px;
+}
+.map-settings input[type='range'] {
+  min-height: var(--touch);
+}
+.map-settings .ms-hint {
+  margin: 4px 0 8px;
+}
+.map-settings .ms-lights {
+  margin-top: 6px;
+}
+.map-settings .ms-lights .list-item button {
+  min-width: 56px;
+}
+/* Spiel: Knopf „Karte einstellen“ und Kurzfassung im Panel Karte */
+.map-settings-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+/* Blatt über der Ansicht: rechts am Rand (die Karte bleibt daneben sichtbar), am Handy von unten */
+dialog.map-settings-dialog {
+  padding: 0;
+  width: min(460px, 100vw);
+  min-width: 0;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 12px 0 0 12px;
+}
+dialog.map-settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.map-settings-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.25);
+}
+.map-settings-dialog .ms-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+.map-settings-dialog .ms-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: break-word;
+}
+.map-settings-dialog .ms-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 18px;
+}
+@media (max-width: 600px) {
+  dialog.map-settings-dialog {
+    width: 100vw;
+    height: auto;
+    max-height: 88dvh;
+    margin: auto 0 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .map-settings-dialog .ms-body {
+    padding: 0 12px 16px;
+  }
+}
+
+/* --- Navigation und Handy (Runde 2): Kopfzeile, Pfad-Knopf, untere Leiste mit „Mehr“, Panel-Reiter, Blatt beim
+   Spielen, Schnellmenü „Anzeigen“, Kartenbauer mit eingeklappter Seitenleiste -------------------------------------- */
+.topbar .status-chip {
+  min-height: var(--touch);
+}
+.displays-chip .displays-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+/* Pfad: am Desktop die Leiste, am Handy ein Knopf mit dem Namen der aktuellen Ebene */
+.path-btn {
+  display: none;
+}
+.path-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.15;
+}
+.path-level {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.path-name {
+  font-family: Georgia, serif;
+  font-weight: bold;
+  font-size: 13px;
+  overflow-wrap: break-word;
+}
+/* Untere Leiste: „Mehr“ und kurze Beschriftungen gibt es nur am Handy */
+#sidenav .nav-more,
+#sidenav .nav-label-short {
+  display: none;
+}
+/* Kartenbauer: Seitenleiste eingeklappt (nur Symbole, Name im Tooltip) – mehr Platz für die Karte */
+body.nav-collapsed #sidenav {
+  width: 58px;
+}
+body.nav-collapsed #sidenav .nav-label,
+body.nav-collapsed #sidenav .nav-section {
+  display: none;
+}
+body.nav-collapsed #sidenav button {
+  min-height: 46px;
+}
+/* Handy, Detailansicht: „Zurück zur Liste“ über dem Inhalt */
+.detail-bar {
+  display: none;
+}
+/* Panel-Reiter: Ablauf · Kampf · Kreaturen · Notizen; Karte, Lore, Regeln unter „Mehr“, wenn die Spalte schmal ist */
+.panel-col {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .tabs > .tab-extra {
+    display: none;
+  }
+}
+.panel-col .tabs .tab-more .tab-label {
+  white-space: nowrap;
+}
+/* Leiste unter der Karte: Aufteilung (öffnet nach oben, rechtsbündig) */
+.quick-menu.align-end .quick-menu-panel {
+  left: auto;
+  right: 0;
+}
+.quick-menu-panel {
+  max-width: min(340px, calc(100vw - 16px));
+}
+.quick-layout-item {
+  justify-content: flex-start;
+  min-height: var(--touch);
+  text-align: left;
+  white-space: normal;
+}
+/* Schnellmenü „Anzeigen“ */
+.tf-pop.displays-menu {
+  width: min(420px, calc(100vw - 16px));
+}
+.dq-card {
+  padding: 8px 8px 10px;
+}
+.dq-card + .dq-card {
+  border-top: 1px solid var(--line);
+}
+.dq-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+  font-size: 15px;
+}
+.dq-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.dq-shows {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dq-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.dq-row > button.small,
+.dq-row > .btn.small,
+.dq-follow-toggle,
+.dq-foot > button,
+.dq-kiosk > button.small {
+  min-height: var(--touch);
+}
+.dq-label {
+  margin: 8px 0 4px;
+}
+.dq-kiosk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.dq-kiosk-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dq-follow-toggle {
+  margin-top: 8px;
+  border-color: transparent;
+  background: transparent;
+  padding-left: 2px;
+}
+.dq-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 2px 2px;
+  border-top: 1px solid var(--line);
+}
+.dq-foot > button {
+  flex: 1;
+}
+
+@media (max-width: 800px) {
+  .topbar .crumbs {
+    display: none;
+  }
+  .topbar-path {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .path-btn {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--touch);
+    padding: 2px 6px 2px 8px;
+    text-align: left;
+    white-space: normal;
+    background: var(--panel);
+  }
+  .path-btn > .icon {
+    flex: none;
+    color: var(--accent);
+  }
+  .path-btn .path-chevron {
+    color: var(--muted);
+    width: 14px;
+    height: 14px;
+  }
+  /* Ebene steht als Symbol davor; der Name darf zweizeilig werden statt mitten im Wort abzubrechen */
+  .path-level {
+    display: none;
+  }
+  .path-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  /* Untere Leiste: höchstens 5 Einträge (4 + „Mehr“), volle Beschriftung; „zurück“ übernimmt der Pfad-Knopf */
+  #sidenav {
+    overflow-x: hidden;
+  }
+  #sidenav .nav-up,
+  #sidenav .nav-extra,
+  #sidenav .nav-spacer {
+    display: none;
+  }
+  #sidenav .nav-more {
+    display: inline-flex;
+  }
+  #sidenav button.has-short .nav-label-long {
+    display: none;
+  }
+  #sidenav button.has-short .nav-label-short {
+    display: inline;
+  }
+  #sidenav button .nav-label {
+    font-size: 11px;
+  }
+  body.nav-collapsed #sidenav {
+    width: auto;
+  }
+  body.nav-collapsed #sidenav .nav-label {
+    display: inline;
+  }
+  body.has-detail .detail-bar {
+    display: flex;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg2);
+  }
+  .detail-back {
+    min-height: var(--touch);
+  }
+  /* Spielen: Reiterleiste ist der Griff des Blatts (nach oben ziehen = mehr Panel) */
+  .play.layout-full .panel-col {
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.45);
+    position: relative;
+    z-index: 6;
+  }
+  .play.layout-full .panel-col .tabs {
+    position: relative;
+    padding-top: 12px;
+    touch-action: none;
+    border-radius: 14px 14px 0 0;
+  }
+  .play.layout-full .panel-col .tabs::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .play.sheet-dragging .panel-body {
+    display: block !important;
+  }
+  .play.sheet-full .tab-fold .icon {
+    transform: none;
+  }
+  .quick-layout-label {
+    display: none;
+  }
+}
+/* Leiste unter der Karte bis 1199 px: „Aufteilung“ nur als Symbol (bleibt mit Tisch und Spieler in einer Zeile) */
+@media (max-width: 1199px) {
+  .quick-layout-label {
+    display: none;
+  }
+}
+/* Kopfzeile ab 801 px: der Pfad gibt nach (kürzt seine Auswahllisten), die rechte Seite behält ihre Breite */
+@media (min-width: 801px) {
+  .topbar .topbar-path {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .topbar .topbar-right {
+    flex-shrink: 0;
+  }
+}
+/* Handy: Platz für den Pfad-Knopf – die Ebene zeigt das Pfad-Blatt, die Anzeigen-Punkte bleiben klein */
+@media (max-width: 800px) {
+  .path-btn > .icon:not(.path-chevron) {
+    display: none;
+  }
+  .path-btn {
+    gap: 2px;
+    padding: 2px 4px 2px 8px;
+  }
+  .path-name {
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 12.5px;
+    line-height: 1.2;
+  }
+  .path-btn .path-chevron {
+    width: 12px;
+    height: 12px;
+  }
+  .mode-switch > button {
+    min-width: var(--touch);
+    padding: 0 8px;
+  }
+  .topbar .displays-chip {
+    padding: 0 7px;
+  }
+  .topbar .displays-chip > .icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+/* (i) in der Optionsleiste über der Karte: gut sichtbar auf der Karte */
+.map-options button.info-tip {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(20, 18, 14, 0.9);
+}
+.tf-pop.displays-menu.as-sheet {
+  width: 100%;
+}
+/* Leiste unter der Karte am Handy: Spieltisch und Spieler-Display nur als Symbol (Platz für die Knöpfe) */
+@media (max-width: 600px) {
+  .map-quick .quick-label .ql-text {
+    display: none;
+  }
+}
+
+/* --- Nachbesserungen nach der Prüfung (Runde 2) ------------------------------------------------------------------ */
+/* Leiste unter der Karte: der Platzhalter schiebt „Aufteilung“ nach rechts (auch, wenn sie in eine neue Zeile rutscht) */
+.map-quick > .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.map-quick > .quick-menu.align-end {
+  margin-left: auto;
+}
+/* Symbole für „Ausschnitt“ und „Karte zeigen“ nur in der kompakten Leiste (dort ohne Text) */
+.map-quick .qs-icon {
+  display: none;
+}
+/* Werkzeugleiste: lange Namen trennen nur an der weichen Trennstelle („Tisch-/ausschnitt“), nie mitten im Wort */
+.map-toolbar .tool-label {
+  max-width: 100%;
+  white-space: normal;
+  hyphens: manual;
+  overflow-wrap: normal;
+  text-align: center;
+}
+/* Pfad: die aktuelle Ebene gibt zuletzt nach (bleibt lesbar), die übergeordneten Ebenen kürzen zuerst */
+@media (min-width: 801px) {
+  .topbar .crumbs > .here {
+    flex-shrink: 0.2;
+    max-width: 320px;
+  }
+}
+/* Kopfzeile am Tablet (801–1199 px): Vorbereiten/Spielen nur als Symbol – der Pfad bekommt den Platz */
+@media (min-width: 801px) and (max-width: 1199px) {
+  .topbar .mode-switch .mode-label {
+    display: none;
+  }
+  .topbar .mode-switch > button {
+    min-width: var(--touch);
+    padding: 0 10px;
+  }
+}
+@media (max-width: 800px) {
+  /* Untere Leiste: Platz über der Schrift, damit die Punkte von „Ü“ nicht abgeschnitten werden */
+  #sidenav button .nav-label {
+    line-height: 1.35;
+    padding-top: 1px;
+  }
+  /* Spielen am Handy, Blatt halb oder fast ganz: Kartenleiste ausblenden und die Leiste unter der Karte nur mit
+     Symbolen – die Karte behält etwa 40 % der Höhe (Karten wechselt man mit eingeklapptem Blatt oder unter Mehr › Karte) */
+  .play.layout-full:not(.panel-folded) .mapstrip {
+    display: none;
+  }
+  .play.layout-full:not(.panel-folded) .map-quick {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .play.layout-full:not(.panel-folded) .map-quick .qs-text {
+    display: none;
+  }
+  .play.layout-full:not(.panel-folded) .map-quick .qs-icon {
+    display: inline-flex;
+  }
+  .play.layout-full:not(.panel-folded) .map-quick .quick-group {
+    gap: 4px;
+  }
+}
+/* Sehr schmal (iPhone SE, 320 px): Leiste unter der Karte immer nur mit Symbolen, nichts ragt über den Rand; die
+   Panel-Reiter etwas kleiner, damit „Kreaturen“ ganz passt */
+@media (max-width: 360px) {
+  .map-quick .qs-icon {
+    display: inline-flex;
+  }
+  /* Kopfzeile: Platz für den Pfad-Knopf (Name bricht nur zwischen Wörtern um) – Anzeigen nur als Punkte */
+  .topbar .displays-chip > .icon {
+    display: none;
+  }
+  .topbar .mode-switch > button {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+  .path-btn {
+    min-width: 88px;
+  }
+  .panel-col .tabs .tab-label {
+    font-size: 10px;
+    letter-spacing: -0.01em;
+  }
+  .panel-col .tabs button {
+    padding: 2px 0;
+  }
+  .map-quick .qs-text {
+    display: none;
+  }
+  .map-quick {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .map-quick .quick-group {
+    gap: 4px;
+    max-width: 100%;
+  }
+  .map-quick .quick-state.other {
+    max-width: 120px;
+  }
+}
+/* Karteneinstellungen › Licht: an/aus als Schalter rechts in der Zeile */
+.ms-lights .ms-light-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* Gesamtprüfung Runde 3: Kartenleiste ohne Kartenbild (Kartenbauer nicht übernommen) – Platzhalter statt kaputtem Bild */
+.mapstrip-noimg {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  background: #000;
+  color: var(--muted);
+}
+/* Vorlesen-Kasten: nur der Text in Serifen, Knöpfe wie überall in der Systemschrift */
+.scene-readaloud button {
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; /* wie html (style.css) */
+}
+/* Stegreif- und andere Schnellmenüs: am Handy und Tablet volle Tippfläche */
+@media (max-width: 800px) {
+  .quick-menu-panel > button.small {
+    min-height: var(--touch);
+  }
 }

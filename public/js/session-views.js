@@ -1,14 +1,16 @@
 // Session als Drehbuch: der Ablauf in Szenen (Vorlesetext, DM-Notizen, Karte, Handouts, Encounter, NSCs, Lore),
 // die Prüfung vor dem Spiel („Bereit?“) und das Weiterschieben offener Szenen, wenn ein Abend nicht fertig wird.
-import { h, fill, uid, api, toast, byOrder, sortBy, bindInput, prompt2 } from './util.js';
+import { h, fill, uid, api, toast, byOrder, sortBy, bindInput, prompt2, confirm2, markdown } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES } from './i18n.js';
-import { thumb, MAP_KINDS, isHandout, characterImageIds } from './components.js';
-import { inScope } from './scope-ui.js';
+import { thumb, dropzone, statusLabel, MAP_KINDS, isHandout, characterImageIds, mapImageIds } from './components.js';
+import { sessionMaterial } from './session-material.js';
+import { scope, groupedOptions, adoptOp } from './scope-ui.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { evaluateEncounter, difficultyChip } from './encounter-view.js';
-import { gridOf } from './maprender.js';
-import { scenesOf, carryOverOps } from '../../shared/sessions.js';
+import { gridReady } from './maprender.js';
+import { scenesOf, carryOverOps, isOpenScene } from '../../shared/sessions.js';
+import { NEW, newOption, openNew } from './scene-new.js';
 
 export { scenesOf };
 
@@ -76,23 +78,47 @@ export function createScenesView({ sync, cid, go, play }) {
     const page = h('div.page.scenes-page');
     const el = h('div.scroll', { style: { width: '100%' } }, page);
     const refreshers = [];
+    let notesPreview = false; // Notizen zur Session: Vorschau statt Textfeld
     const SP = (sceneId, ...k) => ['sessions', sid, 'scenes', sceneId, ...k];
 
-    const pickSelect = (label, items, name, onPick) =>
-      items.length
+    // Abenteuer der Session: Auswahllisten zeigen zuerst dessen Inhalte, darunter „Aus der Kampagne“ (Bestiarium,
+    // Welt-Lore, Mediathek). Was man dort wählt, gehört danach auch zum Abenteuer.
+    const advOf = () => {
+      const a = S().sessions[sid]?.adventureId;
+      return a && S().adventures[a] ? a : scope.current();
+    };
+    const adopt = (coll, id) => {
+      const op = adoptOp(S(), coll, id, advOf());
+      if (op) sync.do(op);
+    };
+    // newKind: zusätzlich „+ Neu … anlegen“ (scene-new.js) – dann steht die Auswahl auch ohne Vorhandenes da
+    const pickSelect = (label, items, name, onPick, newKind = null) =>
+      items.length || newKind
         ? h(
             'select.scene-add',
-            { onchange: (e) => e.target.value && onPick(e.target.value) },
+            {
+              onchange: (e) => {
+                const v = e.target.value;
+                if (v === NEW) return (e.target.value = ''), createNew(newKind, (ids) => ids.forEach(onPick));
+                if (v) onPick(v);
+              },
+            },
             h('option', { value: '' }, label),
-            items.map((x) => h('option', { value: x.id }, name(x))),
+            newKind ? newOption(newKind) : null,
+            groupedOptions(items, advOf(), (x) => h('option', { value: x.id }, name(x))),
           )
         : null;
+    // „+ Neu …“: Dialog öffnen; was entsteht, gehört gleich zum Abenteuer der Session, assign ordnet es der Szene zu.
+    // „Im Kartenbauer bauen“ führt danach hierher zurück.
+    const createNew = (kind, assign) =>
+      openNew(kind, { sync, cid, go, advId: advOf(), back: { route: `session/${sid}`, label: tr('Zurück zur Session') }, onCreated: assign });
 
     const sceneCard = (sc, i, list) => {
       const st = S();
       const P = (...k) => SP(sc.id, ...k);
       const C = () => S().sessions[sid]?.scenes?.[sc.id] || {};
       const isOpen = !collapsed.has(sc.id);
+      const moved = !!sc.carriedTo && sc.status !== 'done';
       const title = h('input.scene-title', { placeholder: tr('Titel der Szene') });
       refreshers.push(bindInput(title, () => C().title, (v) => sync.set(P('title'), v), { debounceMs: 250 }));
       const head = h(
@@ -100,13 +126,18 @@ export function createScenesView({ sync, cid, go, play }) {
         h('button.small.scene-toggle', { title: isOpen ? tr('Zuklappen') : tr('Aufklappen'), onclick: () => (collapsed.has(sc.id) ? collapsed.delete(sc.id) : collapsed.add(sc.id), render()) }, icon(isOpen ? 'chevronDown' : 'chevronRight')),
         h('span.scene-n', String(i + 1)),
         title,
-        sc.carried ? h('span.chip', { title: tr('Aus der vorigen Session übernommen') }, tr('fortgesetzt')) : null,
-        h('button.small', { class: sc.status === 'done' ? 'active' : '', title: tr('Als erledigt markieren'), onclick: () => sync.set(P('status'), sc.status === 'done' ? 'open' : 'done') }, icon('check'), sc.status === 'done' ? tr(' erledigt') : tr(' offen')),
+        sc.carried ? h('span.chip.scene-state-chip', { title: tr('Aus der vorigen Session übernommen') }, tr('fortgesetzt')) : null,
+        // Weitergeschoben: eigener Zustand statt „offen“ (die Szene geht in der nächsten Session weiter)
+        moved
+          ? h('span.chip.scene-state-chip', { title: tr('Die Planung steht in der nächsten Session – die Notizen dieses Abends bleiben hier.') }, icon('chevronRight'), h('span', st.sessions[sc.carriedTo] ? tr(' weiter in „{name}“', { name: st.sessions[sc.carriedTo].name }) : tr(' weitergeschoben')))
+          : h('button.small', { class: sc.status === 'done' ? 'active' : '', title: tr('Als erledigt markieren'), onclick: () => sync.set(P('status'), sc.status === 'done' ? 'open' : 'done') }, icon('check'), sc.status === 'done' ? tr(' erledigt') : tr(' offen')),
         h('button.small', { title: tr('Nach oben'), disabled: i === 0, onclick: () => swap(list, i, i - 1) }, '↑'),
         h('button.small', { title: tr('Nach unten'), disabled: i === list.length - 1, onclick: () => swap(list, i, i + 1) }, '↓'),
-        h('button.small', { title: tr('Szene löschen'), onclick: () => confirm(tr('Szene „{title}“ löschen?', { title: sc.title })) && sync.del(SP(sc.id)) }, icon('trash')),
+        h('button.small', { title: tr('Szene löschen'), onclick: async () => (await confirm2(tr('Szene „{title}“ löschen?', { title: sc.title }), { ok: tr('Löschen'), danger: true })) && sync.del(SP(sc.id)) }, icon('trash')),
       );
-      if (!isOpen) return h('div.card.scene', { class: `scene-${sc.status}` }, head);
+      // Sprunganker für die Suche (#session/<id>/scene-<Szene>)
+      const anchor = { anchor: `scene-${sc.id}` };
+      if (!isOpen) return h('div.card.scene', { class: `scene-${sc.status}`, dataset: anchor }, head);
 
       const ta = (key, rows, placeholder) => {
         const t = h('textarea', { rows, placeholder });
@@ -117,33 +148,51 @@ export function createScenesView({ sync, cid, go, play }) {
       const notes = ta('notes', 4, tr('Für dich: was passiert, was die Spieler herausfinden können, mögliche Ausgänge …'));
       const about = () => `D&D 5e session "${S().sessions[sid]?.name}", scene "${C().title}". DM notes: ${C().notes || '-'}`;
 
-      // Karte
-      const maps = byOrder(st.maps).filter((m) => inScope(m) || m.id === sc.mapId);
-      const mapSel = h('select', h('option', { value: '' }, tr('– keine Karte –')), maps.map((m) => h('option', { value: m.id, selected: m.id === sc.mapId }, `${m.name} (${MAP_KINDS[m.kind] || ''})`)));
-      mapSel.addEventListener('change', () => (sync.set(P('mapId'), mapSel.value || null), linkMaterial(sync, sid, { mapId: mapSel.value })));
+      // Karte (Karten des Abenteuers, darunter die übrigen der Kampagne)
+      const maps = byOrder(st.maps);
+      const setMap = (id) => {
+        sync.set(P('mapId'), id || null);
+        if (id) adopt('maps', id);
+        linkMaterial(sync, sid, { mapId: id });
+      };
+      const mapSel = h('select', h('option', { value: '' }, tr('– keine Karte –')), newOption('map'), groupedOptions(maps, advOf(), (m) => h('option', { value: m.id, selected: m.id === sc.mapId }, `${m.name} (${MAP_KINDS[m.kind] || ''})`)));
+      mapSel.addEventListener('change', () => {
+        // „+ Neue Karte anlegen …“: Auswahl bleibt, bis die neue Karte da ist
+        if (mapSel.value === NEW) return (mapSel.value = C().mapId || ''), createNew('map', (ids) => ids[0] && setMap(ids[0]));
+        setMap(mapSel.value);
+      });
       const map = st.maps[sc.mapId];
 
       // Encounter
-      const encs = sortBy(Object.values(st.encounters || {}).filter((e) => inScope(e) || e.id === sc.encounterId), (e) => -(e.createdAt || 0));
-      const encSel = h('select', h('option', { value: '' }, tr('– keine Begegnung –')), encs.map((e) => h('option', { value: e.id, selected: e.id === sc.encounterId }, e.name)));
-      encSel.addEventListener('change', () => sync.set(P('encounterId'), encSel.value || null));
+      const encs = sortBy(Object.values(st.encounters || {}), (e) => -(e.createdAt || 0));
+      const setEnc = (id) => {
+        sync.set(P('encounterId'), id || null);
+        if (id) adopt('encounters', id);
+      };
+      const encSel = h('select', h('option', { value: '' }, tr('– keine Begegnung –')), newOption('encounter'), groupedOptions(encs, advOf(), (e) => h('option', { value: e.id, selected: e.id === sc.encounterId }, e.name)));
+      encSel.addEventListener('change', () => {
+        if (encSel.value === NEW) return (encSel.value = C().encounterId || ''), createNew('encounter', (ids) => ids[0] && setEnc(ids[0]));
+        setEnc(encSel.value);
+      });
       const enc = st.encounters?.[sc.encounterId];
 
-      // Handouts, NSCs, Lore als Listen mit „hinzufügen“
-      const mapAssets = new Set(Object.values(st.maps).map((m) => m.assetId));
+      // Handouts, NSCs, Lore als Listen mit „hinzufügen“ – auch aus Mediathek, Bestiarium und Welt
+      const mapAssets = mapImageIds(st); // auch Stockwerkbilder gebauter Karten
       const handouts = (sc.assetIds || []).map((id) => st.assets[id]).filter(Boolean);
       const charIds = characterImageIds(st);
-      const addHandout = pickSelect(tr('+ Handout …'), byOrder(st.assets).filter((a) => !mapAssets.has(a.id) && inScope(a) && isHandout(st, a, charIds) && !sc.assetIds?.includes(a.id)), (a) => a.name, (id) => (sync.set(P('assetIds'), [...(C().assetIds || []), id]), linkMaterial(sync, sid, { assetIds: [id] })));
+      // (Mehrere neue auf einmal – z.B. Handouts – nacheinander anhängen: C() liest jeweils den neuesten Stand)
+      const addTo = (key, id) => !(C()[key] || []).includes(id) && sync.set(P(key), [...(C()[key] || []), id]);
+      const addHandout = pickSelect(tr('+ Handout …'), byOrder(st.assets).filter((a) => !mapAssets.has(a.id) && isHandout(st, a, charIds) && !sc.assetIds?.includes(a.id)), (a) => a.name, (id) => (adopt('assets', id), addTo('assetIds', id), linkMaterial(sync, sid, { assetIds: [id] })), 'handout');
       const npcs = (sc.creatureIds || []).map((id) => st.creatures?.[id]).filter(Boolean);
-      const addNpc = pickSelect(tr('+ NSC / Kreatur …'), sortBy(Object.values(st.creatures || {}).filter((c) => inScope(c) && !sc.creatureIds?.includes(c.id)), (c) => (c.kind === 'npc' ? 'a' : 'b') + c.name), (c) => c.name, (id) => sync.set(P('creatureIds'), [...(C().creatureIds || []), id]));
+      const addNpc = pickSelect(tr('+ NSC / Kreatur …'), sortBy(Object.values(st.creatures || {}).filter((c) => !sc.creatureIds?.includes(c.id)), (c) => (c.kind === 'npc' ? 'a' : 'b') + c.name), (c) => c.name, (id) => (adopt('creatures', id), addTo('creatureIds', id)), 'creature');
       const lore = (sc.loreIds || []).map((id) => st.lore[id]).filter(Boolean);
-      const addLore = pickSelect(tr('+ Lore …'), sortBy(Object.values(st.lore).filter((l) => inScope(l) && !sc.loreIds?.includes(l.id)), 'title'), (l) => l.title, (id) => sync.set(P('loreIds'), [...(C().loreIds || []), id]));
+      const addLore = pickSelect(tr('+ Lore …'), sortBy(Object.values(st.lore).filter((l) => !sc.loreIds?.includes(l.id)), 'title'), (l) => l.title, (id) => (adopt('lore', id), addTo('loreIds', id)), 'lore');
       const removeFrom = (key, id) => sync.set(P(key), (C()[key] || []).filter((x) => x !== id));
       const chip = (label, key, id, href) => h('span.chip.scene-chip', h('a', { href }, label), h('button.small', { title: tr('Entfernen'), onclick: () => removeFrom(key, id) }, icon('x')));
 
       return h(
         'div.card.scene',
-        { class: `scene-${sc.status}` },
+        { class: `scene-${sc.status}`, dataset: anchor },
         head,
         h(
           'div.scene-body',
@@ -176,6 +225,148 @@ export function createScenesView({ sync, cid, go, play }) {
       );
     };
 
+    // Session-Daten (früher auf der Seite „Material“): Name, Datum, Status, Abenteuer, Löschen – hinter dem Zahnrad im
+    // Kopf des Ablaufs. Änderungen gelten sofort (wie überall in der Vorbereitung).
+    const openSessionSettings = () => {
+      const s = S().sessions[sid];
+      if (!s) return;
+      const P = (k) => ['sessions', sid, k];
+      const name = h('input', { maxlength: 120 });
+      const date = h('input', { type: 'date' });
+      const status = h('select', Object.entries(statusLabel).map(([v, l]) => h('option', { value: v }, l)));
+      const adv = h('select', byOrder(S().adventures).map((a) => h('option', { value: a.id }, a.name)));
+      const binds = [
+        bindInput(name, () => S().sessions[sid]?.name, (v) => v.trim() && sync.set(P('name'), v)),
+        bindInput(date, () => S().sessions[sid]?.date, (v) => sync.set(P('date'), v), { debounceMs: 0, event: 'change' }),
+        bindInput(status, () => S().sessions[sid]?.status, (v) => sync.set(P('status'), v), { debounceMs: 0, event: 'change' }),
+        bindInput(adv, () => S().sessions[sid]?.adventureId, (v) => sync.set(P('adventureId'), v), { debounceMs: 0, event: 'change' }),
+      ];
+      // Anderes Abenteuer: Pfad und Seitenleiste folgen
+      adv.addEventListener('change', () => setTimeout(() => go(`session/${sid}`), 0));
+      binds.forEach((f) => f());
+      const field = (label, input) => h('label.session-field', h('span', label), input);
+      const dlg = h(
+        'dialog.modal.session-settings',
+        h('div.row', h('h3.grow', icon('gear'), ' ', tr('Session')), h('button.small', { type: 'button', title: tr('Schließen'), 'aria-label': tr('Schließen'), onclick: () => dlg.close() }, icon('x'))),
+        field(tr('Name'), name),
+        h('div.grid2', field(tr('Datum'), date), field(tr('Status'), status)),
+        field(tr('Abenteuer'), adv),
+        h('p.small.muted', tr('Welche Session gerade gespielt wird, wählst du beim Spielen oben – oder mit „Spielen“ hier im Ablauf.')),
+        h(
+          'div.row.session-settings-foot',
+          h('button.danger', {
+            type: 'button',
+            onclick: async () => {
+              const cur = S().sessions[sid];
+              if (!cur || !(await confirm2(tr('Session „{name}“ löschen? Ihre Szenen und Notizen gehen verloren.', { name: cur.name }), { ok: tr('Löschen'), danger: true }))) return;
+              dlg.close();
+              sync.del(['sessions', sid]);
+              go('adventure');
+            },
+          }, icon('trash'), tr(' Session löschen …')),
+          h('span.spacer'),
+          h('button.primary', { type: 'button', onclick: () => dlg.close() }, tr('Fertig')),
+        ),
+      );
+      dlg.addEventListener('close', () => dlg.remove());
+      document.body.append(dlg);
+      dlg.showModal();
+    };
+
+    // Material der Session (Frage 7): was die Szenen nutzen, dazu das Fach „Ohne Szene“ für Karten, Handouts und Lore,
+    // die griffbereit sein sollen, ohne zu einer Szene zu gehören; darunter die Notizen zur Session.
+    const materialSection = (st, s) => {
+      const m = sessionMaterial(st, s);
+      const P = (k) => ['sessions', sid, k];
+      const kinds = {
+        maps: { icon: 'map', label: tr('Karten'), name: (id) => st.maps[id]?.name, href: (id) => `#maps/${id}`, field: 'mapIds' },
+        assets: { icon: 'image', label: tr('Handouts'), name: (id) => st.assets[id]?.name, href: (id) => `#assets/${id}`, field: 'assetIds' },
+        lore: { icon: 'book', label: tr('Lore'), name: (id) => st.lore[id]?.title, href: (id) => `#lore/${id}`, field: 'loreIds' },
+        creatures: { icon: 'user', label: tr('Kreaturen'), name: (id) => st.creatures?.[id]?.name, href: (id) => `#creatures/${id}` },
+        encounters: { icon: 'swords', label: tr('Begegnungen'), name: (id) => st.encounters?.[id]?.name, href: (id) => `#creatures/encounter:${id}` },
+      };
+      const sceneRows = Object.entries(m.fromScenes)
+        .filter(([, list]) => list.length)
+        .map(([key, list]) =>
+          h(
+            'div.mat-row',
+            h('span.mat-kind', icon(kinds[key].icon), ` ${kinds[key].label}`),
+            h('div.scene-chips', list.map((x) => h('a.chip.mat-chip', { href: kinds[key].href(x.id), title: tr('In Szene {n}', { n: x.scenes.join(', ') }) }, kinds[key].name(x.id), h('span.muted', ` · ${tr('Szene {n}', { n: x.scenes.join(', ') })}`)))),
+          ),
+        );
+      const remove = (key, id) => sync.set(P(kinds[key].field), (S().sessions[sid]?.[kinds[key].field] || []).filter((x) => x !== id));
+      const add = (key, coll, id) => {
+        adopt(coll, id);
+        const cur = S().sessions[sid]?.[kinds[key].field] || [];
+        if (!cur.includes(id)) sync.set(P(kinds[key].field), [...cur, id]);
+      };
+      const mapAssets = mapImageIds(st);
+      const charIds = characterImageIds(st);
+      const has = (key, id) => (s[kinds[key].field] || []).includes(id);
+      const adders = {
+        maps: pickSelect(tr('+ Karte …'), byOrder(st.maps).filter((x) => !has('maps', x.id)), (x) => x.name, (id) => add('maps', 'maps', id)),
+        assets: pickSelect(tr('+ Handout …'), byOrder(st.assets).filter((a) => !mapAssets.has(a.id) && isHandout(st, a, charIds) && !has('assets', a.id)), (a) => a.name, (id) => add('assets', 'assets', id)),
+        lore: pickSelect(tr('+ Lore …'), sortBy(Object.values(st.lore).filter((l) => !has('lore', l.id)), 'title'), (l) => l.title, (id) => add('lore', 'lore', id)),
+      };
+      const looseRows = ['maps', 'assets', 'lore'].map((key) =>
+        h(
+          'div.mat-row',
+          h('span.mat-kind', icon(kinds[key].icon), ` ${kinds[key].label}`),
+          m.loose[key].length ? h('div.scene-chips', m.loose[key].map((id) => h('span.chip.scene-chip', h('a', { href: kinds[key].href(id) }, kinds[key].name(id)), h('button.small.mat-remove', { type: 'button', title: tr('Entfernen'), 'aria-label': tr('Entfernen'), onclick: () => remove(key, id) }, icon('x'))))) : null,
+          // Nichts mehr da, was man dazunehmen könnte: kurz sagen statt einer leeren Zeile
+          adders[key] || (m.loose[key].length ? null : h('span.small.muted.mat-none', tr('– keine –'))),
+        ),
+      );
+      // Notizen wie früher auf der Seite „Material“: Markdown mit Vorschau, mit Sprachmodell auch der KI-Knopf. Die
+      // Vorschau bleibt beim Neuaufbau (Änderungen von anderen Geräten) eingeschaltet.
+      const notes = h('textarea', { rows: 8, placeholder: tr('Ablauf, Szenen, Hinweise, NPC-Werte …'), class: notesPreview ? 'hidden' : null });
+      const preview = h('div.md.md-preview', { class: notesPreview ? null : 'hidden' });
+      const toggle = h('button.small', { type: 'button' });
+      const setNotes = (v) => sync.set(P('notes'), v);
+      const showPreview = (on) => {
+        notesPreview = on;
+        notes.classList.toggle('hidden', on);
+        preview.classList.toggle('hidden', !on);
+        toggle.textContent = on ? tr('Bearbeiten') : tr('Vorschau');
+        if (on) preview.innerHTML = markdown(notes.value);
+      };
+      toggle.addEventListener('click', () => showPreview(!notesPreview));
+      refreshers.push(bindInput(notes, () => S().sessions[sid]?.notes, setNotes, { debounceMs: 300 }));
+      showPreview(notesPreview);
+      const notesAbout = () => `Campaign "${S().name}"${S().description ? ` (${S().description})` : ''}, notes for the session "${S().sessions[sid]?.name || ''}"`;
+      const notesBar = h(
+        'div.row.end.mat-notes-bar',
+        h('span.small.muted.grow', tr('Markdown: # Überschrift, **fett**, *kursiv*, - Liste, > Zitat')),
+        aiTextButton(() => ({
+          about: notesAbout(),
+          current: () => notes.value,
+          apply: (text, mode) => {
+            const v = mergeText(notes.value, text, mode);
+            notes.value = v;
+            setNotes(v);
+            if (notesPreview) preview.innerHTML = markdown(v);
+          },
+        })),
+        toggle,
+      );
+      return h(
+        'section.card.session-material',
+        { dataset: { anchor: 'material' } },
+        h('h2.mat-title', icon('note'), ' ', tr('Material der Session')),
+        h('p.small.muted', tr('Steht beim Spielen griffbereit (Kartenleiste, Panels) und wird auf den Anzeigen vorgeladen: alles aus den Szenen und was ohne Szene dazugehört.')),
+        h('h3.mat-sub', tr('Aus den Szenen')),
+        sceneRows.length ? sceneRows : h('p.small.muted', tr('Die Szenen nutzen noch keine Karten, Handouts, Lore, Kreaturen oder Begegnungen.')),
+        h('h3.mat-sub', tr('Ohne Szene')),
+        h('p.small.muted', tr('Griffbereit, ohne zu einer Szene zu gehören – z.B. eine Weltkarte oder ein Brief, der jederzeit gebraucht werden kann.')),
+        looseRows,
+        h('div.mat-drop', dropzone(cid, { label: tr('Neue Handouts direkt für diese Session hochladen: '), onUploaded: (created) => sync.set(P('assetIds'), [...(S().sessions[sid]?.assetIds || []), ...created.map((a) => a.id)]) })),
+        h('h3.mat-sub', tr('Notizen zur Session')),
+        notesBar,
+        notes,
+        preview,
+      );
+    };
+
     const swap = (list, a, b) => {
       const x = list[a];
       const y = list[b];
@@ -186,7 +377,7 @@ export function createScenesView({ sync, cid, go, play }) {
     };
 
     const suggest = async (btn) => {
-      const wish = await prompt2(tr('Wünsche für die Szenen? (optional, z.B. „Verfolgungsjagd über die Dächer“)'));
+      const wish = await prompt2(tr('Wünsche für die Szenen? (optional, z.B. „Verfolgungsjagd über die Dächer“)'), '', { ok: tr('Entwerfen') });
       if (wish === null) return;
       btn.disabled = true;
       const old = btn.textContent;
@@ -209,28 +400,32 @@ export function createScenesView({ sync, cid, go, play }) {
       const s = st.sessions[sid];
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
       const list = scenesOf(s);
-      const open = list.filter((x) => x.status !== 'done').length;
+      const open = list.filter(isOpenScene).length;
+      const moved = list.filter((x) => x.carriedTo && x.status !== 'done').length;
       const aiBtn = ai.text ? h('button', { title: tr('Szenen von der KI vorschlagen lassen'), onclick: (e) => suggest(e.currentTarget) }, icon('sparkles'), tr(' Szenen vorschlagen')) : null;
       fill(
         page,
         h(
-          'div.row',
+          'div.row.scenes-head',
           h('h1.grow', { style: { margin: 0 } }, s.name),
+          h('button.session-gear', { type: 'button', title: tr('Session: Name, Datum, Status, Abenteuer, Löschen'), 'aria-label': tr('Session: Name, Datum, Status, Abenteuer, Löschen'), onclick: openSessionSettings }, icon('gear')),
           open && list.length > open
             ? h('button', {
                 title: tr('Abend nicht fertig geworden? Offene Szenen kommen an den Anfang der nächsten Session.'),
-                onclick: () => {
-                  if (!confirm(tr('{n} offene Szenen in die nächste Session schieben und diese Session als gespielt markieren?', { n: open }))) return;
+                onclick: async () => {
+                  if (!(await confirm2(tr('{n} offene Szenen in die nächste Session schieben und diese Session als gespielt markieren?', { n: open }), { ok: tr('Weiterschieben') }))) return;
                   const t = carryOver(sync, sid);
                   if (t) (toast(tr('In „{name}“ übernommen', { name: S().sessions[t]?.name })), go(`session/${t}`));
                 },
               }, icon('chevronRight'), tr(' Offene Szenen weiterschieben'))
             : null,
           h('button.primary', { onclick: () => go(`ready/${sid}`) }, icon('check'), tr(' Bereit?')),
+          h('button', { title: tr('Diese Session spielen (wird für alle Geräte die aktive Session)'), onclick: () => play({ sessionId: sid }) }, icon('play'), tr(' Spielen')),
         ),
-        h('p.small.muted', list.length ? tr('{n} Szenen · {open} offen. Beim Spielen stehen Karte, Handouts, Begegnung und Vorlesetext jeder Szene mit einem Tipp bereit.', { n: list.length, open }) : tr('Plane den Abend als Folge von Szenen – jede mit Vorlesetext, Karte, Handouts, Begegnung und NSCs. Spontanes bleibt beim Spielen trotzdem möglich.')),
+        h('p.small.muted', list.length ? (moved ? tr('{n} Szenen · {open} offen · {moved} weitergeschoben. Beim Spielen stehen Karte, Handouts, Begegnung und Vorlesetext jeder Szene mit einem Tipp bereit.', { n: list.length, open, moved }) : tr('{n} Szenen · {open} offen. Beim Spielen stehen Karte, Handouts, Begegnung und Vorlesetext jeder Szene mit einem Tipp bereit.', { n: list.length, open })) : tr('Plane den Abend als Folge von Szenen – jede mit Vorlesetext, Karte, Handouts, Begegnung und NSCs. Aus dem Stegreif geht es beim Spielen trotzdem.')),
         list.map((sc, i) => sceneCard(sc, i, list)),
         h('div.row', { style: { marginTop: '10px' } }, h('button.primary', { onclick: () => newScene(sync, sid) }, icon('plus'), tr(' Szene')), aiBtn),
+        materialSection(st, s),
       );
     };
     render();
@@ -256,18 +451,22 @@ export function createReadyView({ sync, cid, go, play }) {
       const st = S();
       const s = st.sessions[sid];
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
-      const scenes = scenesOf(s).filter((x) => x.status !== 'done');
+      const scenes = scenesOf(s).filter(isOpenScene);
       const party = st.party?.members || [];
       const checks = []; // [stufe: ok|warn|bad, Text, Hinweis, Aktion]
       checks.push(scenes.length ? ['ok', tr('{n} offene Szenen geplant', { n: scenes.length })] : ['warn', tr('Noch keine offenen Szenen'), tr('Ohne Szenen spielst du frei – das geht, aber du hast weniger parat.'), [tr('Ablauf planen'), () => go(`session/${sid}`)]]);
       checks.push(party.length ? ['ok', tr('Gruppe: {n} Charaktere, Stufe {levels}', { n: party.length, levels: [...new Set(party.map((m) => m.level || 1))].join('/') })] : ['bad', tr('Keine Gruppe eingetragen'), tr('Ohne Gruppe lässt sich die Schwierigkeit nicht berechnen.'), [tr('Gruppe anlegen'), () => go('party')]]);
+      // Karten: jede nur einmal melden (mit allen Szenen, die sie nutzen)
+      const mapScenes = new Map();
+      for (const sc of scenes) if (st.maps[sc.mapId]) mapScenes.set(sc.mapId, [...(mapScenes.get(sc.mapId) || []), sc.title]);
+      for (const [mapId, titles] of mapScenes) {
+        const map = st.maps[mapId];
+        const scene = titles.join('“, „');
+        // Ohne Kartenbild (im Kartenbauer nie übernommen) bliebe der Spieltisch schwarz – nicht „bereit“
+        if (!map.assetId) checks.push(['bad', tr('„{scene}“: Karte „{map}“ hat noch kein Kartenbild', { scene, map: map.name }), tr('Im Kartenbauer übernehmen – sonst bleibt der Spieltisch mit dieser Karte schwarz.'), map.built ? [tr('Im Kartenbauer übernehmen'), () => go(`builder/${map.id}`)] : [tr('Karte einstellen'), () => go(`maps/${map.id}`)]]);
+        else checks.push(gridReady(map) ? ['ok', tr('„{scene}“: Karte „{map}“ bereit', { scene, map: map.name })] : ['warn', tr('„{scene}“: Raster von „{map}“ noch nicht eingestellt', { scene, map: map.name }), tr('Damit Felder auf dem Tisch genau 1 Zoll groß sind.'), [tr('Karte einstellen'), () => go(`maps/${map.id}`)]]);
+      }
       for (const sc of scenes) {
-        const map = st.maps[sc.mapId];
-        if (map) {
-          const g = gridOf(map);
-          const calibrated = map.kind !== 'battle' || g.cols > 0 || g.size !== 70 || g.offsetX || g.offsetY;
-          checks.push(calibrated ? ['ok', tr('„{scene}“: Karte „{map}“ bereit', { scene: sc.title, map: map.name })] : ['warn', tr('„{scene}“: Raster von „{map}“ noch nicht eingestellt', { scene: sc.title, map: map.name }), tr('Damit Felder auf dem Tisch genau 1 Zoll groß sind.'), [tr('Karte einstellen'), () => go(`maps/${map.id}`)]]);
-        }
         const enc = st.encounters?.[sc.encounterId];
         if (enc) {
           const r = evaluateEncounter(st, enc);
@@ -276,7 +475,7 @@ export function createReadyView({ sync, cid, go, play }) {
         }
       }
       const p = sync.presence || {};
-      checks.push(p.table > 0 ? ['ok', tr('Spieltisch verbunden')] : ['warn', tr('Spieltisch nicht verbunden'), tr('Kein Tisch-Bildschirm online.'), [tr('Bildschirme'), () => go('screens')]]);
+      checks.push(p.table > 0 ? ['ok', tr('Spieltisch verbunden')] : ['warn', tr('Spieltisch nicht verbunden'), tr('Kein Spieltisch online.'), [tr('Anzeigen'), () => go('screens')]]);
       checks.push(p.player > 0 ? ['ok', tr('Spieler-Display verbunden')] : ['warn', tr('Spieler-Display nicht verbunden'), tr('Optional – für Handouts und Porträts.'), null]);
       const bad = checks.filter((c) => c[0] === 'bad').length;
       const warn = checks.filter((c) => c[0] === 'warn').length;

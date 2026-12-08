@@ -2,30 +2,36 @@
 // das gewählte Abenteuer (Sessions, Karten, Handouts, Lore, Kreaturen – nur was dazugehört) und die Kampagne
 // (Mediathek mit allem, Gruppe, Bildschirme, Einstellungen).
 // Funktioniert eigenständig auf Laptop oder Tablet; weitere Geräte laufen synchron mit.
-import { $, h, clear, fill, param, byOrder, sortBy, getImage, fileUrl, preloadImage, toast, apiContext, uid, prompt2 } from './util.js';
+import { $, h, clear, fill, param, byOrder, sortBy, getImage, fileUrl, preloadImage, toast, apiContext, uid, prompt2, alert2 } from './util.js';
 import { Sync } from './sync.js';
 import { createMapEditor, TV_ZOOM_MIN, TV_ZOOM_MAX } from './dm-map.js';
 import { createPanel, PANELS } from './dm-panels.js';
 import { createPrepViews } from './prep-views.js';
-import { createScreensView, LAYOUTS, playerSummary, tableSummary } from './screens.js';
+import { createScreensView, playerSummary } from './screens.js';
+import { LAYOUTS, readLayout, saveLayout, PREFS_EVENT } from './device-prefs.js';
+import { useSettingsSheet, openSettings } from './settings-center.js';
 import { createCreaturesView, tokenPreset } from './creatures-view.js';
 import { icon } from './icons.js';
 import { createMoodSelect } from './wled-admin.js';
 import { putOnTable } from './table-view.js';
-import { authState } from './account.js';
-import { tr, lang } from './i18n.js';
+import { mountTopbar, connectionDot, pickerSheet, closePopover, infoTip } from './topbar.js';
+import { displaysChip } from './displays-menu.js';
+import { navEntries, phoneBar, splitPanels, sheetSnap, legacyRoute, NAV_ACTIVE, SHEET_HEIGHT } from './nav-model.js';
+import { tr, lang, LANGUAGES } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
+import { UNIT_SYSTEMS, unitsOf } from '../../shared/units.js';
 import { loadAi } from './ai.js';
 import { loadBasalt } from './basalt.js';
 import { rules, loadRules, createRulesView } from './rules.js';
-import { bindRulesChip } from './rules-access.js';
 import { createPartyView } from './party-view.js';
 import { createLibraryView } from './library-view.js';
 import { createBuilderView } from './mb-editor.js';
 import { createAdventuresView } from './adventure-view.js';
 import { createCampaignOverview, createAdventureOverview, newAdventure } from './overview-views.js';
 import { createScenesView, createReadyView } from './session-views.js';
-import { sceneBar, openQuickFind } from './play-scenes.js';
+import { sceneBar, currentScene, mapToScene, mapToSession, playActions } from './play-scenes.js';
+import { authState } from './account.js';
+import { ENC_PREFIX } from './encounter-view.js';
 import { createWrapupView } from './wrapup-view.js';
 import { scope, inScope } from './scope-ui.js';
 import { SCOPED, adventureOfSession } from '../../shared/scope.js';
@@ -54,16 +60,25 @@ const sync = new Sync(cid, 'dm');
 try {
   await sync.connect();
 } catch (err) {
-  alert(err.message);
+  await alert2(err.message);
   location.href = '/';
 }
-// Sprache der Spielleitung für die Anzeigen merken („wie die Spielleitung“ unter Kampagne → Sprache): Spieltisch und
-// Spieler-Display nehmen sie, solange für die Kampagne keine eigene Sprache eingestellt ist
-if (sync.state.display && sync.state.display.dmLang !== lang) sync.set(['display', 'dmLang'], lang);
+// Einstellungen öffnen sich hier als Blatt über der aktuellen Ansicht – mit dieser Kampagne (settings-center.js)
+useSettingsSheet({ campaignId: cid, sync });
+// Spieltisch und Spieler-Display zeigen fest die Sprache der Kampagne (Kampagne › Einstellungen) – die Sprache, in der
+// jemand die Kampagne öffnet, ändert sie nicht mehr. Nur eine Kampagne ganz ohne Anzeigesprache (vor dem Umbau nie in der
+// Spielleitung geöffnet) bekommt einmal die Sprache dieses Geräts fest eingetragen; ohne eigene Einheiten auch die dazu
+// passenden, damit beim Spielen nichts von Metern auf Fuß springt.
+if (sync.state.display && !LANGUAGES[sync.state.display.lang]) {
+  const ops = [{ t: 'set', p: ['display', 'lang'], v: lang }];
+  if (!UNIT_SYSTEMS[sync.state.units]) ops.push({ t: 'set', p: ['units'], v: unitsOf(null, lang) });
+  sync.do(ops);
+}
 // „Folgt mir“-Anzeigen (Bildschirme): dem Server melden, welche Kampagne hier offen ist – beim Öffnen, wenn Tab oder
 // Fenster wieder nach vorn kommen und (höchstens alle 10 s) wenn hier geklickt oder getippt wird: So kehren die Anzeigen
 // nach einem kurzen Blick in eine andere Kampagne (anderer Tab, anderes Fenster, Handy) zurück, sobald hier weitergearbeitet
-// wird. Der Server meldet nur echte Wechsel weiter.
+// wird. Der Server meldet nur echte Wechsel weiter – und keine, solange „Anzeigen festhalten“ an ist (Schnellmenü
+// „Anzeigen“, server/follow.js).
 {
   let last = 0;
   const announce = (minGap) => {
@@ -82,37 +97,18 @@ const S = () => sync.state;
 
 // Ebenen der Vorbereitung: Kampagne › Abenteuer › Session. Die Seitenleiste zeigt nur die Seiten der aktuellen
 // Ebene, die Pfadleiste oben, wo man gerade ist. Spielen ist ein eigener Modus (oben umschalten).
+// Begriffe auf beiden Ebenen gleich (Lore, Kreaturen) – welche Ebene es ist, zeigt der Pfad. „Material“ der Session ist
+// im Ablauf aufgegangen (Frage 7); „Konto“ steht im Zahnrad der Kopfzeile. Aufbau: nav-model.js.
 const LEVELS = {
-  campaign: [
-    ['overview', 'home', tr('Übersicht')],
-    ['adventures', 'flag', tr('Abenteuer')],
-    ['party', 'user', tr('Gruppe')],
-    ['world', 'book', tr('Welt')],
-    ['bestiary', 'skull', tr('Bestiarium')],
-    ['library', 'folder', tr('Mediathek')],
-    ['screens', 'monitor', tr('Bildschirme')],
-    rules.enabled ? ['rules', 'scale', tr('Regeln')] : null,
-    ['campaign', 'settings', tr('Einstellungen')],
-  ].filter(Boolean),
-  adventure: [
-    ['adventure', 'flag', tr('Übersicht')],
-    ['maps', 'map', tr('Karten')],
-    ['assets', 'image', tr('Handouts')],
-    ['lore', 'book', tr('Lore')],
-    ['creatures', 'skull', tr('NSCs & Encounter')],
-  ],
-  session: [
-    ['session', 'calendar', tr('Ablauf')],
-    ['material', 'note', tr('Material')],
-    ['ready', 'check', tr('Bereit?')],
-    ['wrapup', 'book', tr('Nachbereitung')],
-  ],
+  campaign: navEntries('campaign', { rulesEnabled: rules.enabled }),
+  adventure: navEntries('adventure'),
+  session: navEntries('session'),
 };
-const LEVEL_OF = Object.fromEntries(Object.entries(LEVELS).flatMap(([lvl, items]) => items.map(([r]) => [r, lvl])));
+const LEVEL_OF = Object.fromEntries(Object.entries(LEVELS).flatMap(([lvl, items]) => items.map((e) => [e.route, lvl])));
 LEVEL_OF.play = 'play';
 LEVEL_OF.builder = 'adventure'; // Kartenbauer: gehört zu den Karten des Abenteuers
-// Seiten der Kampagne arbeiten ohne Abenteuer-Filter (Welt und Bestiarium zeigen alles)
-const CAMPAIGN_ROUTES = new Set(LEVELS.campaign.map(([r]) => r));
+// Seiten der Kampagne arbeiten ohne Abenteuer-Filter (Lore und Kreaturen der Kampagne zeigen alles)
+const CAMPAIGN_ROUTES = new Set(LEVELS.campaign.map((e) => e.route));
 // Welt und Bestiarium nutzen die Seiten Lore und Kreaturen – deren interne Links bleiben auf der Kampagnen-Ebene
 const ALIAS = { world: { lore: 'world' }, bestiary: { creatures: 'bestiary' } };
 
@@ -121,10 +117,38 @@ if (param('session') && S().sessions[param('session')] && S().display.sessionId 
   sync.set(['display', 'sessionId'], param('session'));
 }
 
-// ?layout=panel o.ä. legt das Layout dieses Geräts fest (z.B. für eine reine DM-Anzeige)
-if (LAYOUTS[param('layout')]) store.set('layout', param('layout'));
-let layout = store.get('layout', matchMedia('(pointer: coarse)').matches && innerWidth < 900 ? 'map' : 'full');
-if (!LAYOUTS[layout]) layout = 'full';
+// ?layout=panel o.ä. legt das Layout dieses Geräts fest (z.B. für eine reine DM-Anzeige) – für alle Kampagnen
+if (LAYOUTS[param('layout')]) saveLayout(param('layout'));
+// Ohne eigene Wahl überall Karte + Panel – am Handy liegt das Panel unter der Karte (früher war dort „Nur Karte“ Vorgabe,
+// dann fehlten beim Spielen Ablauf, Kampf, Kreaturen und Notizen). Eine gespeicherte Wahl bleibt.
+// Aufteilung gilt je Gerät für alle Kampagnen (Einstellungen › Dieses Gerät); der früher je Kampagne gemerkte Wert wird
+// beim ersten Öffnen übernommen (device-prefs.js)
+let layout = readLayout(cid);
+// Handy (Frage 5): Karte oben, die Panels darunter als hochziehbares Blatt – eingeklappt (nur die Reiter), halb oder
+// fast ganz hoch. Ohne eigene Wahl startet es am Handy eingeklappt (die Karte bleibt groß, die Reiter zeigen, was es
+// gibt); ein Tipp auf einen Reiter, eine Szene, ein Stegreif-NSC oder ein Kampfbeginn zieht es halb hoch. Ziehen an der
+// Reiterleiste ändert die Höhe. Am Desktop steht das Panel daneben, dort hat das Blatt keine Wirkung.
+const narrow = () => matchMedia('(max-width: 800px)').matches;
+const foldSaved = store.get('panelFolded', null);
+let sheetState = store.get('panelSheet', null);
+if (!['min', 'half', 'full'].includes(sheetState)) sheetState = foldSaved === null ? (narrow() ? 'min' : 'half') : foldSaved === '1' ? 'min' : 'half';
+let panelFolded = sheetState === 'min';
+// remember: nur Ziehen und der Knopf ⌄ merken sich die Wahl; automatisches Aufklappen (Reiter, Szene, Kampf) gilt nur
+// bis zum Neuladen
+function setSheet(state, remember = false) {
+  sheetState = state;
+  panelFolded = state === 'min';
+  if (remember) {
+    store.set('panelSheet', state);
+    store.set('panelFolded', panelFolded ? '1' : '');
+  }
+  const el = document.querySelector('.play');
+  el?.classList.toggle('panel-folded', panelFolded);
+  el?.classList.toggle('sheet-full', state === 'full');
+}
+function foldPanel(on, remember = false) {
+  setSheet(on ? 'min' : sheetState === 'min' ? 'half' : sheetState, remember);
+}
 let localMapId = param('map') || store.get('map', null);
 let current = null; // aktuell angezeigter Bereich { el, refresh }
 let currentRoute = null;
@@ -190,7 +214,6 @@ prepViews.adventure = createAdventureOverview({ sync, go, adventure: currentAdve
 prepViews.world = (id) => prepViews.lore(id);
 prepViews.bestiary = (id) => prepViews.creatures(id);
 prepViews.session = createScenesView({ sync, cid, go, play });
-prepViews.material = (id) => prepViews.sessions(id, { solo: true });
 prepViews.ready = createReadyView({ sync, cid, go, play });
 prepViews.wrapup = createWrapupView({ sync, cid, go });
 prepViews.rules = () => createRulesView({ page: true });
@@ -208,26 +231,102 @@ const navEl = $('#sidenav');
 const navItems = h('div.nav-items');
 navEl.append(navItems, h('div.nav-spacer'));
 
-/** Seitenleiste der Ebene: oben „zurück“ zur übergeordneten Ebene, darunter ihre Seiten. */
+const LEVEL_NAME = () => ({ campaign: tr('Kampagne'), adventure: tr('Abenteuer'), session: tr('Session') });
+
+/**
+ * Seitenleiste der Ebene: oben „zurück“ zur übergeordneten Ebene, darunter ihre Seiten. Am Handy ist sie die untere
+ * Leiste mit höchstens 5 Einträgen (die 4 wichtigsten + „Mehr“); „zurück“ übernimmt dort der Pfad-Knopf oben.
+ */
 function renderNav(level, route) {
+  const active = NAV_ACTIVE[route] || route;
+  const entries = LEVELS[level] || [];
+  const { more } = phoneBar(entries);
+  // „Einstellungen“ der Kampagne öffnen sich als Blatt über der aktuellen Seite (settings-center.js)
+  const open = (r) => (r === 'campaign' ? openSettings('campaign') : go(level === 'session' ? `${r}/${currentId}` : r));
   const up =
     level === 'adventure'
       ? h('button.nav-up', { title: tr('Zur Kampagne'), onclick: () => go('overview') }, h('span.nav-icon', icon('chevronLeft')), h('span.nav-label', tr('Kampagne')))
       : level === 'session'
         ? h('button.nav-up', { title: tr('Zum Abenteuer'), onclick: () => go('adventure') }, h('span.nav-icon', icon('chevronLeft')), h('span.nav-label', tr('Abenteuer')))
         : null;
+  const moreBtn = more.length
+    ? h(
+        'button.nav-more',
+        {
+          type: 'button',
+          class: more.some((e) => e.route === active) ? 'active' : '',
+          title: more.map((e) => e.label).join(' · '),
+          'aria-haspopup': 'dialog',
+          onclick: (ev) => pickerSheet(ev.currentTarget, [{ title: LEVEL_NAME()[level], items: more.map((e) => ({ icon: e.icon, label: e.label, current: e.route === active, onclick: () => open(e.route) })) }], { title: tr('Mehr') }),
+        },
+        h('span.nav-icon', icon('more')),
+        h('span.nav-label', tr('Mehr')),
+      )
+    : null;
   fill(
     navItems,
     up,
-    h('div.nav-section', { class: `lvl-${level}` }, { campaign: tr('Kampagne'), adventure: tr('Abenteuer'), session: tr('Session') }[level] || ''),
-    (LEVELS[level] || []).map(([r, ic, label]) => h('button', { dataset: { route: r }, class: r === route ? 'active' : '', onclick: () => go(level === 'session' ? `${r}/${currentId}` : r) }, h('span.nav-icon', icon(ic)), h('span.nav-label', label))),
+    h('div.nav-section', { class: `lvl-${level}` }, LEVEL_NAME()[level] || ''),
+    entries.map((e) =>
+      h(
+        'button',
+        { dataset: { route: e.route }, class: [e.route === active && 'active', e.extra && 'nav-extra', e.short && 'has-short'].filter(Boolean).join(' '), title: e.label, 'aria-current': e.route === active ? 'page' : null, onclick: () => open(e.route) },
+        h('span.nav-icon', icon(e.icon)),
+        h('span.nav-label', h('span.nav-label-long', e.label), e.short ? h('span.nav-label-short', e.short) : null),
+      ),
+    ),
+    moreBtn,
   );
   navEl.dataset.level = level;
 }
 
 // --- Pfadleiste: Kampagne › Abenteuer › Session ---------------------------------------
+// Am Desktop die Leiste mit Auswahllisten, am Handy ein Knopf mit dem Namen der aktuellen Ebene, der ein Auswahlblatt
+// mit allen Ebenen öffnet (Kampagnen, Kampagne, Abenteuer, Session; beim Spielen die aktive Session).
 const crumbsEl = h('nav.crumbs', { 'aria-label': tr('Wo du gerade bist') });
-$('#campaignName').replaceWith(crumbsEl);
+const pathBtn = h('button.path-btn', { type: 'button', 'aria-haspopup': 'dialog', title: tr('Ebene wechseln: Kampagnen, Kampagne, Abenteuer, Session') });
+const pathWrap = h('div.topbar-path', crumbsEl, pathBtn);
+$('#campaignName').replaceWith(pathWrap);
+pathBtn.addEventListener('click', () => openPathSheet());
+
+/** Inhalt des Pfad-Blatts (Handy): alle Ebenen, die aktuelle markiert. */
+function openPathSheet() {
+  const st = S();
+  const level = LEVEL_OF[currentRoute] || 'campaign';
+  const adv = level === 'play' ? adventureOfSession(st, st.display.sessionId) || currentAdventure() : currentAdventure();
+  const sid = level === 'session' ? currentId : null;
+  const sessions = sortBy(Object.values(st.sessions).filter((x) => x.adventureId === adv), (x) => x.order);
+  const sections = [
+    { title: tr('Kampagnen'), items: [{ icon: 'home', label: tr('Alle Kampagnen'), href: '/' }] },
+    { title: tr('Kampagne'), items: [{ icon: 'folder', label: st.name, current: level === 'campaign', onclick: () => go('overview') }] },
+    {
+      title: tr('Abenteuer'),
+      items: [
+        ...byOrder(st.adventures).map((a) => ({ icon: 'flag', label: a.name, current: level === 'adventure' && a.id === adv, onclick: () => (setAdventure(a.id), go('adventure')) })),
+        { icon: 'plus', label: tr('Neues Abenteuer …'), onclick: async () => {
+          const id = await newAdventure(sync);
+          if (id) (setAdventure(id), go('adventure'));
+        } },
+      ],
+    },
+  ];
+  if (level === 'play') {
+    // Beim Spielen: welche Session läuft (gilt für alle Geräte) – statt der kleinen Auswahl in der Kopfzeile
+    const pad = (n) => String(n ?? 0).padStart(15, '0');
+    const all = sortBy(Object.values(st.sessions), (x) => `${pad(st.adventures[x.adventureId]?.order)}|${pad(x.order)}`);
+    sections.push({
+      title: tr('Aktive Session (für alle Geräte)'),
+      items: [
+        { icon: 'x', label: tr('– keine –'), current: !st.sessions[st.display.sessionId], onclick: () => setSession('') },
+        ...all.map((x) => ({ icon: 'play', label: x.name, sub: st.adventures[x.adventureId]?.name || '', current: x.id === st.display.sessionId, onclick: () => setSession(x.id) })),
+      ],
+    });
+  } else if (adv) {
+    sections.push({ title: tr('Session'), items: sessions.map((x) => ({ icon: 'calendar', label: x.name, current: x.id === sid, onclick: () => go(`session/${x.id}`) })) });
+  }
+  pickerSheet(pathBtn, sections, { title: tr('Wo du gerade bist') });
+}
+
 let crumbSig = '';
 function renderCrumbs(force = false) {
   const st = S();
@@ -236,9 +335,15 @@ function renderCrumbs(force = false) {
   const sid = level === 'session' ? currentId : null;
   const advs = byOrder(st.adventures);
   const sessions = sortBy(Object.values(st.sessions).filter((x) => x.adventureId === adv), (x) => x.order);
-  const sig = JSON.stringify([level, adv, sid, st.name, advs.map((a) => [a.id, a.name]), sessions.map((x) => [x.id, x.name])]);
+  const active = st.sessions[st.display.sessionId];
+  const sig = JSON.stringify([level, adv, sid, st.name, advs.map((a) => [a.id, a.name]), sessions.map((x) => [x.id, x.name]), active?.id, active?.name]);
   if (sig === crumbSig && !force) return;
   crumbSig = sig;
+  // Handy: Knopf mit dem Namen der aktuellen Ebene (zweizeilig statt mitten im Wort gekürzt)
+  const here =
+    level === 'session' ? [ 'calendar', st.sessions[sid]?.name || tr('Session')] : level === 'adventure' ? ['flag', st.adventures[adv]?.name || tr('Abenteuer')] : level === 'play' ? ['play', active?.name || st.name] : ['folder', st.name];
+  fill(pathBtn, icon(here[0]), h('span.path-text', h('span.path-level', level === 'play' ? (active ? tr('Aktive Session') : tr('Kampagne')) : LEVEL_NAME()[level]), h('span.path-name', here[1])), icon('chevronDown', { className: 'path-chevron' }));
+  pathBtn.setAttribute('aria-label', `${tr('Wo du gerade bist')}: ${here[1]}`);
   const sep = () => h('span.crumb-sep', '›');
   const home = h('button.crumb', { class: level === 'campaign' ? 'here' : '', title: tr('Kampagnen-Übersicht'), onclick: () => go('overview') }, icon('folder'), h('span.crumb-text', ` ${st.name}`));
   if (level === 'play') return fill(crumbsEl, home);
@@ -264,16 +369,22 @@ function renderCrumbs(force = false) {
   }
   fill(crumbsEl, ...parts);
 }
-// Konto (nur mit eingerichteter Anmeldung): Benutzer & freigegebene Anzeigen
-{
-  const accountBtn = h('button.hidden', { title: tr('Benutzer & Geräte, Abmelden'), onclick: () => (location.href = '/users.html') }, h('span.nav-icon', icon('user')), h('span.nav-label', tr('Konto')));
-  navEl.append(accountBtn);
-  authState().then((st) => st.active && accountBtn.classList.remove('hidden')).catch(() => {});
-}
+// „Konto“ unten in der Seitenleiste ist entfallen: Mein Konto steht im Zahnrad-Menü der Kopfzeile
 
 function render() {
-  let [name = 'play', id = null] = location.hash.slice(1).split('/');
-  if (name === 'sessions') return go(id ? `session/${id}` : 'adventure'); // alte Links
+  closePopover();
+  let [name = 'play', id = null, sub = null] = location.hash.slice(1).split('/');
+  // Alte Links: #sessions (frühere Sessions-Seite), #material (im Ablauf aufgegangen) – Adresse ersetzen, nicht stapeln
+  const moved = legacyRoute(name, id);
+  if (moved) {
+    history.replaceState(history.state, '', `#${moved}`);
+    return render();
+  }
+  // Alte Links auf Kampagne › Einstellungen: Übersicht zeigen, Einstellungen als Blatt darüber
+  if (name === 'campaign') {
+    openSettings('campaign', { sub: id || null });
+    return go('overview');
+  }
   let route = LEVEL_OF[name] ? name : 'overview';
   // Session-Ebene: deren Abenteuer gilt; Abenteuer-Ebene ohne Abenteuer → Abenteuer-Liste der Kampagne
   if (LEVEL_OF[route] === 'session') {
@@ -296,7 +407,7 @@ function render() {
   if (route === 'play') {
     current = playView;
   } else if (route === 'screens') {
-    current = createScreensView({ sync, cid, getLayout: () => layout, setLayout, centerTv });
+    current = createScreensView({ sync, cid, centerTv });
   } else {
     const fn = prepViews[route] || prepViews.sessions;
     current = fn(id || null);
@@ -313,18 +424,28 @@ function render() {
   }
   const hasDetail = !!(split && id && id !== 'encounters');
   document.body.classList.toggle('has-detail', hasDetail);
-  fill($('#mobileBack'), icon('chevronLeft'), tr(' Übersicht'));
-  $('#mobileBack').onclick = () => go(route);
+  // Handy, Detailansicht: „Zurück zur Liste“ über dem Inhalt (früher als „‹ Übersicht“ in der Kopfzeile)
+  fill($('#detailBar'), hasDetail ? h('button.small.detail-back', { type: 'button', onclick: () => go(route) }, icon('chevronLeft'), tr(' Zurück zur Liste')) : null);
+  // Kartenbauer: Seitenleiste eingeklappt (mehr Platz für die Karte), „Karten“ bleibt markiert
+  document.body.classList.toggle('nav-collapsed', route === 'builder');
+  // #session/<id>/material: zum Material der Session (früher eigene Seite „Material“)
+  if (sub && LEVEL_OF[route] === 'session') requestAnimationFrame(() => current.el.querySelector?.(`[data-anchor="${CSS.escape(sub)}"]`)?.scrollIntoView({ block: 'start' }));
   if (route === 'play') playView.refresh(new Set(['*']));
 }
 window.addEventListener('hashchange', render);
 
 function setLayout(l) {
   layout = l;
-  store.set('layout', l);
+  saveLayout(l);
   playView = buildPlay();
   if (currentRoute === 'play') render();
 }
+// Einstellungen › Dieses Gerät (Blatt): Aufteilung, Werkzeugleiste oder Lineal geändert → Spielansicht neu aufbauen
+window.addEventListener(PREFS_EVENT, (e) => {
+  if (LAYOUTS[e.detail?.layout]) return setLayout(e.detail.layout);
+  playView = buildPlay();
+  if (currentRoute === 'play') render();
+});
 
 // --- Spielen ---------------------------------------------------------------------
 
@@ -366,6 +487,7 @@ function placeCreature(c) {
 /** Werte einer Kreatur im Panel „Kreaturen“ aufklappen. */
 function showCreature(id) {
   if (currentRoute !== 'play') go('play');
+  if (panelFolded) foldPanel(false);
   const target = playView.panels.find((p) => p.current === 'creatures') || playView.panels[0];
   if (target.current !== 'creatures') target.show('creatures');
   setTimeout(() => window.dispatchEvent(new CustomEvent('show-creature', { detail: id })), 0);
@@ -374,37 +496,192 @@ function showCreature(id) {
 /** Panel im Spiel nach vorn holen (z.B. „Ablauf“ nach dem Wechsel der Szene). */
 function showPanel(name) {
   if (currentRoute !== 'play') go('play');
+  if (panelFolded) foldPanel(false);
   const target = playView.panels.find((p) => p.current === name) || playView.panels[0];
   if (target && target.current !== name) target.show(name);
 }
 
-const panelCtx = { sync, cid, openMap, currentMapId, centerTv, placeCreature, showCreature, go, showPanel, menuButton };
+// openSearch: Suche (Stegreif › „Schnellsuche“) – über die Kopfzeile (topbar, siehe unten)
+let topbar = null;
+const panelCtx = { sync, cid, openMap, currentMapId, centerTv, placeCreature, showCreature, go, showPanel, menuButton, setSession, adventure: currentAdventure, openSearch: () => topbar?.search.open() };
 
-// Schnellsuche im Spiel: Strg+K (bzw. ⌘K)
-document.addEventListener('keydown', (e) => {
-  if (currentRoute === 'play' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    openQuickFind(panelCtx);
+// --- Suche: Strg+K (⌘K) bzw. Lupe in der Kopfzeile, in Vorbereitung und Spiel (search.js) -------------------------
+// Findet Inhalte (Karten, Szenen, Sessions, Abenteuer, Kreaturen, Begegnungen, Lore, Handouts) und Einstellungen.
+// Beim Spielen behält jeder Treffer die Aktionen der früheren Schnellsuche (play-scenes.js), in der Vorbereitung führt
+// er zur passenden Seite; beides lässt sich auf das Abenteuer beschränken, an dem gerade gearbeitet wird.
+async function searchOptions() {
+  const [st, { findContent }] = await Promise.all([authState().catch(() => null), import('./search.js')]);
+  const adv = contextAdventure();
+  return {
+    accounts: !!st?.active,
+    adventure: adv ? S().adventures[adv]?.name || null : null,
+    content: (q, { all }) =>
+      findContent(S(), q, { advId: all ? null : adv }).map((hit) => ({ ...hit, actions: currentRoute === 'play' && hit.kind !== 'adventure' ? playActions(panelCtx, hit) : prepActions(hit) })),
+    settingActions,
+  };
+}
+
+/** Treffer in der Vorbereitung: zur Seite des Elements – in seinem Abenteuer, ohne Abenteuer auf der Kampagnen-Ebene. */
+function prepActions(hit) {
+  const x = hit.item;
+  const open = (advRoute, campaignRoute) => () => {
+    const st = S();
+    const cur = currentAdventure();
+    const a = x.adventureIds?.includes(cur) ? cur : x.adventureIds?.find((id) => st.adventures[id]) || null;
+    if (!a) return go(campaignRoute);
+    if (a !== cur) setAdventure(a);
+    go(advRoute);
+  };
+  const OPEN = tr('Öffnen');
+  switch (hit.kind) {
+    case 'map':
+      return [{ label: OPEN, run: open(`maps/${x.id}`, `library/maps:${x.id}`) }, { label: tr('Spielen'), title: tr('Karte im Spiel öffnen'), run: () => play({ mapId: x.id }) }];
+    case 'handout':
+      return [{ label: OPEN, run: open(`assets/${x.id}`, `library/assets:${x.id}`) }];
+    case 'lore':
+      return [{ label: OPEN, run: open(`lore/${x.id}`, `world/${x.id}`) }];
+    case 'creature':
+      return [{ label: OPEN, run: open(`creatures/${x.id}`, `bestiary/${x.id}`) }];
+    case 'encounter':
+      return [{ label: OPEN, run: open(`creatures/${ENC_PREFIX}${x.id}`, `bestiary/${ENC_PREFIX}${x.id}`) }];
+    case 'session':
+      return [{ label: OPEN, run: () => go(`session/${x.id}`) }, { label: tr('Spielen'), title: tr('Diese Session spielen (wird für alle Geräte die aktive Session)'), run: () => play({ sessionId: x.id }) }];
+    case 'scene':
+      return [{ label: OPEN, run: () => go(`session/${hit.sessionId}/scene-${x.id}`) }];
+    case 'adventure':
+      return [{ label: OPEN, run: () => (setAdventure(x.id), go('adventure')) }];
+    default:
+      return [];
   }
-});
+}
 
+/**
+ * Treffer „Einstellung“: Bereich der Einstellungen als Blatt öffnen. Karteneinstellungen gelten je Karte: die offene
+ * Karte (beim Spielen bzw. im Kartenbauer), sonst die auf dem Spieltisch – dazu „Karten“ zum Auswählen.
+ */
+function settingActions(entry) {
+  if (!entry.map) return [{ label: tr('Öffnen'), run: () => openSettings(entry.section, { sub: entry.sub }) }];
+  const st = S();
+  const here = currentRoute === 'play' ? currentMapId() : currentRoute === 'maps' || currentRoute === 'builder' ? currentId : null;
+  const mapId = st.maps[here] ? here : st.maps[st.display.table.mapId] ? st.display.table.mapId : null;
+  return [
+    mapId ? { label: tr('Karte „{name}“ einstellen', { name: st.maps[mapId].name }), run: () => openMapSection(mapId, entry.map) } : null,
+    { label: tr('Karten'), title: tr('Karte wählen und dort „Karte einstellen“'), run: () => go('maps') },
+  ].filter(Boolean);
+}
+
+/** Karteneinstellungen einer Karte öffnen und zum Abschnitt springen (Raster, Nebel, Licht, Stimmung, Reise). */
+async function openMapSection(mapId, sec) {
+  const { openMapSettings } = await import('./map-settings.js');
+  const dlg = openMapSettings(sync, mapId);
+  const part = dlg?.querySelector(`[data-sec="${CSS.escape(sec)}"]`);
+  if (!part) return;
+  part.open = true;
+  part.scrollIntoView({ block: 'start' });
+}
+
+/** Aufteilung beim Spielen direkt im Spiel umschalten (gilt für dieses Gerät, wie unter Einstellungen › Dieses Gerät). */
+const layoutItems = () => Object.entries(LAYOUTS).map(([k, label]) => ({ icon: k === 'map' ? 'map' : k === 'full' ? 'layout' : 'note', label, current: k === layout, onclick: () => k !== layout && setLayout(k) }));
+
+/**
+ * Handy: Reiterleiste als Griff des hochziehbaren Blatts – nach oben ziehen zeigt mehr Panel, nach unten mehr Karte.
+ * Ein kurzer Tipp bleibt ein Tipp auf den Reiter; erst ab 8 px Bewegung wird gezogen.
+ */
+function sheetDrag(handle) {
+  let start = null;
+  let dragging = false;
+  let swallow = false;
+  // Bewegung und Loslassen am ganzen Fenster verfolgen (der Finger bzw. die Maus verlässt die Leiste beim Ziehen)
+  const move = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y;
+    if (!dragging && Math.abs(dy) < 8) return;
+    if (!dragging) {
+      dragging = true;
+      start.playEl.classList.add('sheet-dragging');
+    }
+    const px = Math.max(56, Math.min(start.total * 0.9, start.h - dy));
+    start.playEl.style.setProperty('--sheet-drag', `${Math.round(px)}px`);
+  };
+  const end = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    if (dragging) {
+      const ratio = start.col.getBoundingClientRect().height / start.total;
+      start.playEl.classList.remove('sheet-dragging');
+      start.playEl.style.removeProperty('--sheet-drag');
+      setSheet(sheetSnap(ratio), true);
+      swallow = true;
+      setTimeout(() => (swallow = false), 0);
+    }
+    start = null;
+    dragging = false;
+  };
+  handle.addEventListener('pointerdown', (e) => {
+    if (!narrow() || e.button > 0) return;
+    const playEl = handle.closest('.play');
+    const col = handle.closest('.panel-col');
+    if (!playEl || !col) return;
+    start = { y: e.clientY, h: col.getBoundingClientRect().height, total: playEl.getBoundingClientRect().height, id: e.pointerId, playEl, col };
+    dragging = false;
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
+  // Nach dem Ziehen keinen Reiter auslösen
+  handle.addEventListener('click', (e) => swallow && (e.stopPropagation(), e.preventDefault()), true);
+}
+
+/**
+ * Spalte mit Panel-Reitern. Ablauf · Kampf · Kreaturen · Notizen stehen immer da; Karte, Lore und Regeln stehen unter
+ * „Mehr“, wenn die Spalte schmal ist (Handy, Tablet, Panel neben der Karte) – sonst als eigene Reiter. „Mehr“ enthält
+ * außerdem die Aufteilung beim Spielen (Umschalter direkt im Spiel).
+ */
 function panelColumn(key, fallback) {
   let cur = store.get(key, fallback);
   const available = Object.keys(PANELS).filter((p) => p !== 'rules' || rules.enabled);
   if (!available.includes(cur)) cur = fallback;
+  const { extra } = splitPanels(available);
   const body = h('div.panel-body');
-  const tabs = h('div.tabs');
+  const tabs = h('div.tabs', { role: 'tablist' });
+  const moreBtn = h('button.tab-more', { type: 'button', 'aria-haspopup': 'dialog', title: tr('Weitere Panels und Aufteilung') });
   let panel = null;
+  const paintMore = () => {
+    const x = extra.includes(cur) ? cur : null;
+    moreBtn.classList.toggle('active', !!x);
+    fill(moreBtn, h('span.tab-icon', icon(x ? PANELS[x][0] : 'more')), h('span.tab-label', x ? PANELS[x][1] : tr('Mehr')));
+  };
   const show = (name) => {
     cur = name;
     store.set(key, name);
-    for (const b of tabs.children) b.classList.toggle('active', b.dataset.p === name);
+    for (const b of tabs.querySelectorAll('[data-p]')) b.classList.toggle('active', b.dataset.p === name);
+    paintMore();
     panel = createPanel(name, panelCtx);
     fill(body, panel.el);
   };
   for (const name of available) {
     const [iconName, label] = PANELS[name];
-    tabs.append(h('button', { dataset: { p: name }, onclick: () => show(name), title: label }, h('span.tab-icon', icon(iconName)), h('span.tab-label', label)));
+    // Am Handy: Reiter tippen klappt ein eingeklapptes Panel wieder auf
+    tabs.append(h('button', { dataset: { p: name }, class: extra.includes(name) ? 'tab-extra' : '', role: 'tab', onclick: () => (panelFolded && foldPanel(false), show(name)), title: label }, h('span.tab-icon', icon(iconName)), h('span.tab-label', label)));
+  }
+  moreBtn.addEventListener('click', () => {
+    // Stehen die übrigen Panels schon als Reiter da (breite Spalte), zeigt „Mehr“ nur die Aufteilung
+    const hidden = [...tabs.querySelectorAll('.tab-extra')].some((b) => getComputedStyle(b).display === 'none');
+    pickerSheet(
+      moreBtn,
+      [
+        hidden ? { title: tr('Weitere Panels'), items: extra.map((p) => ({ icon: PANELS[p][0], label: PANELS[p][1], current: p === cur, onclick: () => (panelFolded && foldPanel(false), show(p)) })) } : null,
+        { title: tr('Aufteilung auf diesem Gerät'), items: layoutItems() },
+      ],
+      { title: tr('Mehr') },
+    );
+  });
+  tabs.append(moreBtn);
+  if (key === 'panel1' && layout === 'full') {
+    tabs.append(h('button.tab-fold', { type: 'button', title: tr('Panel ein- oder ausklappen (mehr Platz für die Karte)'), 'aria-label': tr('Panel ein- oder ausklappen (mehr Platz für die Karte)'), onclick: () => (sheetState === 'min' ? setSheet('half', true) : setSheet('min', true)) }, h('span.tab-icon', icon('chevronDown'))));
+    sheetDrag(tabs);
   }
   show(cur);
   return {
@@ -419,51 +696,94 @@ function panelColumn(key, fallback) {
   };
 }
 
-/** Kartenleiste: bei aktiver Session nur deren Karten (auf Wunsch alle), ohne Session alle – ein Tipp wechselt. */
+/**
+ * Kartenleiste: bei aktiver Session nur deren Karten (auf Wunsch alle), ohne Session alle – ein Tipp wechselt.
+ * Die gerade offene Karte steht immer darin, auch wenn sie (noch) nicht zur Session gehört, z.B. frisch aus dem
+ * Kartenbauer – mit „Zur Szene“ und „Zur Session“.
+ */
 function mapStrip() {
-  const el = h('div.mapstrip');
+  // Links fest die Aktionen für die offene Karte (bleiben am Handy und Tablet sichtbar), rechts die Liste zum Wischen
+  const actions = h('div.mapstrip-actions');
+  const scroller = h('div.mapstrip-scroll');
+  const el = h('div.mapstrip', actions, scroller);
   let showAll = false;
   let sig = '';
   const render = () => {
     const st = S();
-    // Nur neu aufbauen, wenn sich Karten, Session oder Anzeigen geändert haben
-    const next = JSON.stringify([showAll, currentMapId(), st.display.sessionId, st.sessions[st.display.sessionId]?.mapIds, Object.values(st.maps).map((m) => [m.id, m.name, m.assetId]), st.display.table.mapId, st.display.table.blackout, st.display.player.mode, st.display.player.mapId]);
+    const session = st.sessions[st.display.sessionId];
+    const scene = session ? currentScene(st) : null;
+    // Nur neu aufbauen, wenn sich Karten, Session, Szene oder Anzeigen geändert haben
+    const next = JSON.stringify([showAll, currentMapId(), st.display.sessionId, session?.mapIds, scene?.id, scene?.mapId, Object.values(st.maps).map((m) => [m.id, m.name, m.assetId, m.adventureIds]), st.display.table.mapId, st.display.table.blackout, st.display.player.mode, st.display.player.mapId]);
     if (next === sig) return;
     sig = next;
-    const session = st.sessions[st.display.sessionId];
     const sessionMaps = (session?.mapIds || []).map((id) => st.maps[id]).filter(Boolean);
     const all = byOrder(st.maps).filter(inScope); // ohne Session: die Karten des Abenteuers
     // Mit aktiver Session nur ihre Karten – auch wenn ihr noch keine zugeordnet sind (dann ein Hinweis statt aller)
     const onlySession = !!session && !showAll;
-    const list = onlySession ? sessionMaps : all;
     const active = currentMapId();
+    const open = st.maps[active] || null;
+    let list = onlySession ? sessionMaps : all;
+    // Offene Karte, die nicht in der Liste steht: vorn anzeigen (gestrichelt), damit man sieht, was offen ist
+    const outside = !!open && !list.some((m) => m.id === open.id);
+    if (outside) list = [open, ...list];
     const items = list.map((m) => {
       const live = [
         st.display.table.mapId === m.id && !st.display.table.blackout && icon('monitor', { title: tr('auf dem Tisch') }),
         st.display.player.mode === 'map' && st.display.player.mapId === m.id && icon('image', { title: tr('beim Spieler-Display') }),
       ].filter(Boolean);
+      const extra = outside && m.id === open.id;
       return h(
         'button.mapstrip-item',
-        { class: m.id === active ? 'current' : '', title: m.name, onclick: () => openMap(m.id) },
-        h('img', { src: fileUrl(cid, st.assets[m.assetId]), alt: '', loading: 'lazy' }),
+        { class: [m.id === active && 'current', extra && 'outside'].filter(Boolean).join(' '), title: extra ? tr('{name} – offen, gehört nicht zu dieser Liste', { name: m.name }) : m.name, onclick: () => openMap(m.id) },
+        // ohne Kartenbild (im Kartenbauer nicht übernommen): Platzhalter statt eines kaputten Bildes
+        st.assets[m.assetId] ? h('img', { src: fileUrl(cid, st.assets[m.assetId]), alt: '', loading: 'lazy' }) : h('span.mapstrip-noimg', { title: tr('Noch kein Kartenbild') }, icon('map')),
         h('span.name', m.name),
         live.length ? h('span.live', live) : null,
       );
     });
+    // Offene Karte der aktuellen Szene bzw. der Session zuordnen
+    const toScene = session && open && scene?.mapId !== open.id;
+    const toSession = session && open && !(session.mapIds || []).includes(open.id);
+    // Langer Text am Desktop, kurzer am Handy (CSS)
+    const label = (long, short) => [h('span.lbl-long', long), h('span.lbl-short', short)];
     fill(
-      el,
+      actions,
+      toScene
+        ? h(
+            'button.small',
+            {
+              // Hat die Szene schon eine andere Karte, entsteht dahinter eine Stegreif-Szene (die Planung bleibt)
+              title: scene && !scene.mapId ? tr('Offene Karte „{name}“ der Szene „{scene}“ zuordnen', { name: open.name, scene: scene.title }) : tr('Offene Karte „{name}“ als neue Stegreif-Szene', { name: open.name }),
+              onclick: () => mapToScene(sync, open.id),
+            },
+            icon('calendar'),
+            label(tr(' Zur Szene'), tr(' Szene')),
+          )
+        : null,
+      toSession ? h('button.small', { title: tr('Offene Karte „{name}“ zu den Karten der Session', { name: open.name }), onclick: () => mapToSession(sync, open.id) }, icon('plus'), label(tr(' Zur Session'), tr(' Session'))) : null,
+    );
+    actions.hidden = !toScene && !toSession;
+    fill(
+      scroller,
       h('span.strip-label', onlySession ? tr('Karten der Session') : tr('Alle Karten')),
       items.length
         ? items
         : onlySession
-          ? h('span.small.muted', tr('Dieser Session sind noch keine Karten zugeordnet – unter „Sessions“ auswählen.'))
+          ? h('span.small.muted', tr('Dieser Session sind noch keine Karten zugeordnet – im Ablauf bei einer Szene oder unter „Ohne Szene“ zuordnen.'))
           : h('span.small.muted', tr('Noch keine Karten – unter „Karten“ hochladen.')),
       session && all.length > sessionMaps.length
         ? h('button.small', { onclick: () => ((showAll = !showAll), (sig = ''), render()) }, showAll ? tr('Nur Session') : tr('Alle Karten ({length})', { length: all.length }))
         : null,
-      onlySession && !sessionMaps.length ? h('button.small', { onclick: () => go('sessions') }, icon('calendar'), tr(' Karten zuordnen')) : null,
+      onlySession && !sessionMaps.length ? h('button.small', { title: tr('Karten der Session im Ablauf zuordnen (bei einer Szene oder unter „Ohne Szene“)'), onclick: () => go(`session/${session.id}/material`) }, icon('calendar'), tr(' Karten zuordnen')) : null,
       h('button.small', { onclick: () => go('maps'), title: tr('Karte hochladen oder bearbeiten') }, icon('plus'), tr(' Karte')),
     );
+    // Die offene Karte in den sichtbaren Bereich der Liste holen
+    requestAnimationFrame(() => {
+      const cur = scroller.querySelector('.mapstrip-item.current');
+      if (!cur) return;
+      const left = cur.offsetLeft - scroller.offsetLeft;
+      if (left < scroller.scrollLeft || left + cur.offsetWidth > scroller.scrollLeft + scroller.clientWidth) scroller.scrollLeft = Math.max(0, left - 8);
+    });
   };
   render();
   return { el, render };
@@ -518,7 +838,7 @@ function quickBar() {
     if (next === sig) return;
     sig = next;
     const m = st.maps[id];
-    if (!m) return fill(el, h('span.quick-label', tr('Wähle oben eine Karte.')));
+    if (!m) return fill(el, h('span.quick-label', tr('Wähle oben eine Karte.')), h('span.grow'), layoutMenu());
     const onTable = d.table.mapId === id;
     const toPlayers = d.player.mode === 'map' && d.player.mapId === id;
     const zoom = d.table.zoom || 1;
@@ -527,49 +847,57 @@ function quickBar() {
       el,
       h(
         'span.quick-group',
-        h('span.quick-label', icon('monitor'), tr(' Tisch')),
+        h('span.quick-label', icon('monitor'), h('span.ql-text', tr(' Spieltisch'))),
         onTable
           ? [
-              h('span.quick-state', { title: tr('Diese Karte liegt auf dem Spieltisch') }, icon('check'), tr(' diese Karte')),
-              h('button.small', { class: d.table.blackout ? 'active' : '', title: tr('Tisch abdunkeln (Pausenbildschirm)'), onclick: () => sync.set(['display', 'table', 'blackout'], !d.table.blackout) }, d.table.blackout ? [icon('sun'), tr(' Einblenden')] : [icon('moon'), tr(' Verdunkeln')]),
-              menuButton('view', viewLabel, () => [
-                h('button.small', { onclick: centerTv, title: tr('TV-Ausschnitt auf die aktuelle Ansicht setzen') }, icon('crosshair'), tr(' TV hierher')),
+              h('span.quick-state', { title: tr('Diese Karte liegt auf dem Spieltisch') }, icon('check'), h('span.qs-text', tr(' diese Karte'))),
+              h('button.small', { class: d.table.blackout ? 'active' : '', title: tr('Tisch abdunkeln (Pausenbildschirm)'), onclick: () => sync.set(['display', 'table', 'blackout'], !d.table.blackout) }, d.table.blackout ? [icon('sun'), h('span.qs-text', tr(' Einblenden'))] : [icon('moon'), h('span.qs-text', tr(' Verdunkeln'))]),
+              menuButton('view', [h('span.qs-icon', icon(d.table.fit ? 'maximize' : 'crosshair')), h('span.qs-text', ` ${viewLabel}`)], () => [
+                h('button.small', { onclick: centerTv, title: tr('Ausschnitt des Spieltischs auf die aktuelle Ansicht setzen') }, icon('crosshair'), tr(' Spieltisch hierher')),
                 h(
                   'button.small',
                   { class: d.table.fit ? 'active' : '', title: tr('Ganze Karte auf dem Tisch (z.B. Reise-/Weltkarten)'), onclick: () => sync.merge(['display', 'table'], { fit: !d.table.fit }) },
                   icon('maximize'),
                   tr(' Ganze Karte'),
                 ),
-                !d.table.fit ? h('div.row', { style: { gap: '4px' } }, h('span.small.muted', tr('Größe')), tvZoomControls(zoom)) : null,
-                h('div.small.muted', { style: { maxWidth: '230px' } }, tr('Tipp: Mit dem Werkzeug „TV-Bild“ den Rahmen auf der Karte verschieben oder an den Ecken größer ziehen.')),
+                !d.table.fit ? h('div.row', { style: { gap: '4px' } }, h('span.small.muted', tr('Größe')), tvZoomControls(zoom), infoTip(tr('Maßstab auf dem Tisch – 100 % = 1 Feld je Zoll'), { label: tr('Größe') })) : null,
+                h('div.small.muted', { style: { maxWidth: '230px' } }, tr('Tipp: Mit dem Werkzeug „Tischausschnitt“ den Rahmen auf der Karte verschieben oder an den Ecken größer ziehen.')),
               ]),
             ]
           : h('button.small.primary', { onclick: () => putOnTable(sync, id, { blackout: false }) }, tr('Auf den Tisch')),
       ),
       h(
         'span.quick-group',
-        h('span.quick-label', icon('image'), tr(' Spieler')),
+        h('span.quick-label', icon('image'), h('span.ql-text', tr(' Spieler-Display'))),
         toPlayers
-          ? h('span.quick-state', icon('check'), tr(' diese Karte'), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
+          ? h('span.quick-state', icon('check'), h('span.qs-text', tr(' diese Karte')), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
           : [
-              h('button.small', { onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: id }) }, tr('Karte zeigen')),
+              h('button.small', { title: tr('Karte zeigen'), onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: id }) }, h('span.qs-icon', icon('eye')), h('span.qs-text', tr(' Karte zeigen'))),
               d.player.mode !== 'blank'
-                ? h('span.quick-state.other', { title: tr('Das zeigt das Spieler-Display gerade') }, playerSummary(st), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
+                ? h('span.quick-state.other', { title: `${tr('Das zeigt das Spieler-Display gerade')}: ${playerSummary(st)}` }, h('span.qs-text', playerSummary(st)), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
                 : null,
             ],
       ),
       h('span.grow'),
       mood,
+      layoutMenu(),
     );
   };
   render();
   return { el, render };
 }
 
+/** Umschalter der Aufteilung in der Leiste unter der Karte (öffnet nach oben, rechtsbündig). */
+function layoutMenu() {
+  const m = menuButton('layout', [icon('layout'), h('span.quick-layout-label', tr(' Aufteilung'))], () => [h('div.small.muted', tr('Aufteilung auf diesem Gerät')), ...layoutItems().map((it) => h('button.small.quick-layout-item', { type: 'button', class: it.current ? 'active' : '', onclick: it.onclick }, it.label))], { title: tr('Aufteilung auf diesem Gerät'), 'aria-label': tr('Aufteilung auf diesem Gerät') });
+  m.classList.add('align-end');
+  return m;
+}
+
 function buildPlay() {
   editor = null;
   const panels = [];
-  const el = h('div.play', { class: `layout-${layout}` });
+  const el = h('div.play', { class: `layout-${layout}${panelFolded ? ' panel-folded' : ''}${sheetState === 'full' ? ' sheet-full' : ''}` });
   let strip = null;
   let quick = null;
   let scenes = null;
@@ -624,20 +952,32 @@ function refreshHeader() {
   document.title = st.name;
   const pad = (n) => String(n ?? 0).padStart(15, '0');
   const sessions = sortBy(Object.values(st.sessions), (s) => `${pad(st.adventures[s.adventureId]?.order)}|${pad(s.order)}`);
-  clear(sessionSel).append(
-    h('option', { value: '' }, tr('– keine –')),
-    ...sessions.map((s) => h('option', { value: s.id, selected: s.id === st.display.sessionId }, `${st.adventures[s.adventureId]?.name ? `${st.adventures[s.adventureId].name} · ` : ''}${s.name}`)),
-  );
-  const p = sync.presence || {};
-  fill($('#tableChip'), h('span.status-dot', { class: p.table > 0 ? 'on' : '' }), icon('monitor'), h('span.chip-label', tr('Tisch: {tableSummary}', { tableSummary: tableSummary(st) })));
-  fill($('#playerChip'), h('span.status-dot', { class: p.player > 0 ? 'on' : '' }), icon('image'), h('span.chip-label', tr('Spieler: {playerSummary}', { playerSummary: playerSummary(st) })));
+  // Nach Abenteuer gruppiert: in der Auswahl steht nur der Session-Name (vorher „Abenteuer · Session“ – bei langen
+  // Abenteuernamen war die Session selbst nicht mehr zu sehen)
+  const opt = (s) => h('option', { value: s.id, selected: s.id === st.display.sessionId }, s.name);
+  const groups = [];
+  for (const s of sessions) {
+    const adv = st.adventures[s.adventureId]?.name || '';
+    if (groups.at(-1)?.adv !== adv) groups.push({ adv, list: [] });
+    groups.at(-1).list.push(s);
+  }
+  clear(sessionSel).append(h('option', { value: '' }, tr('– keine –')), ...groups.flatMap((g) => (g.adv ? [h('optgroup', { label: g.adv }, g.list.map(opt))] : g.list.map(opt))));
+  const active = st.sessions[st.display.sessionId];
+  const activeAdv = active && st.adventures[active.adventureId]?.name;
+  sessionSel.title = active ? `${tr('Aktive Session')}: ${activeAdv ? `${activeAdv} · ` : ''}${active.name}` : tr('Aktive Session');
+  displays.refresh();
 }
-$('#tableChip').addEventListener('click', () => go('screens'));
-$('#playerChip').addEventListener('click', () => go('screens'));
-bindRulesChip($('#rulesChip'));
 
+// Rechte Seite der Kopfzeile (wie auf allen Seiten): Anzeigen (Schnellmenü, das Spiel bleibt offen) · Regel-Code (nur
+// wenn die Regelseite an ist) · Verbindungspunkt (Text nur bei Störung) · Zahnrad (Einstellungen als Blatt, Konto …)
+const displays = displaysChip({ sync, cid, go });
+const conn = connectionDot();
+// Lupe und Strg+K: Suche über Inhalte und Einstellungen (searchOptions)
+topbar = mountTopbar(document.querySelector('header.topbar'), { conn, extra: [displays.el], search: searchOptions });
+// Am Handy ist die Kopfzeile der Spielleitung voll: die Lupe weicht, „Suchen …“ steht dann im Zahnrad-Menü
+topbar.search.button.classList.add('narrow-hide');
 sync.onStatus((s) => {
-  fill($('#serverState'), h('span.status-dot', { class: s.connected ? 'on' : '' }), h('span.chip-label', s.connected ? tr('verbunden') : tr('offline')));
+  conn.set(!!s.connected);
   if (s.state) refreshHeader();
 });
 
@@ -658,7 +998,10 @@ sync.on((changed) => {
   current?.refresh?.(changed);
   // Kampf hat gerade begonnen: das Kampf-Panel nach vorn holen (im zweiten Panel steht es ohnehin)
   const running = !!S().initiative?.started;
-  if (running && !combatRunning && currentRoute === 'play' && layout !== 'panels') playView.panels[0]?.show('init');
+  if (running && !combatRunning && currentRoute === 'play' && layout !== 'panels') {
+    playView.panels[0]?.show('init');
+    if (panelFolded && narrow()) foldPanel(false);
+  }
   combatRunning = running;
   if (changed.has('*') || changed.has('display')) preload();
   // Bildmaße nachtragen, falls noch unbekannt

@@ -24,11 +24,11 @@ const PAL = {
     fieldInk: '74,52,30', fieldAlpha: 0.34,
   },
 };
-// Stil „Bemalt“: sattes Wiesengrün, Ödnis ocker, Heide gelbgrün, Schnee und Nebel weiß, Wasser hell mit Tiefenverlauf
+// Stil „Bemalt“: warmes Wiesengrün, Ödnis ocker-oliv, Heide senfgelb, Schnee hellgrau, Wasser graublau mit Tiefenverlauf
 PAL.illustrated = {
-  land: [74, 106, 52], stain: 0.12, vignette: 0.05, sea: '#86b4bf', seaDeep: 'rgba(34,66,86,.78)', seaLine: '232,244,244', coast: '#e8f3f1', coastW: 2.4,
-  river: '#729fb2', riverInk: '#bcdbe3', riverEdge: 'rgba(56,92,108,.5)', riverThin: '#729fb2', bank: 2.6, road: '#966440', track: '#8f6a45', border: '120,40,30', frame: null,
-  washes: { gravel: ['#6f8f42', 0.3], ash: ['#8e8c86', 0.6], snow: ['#dcdfdf', 0.96], leaves: ['#93a446', 0.58], ruin: ['#a29855', 0.8], mud: ['#9ba23e', 0.72], forest: ['#3f6a33', 0.45] },
+  land: [89, 109, 63], stain: 0.08, vignette: 0.03, sea: '#7aa0a8', seaDeep: 'rgba(52,82,94,.86)', seaLine: '230,240,238', coast: '#e6efec', coastW: 2.4,
+  river: '#7fa2ad', riverInk: '#bdd6da', riverEdge: 'rgba(56,86,96,.55)', riverThin: '#7fa2ad', bank: 2.6, road: '#8b5e3c', track: '#8f6a45', border: '120,40,30', frame: null,
+  washes: { gravel: ['#6f8048', 0.3], ash: ['#8e8c86', 0.6], snow: ['#e4e6e5', 0.96], leaves: ['#6b6420', 0.62], ruin: ['#9c9150', 0.8], mud: ['#6b6420', 0.72], forest: ['#4a5e34', 0.4] },
   fills: { rgForest: ['#43703a', 0.35], rgPinewood: ['#3d6838', 0.35], rgSwampland: ['#8f9238', 0.65], rgDesert: ['#c8ad72', 0.8], rgTundraland: ['#e4e8e8', 0.85], rgRange: ['#8e8c86', 0.35], rgHills: ['#6f8f42', 0.25] },
   crops: { grain: '#a8843f', mixed: '#8c6a3c', fallow: '#86704c', meadow: '#7a9446', plowed: '#6e4a2c', young: '#86963e' },
   fieldInk: '58,38,20', fieldAlpha: 0.95, painted: true,
@@ -143,39 +143,6 @@ function frayNoise(W, H, seed) {
   return out;
 }
 
-/** Pinselstruktur: kurze, helle und dunkle Striche in einer Kachel, als Muster über die ganze Karte gelegt. */
-function brushTile(canvas, seed) {
-  const S = 384;
-  const t = canvas(S, S);
-  const m = t.getContext('2d');
-  const P = rng((seed ^ 0x3b1) >>> 0);
-  m.lineCap = 'round';
-  // weiche Pinseltupfer (leicht schräg), hell und dunkel
-  for (let i = 0; i < 2600; i++) {
-    const x = P.rnd(0, S);
-    const y = P.rnd(0, S);
-    const a = -0.5 + P.rnd(-0.5, 0.5);
-    const rx = P.rnd(2, 8);
-    const ry = P.rnd(0.8, 2.6);
-    const dark = P.R() < 0.62;
-    m.fillStyle = dark ? `rgba(22,30,12,${P.rnd(0.035, 0.08).toFixed(3)})` : `rgba(255,246,210,${P.rnd(0.025, 0.05).toFixed(3)})`;
-    for (const ox of [0, -S, S]) {
-      for (const oy of [0, -S, S]) {
-        if ((ox && Math.abs(x + ox - S / 2) > S / 2 + rx) || (oy && Math.abs(y + oy - S / 2) > S / 2 + rx)) continue;
-        m.beginPath();
-        m.ellipse(x + ox, y + oy, rx, ry, a, 0, 7);
-        m.fill();
-      }
-    }
-  }
-  // feine Papierkörnung
-  for (let i = 0; i < 5200; i++) {
-    m.fillStyle = P.R() < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,240,.07)';
-    m.fillRect(P.rnd(0, S), P.rnd(0, S), 1.2, 1.2);
-  }
-  return t;
-}
-
 /**
  * Bemalte Flüsse: Breite leicht schwankend, dunkler Außenrand, heller Saum, Wasser, innen zwei wellige helle Linien.
  * Jede Schicht für alle Striche zugleich (sonst zeichnet der nächste Strich seinen Rand über das Wasser des vorigen).
@@ -183,7 +150,8 @@ function brushTile(canvas, seed) {
 function paintedRivers(r, strokes, rw, pal, nz) {
   const f = (p) => 1 + (nz(p[0] / 80, p[1] / 80) - 0.5) * 0.36;
   const list = strokes.map((s) => ({ w: rw(s), pts: s.pts.length > 1 ? s.pts : [s.pts[0], [s.pts[0][0] + 0.1, s.pts[0][1]]] }));
-  const ww = (w, a, b) => w * (f(a) + f(b)) * 0.5;
+  // Breite leicht schwankend, das Ufer fein gezackt (Ausschlag ±1,5 px, Wellenlänge ~15 px)
+  const ww = (w, a, b) => w * (f(a) + f(b)) * 0.5 + 3 * Math.sin((a[0] + a[1]) / 2.4);
   const pass = (extra, col) => {
     r.strokeStyle = col;
     for (const { w, pts } of list) {
@@ -196,14 +164,13 @@ function paintedRivers(r, strokes, rw, pal, nz) {
       }
     }
   };
-  pass(2 * pal.bank + 18, 'rgba(34,52,26,.1)');
   pass(2 * pal.bank + 2, pal.riverEdge);
   pass(2 * pal.bank, pal.riverInk);
   pass(0, pal.river);
-  // Wellenkämme: je Ufer mehrere helle, wellige Linien parallel zum Ufer (dichter abgetastet)
-  r.strokeStyle = 'rgba(240,250,252,.85)';
+  // je Ufer zwei helle Linien parallel zum Ufer (bei 6 und 12 px), dichter abgetastet
+  r.strokeStyle = 'rgba(236,246,246,.7)';
   for (const { w, pts } of list) {
-    if (w < 8) continue;
+    if (w < 14) continue;
     const dense = [pts[0]];
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
@@ -211,19 +178,18 @@ function paintedRivers(r, strokes, rw, pal, nz) {
       const m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
       for (let q = 1; q <= m; q++) dense.push([a[0] + ((b[0] - a[0]) * q) / m, a[1] + ((b[1] - a[1]) * q) / m]);
     }
-    const lines = w >= 18 ? [3, 7.8] : [3];
+    const lines = w >= 30 ? [6, 12] : [Math.min(6, w * 0.22)];
     for (const side of [-1, 1]) {
       for (const [li, inset] of lines.entries()) {
-        r.lineWidth = li ? 1 : 1.3;
+        r.lineWidth = 2;
         r.beginPath();
         for (let i = 0; i < dense.length; i++) {
           const a = dense[Math.max(0, i - 2)];
           const b = dense[Math.min(dense.length - 1, i + 2)];
           const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
           const p = dense[i];
-          // Zickzack wie Wellenkämme
-          const ph = ((p[0] + p[1]) / (12 + li * 3) + li * 0.7) % 2;
-          const wave = (Math.abs(ph - 1) - 0.5) * 5;
+          // folgt dem gezackten Ufer
+          const wave = 1.5 * Math.sin((p[0] + p[1]) / 2.4) + Math.sin((p[0] - p[1]) / (30 + li * 9)) * 0.8;
           const off = side * (w * f(p) * 0.5 - inset + wave);
           const x = p[0] - ((b[1] - a[1]) / L) * off;
           const y = p[1] + ((b[0] - a[0]) / L) * off;
@@ -231,6 +197,103 @@ function paintedRivers(r, strokes, rw, pal, nz) {
           else r.moveTo(x, y);
         }
         r.stroke();
+      }
+    }
+  }
+}
+
+/**
+ * Bemalt: Acker als kleine Parzellen schräg von oben – das Viereck längs in zwei bis drei Stücke geteilt (je höchstens
+ * hausgroß), jedes mit eigener Frucht, vier bis sechs gebogenen Furchen, Zaun mit Pfosten, hier und da Heuballen.
+ */
+function paintedField(c, f, pal, P) {
+  let [p0, p1, p2, p3] = f.pts;
+  if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < Math.hypot(p2[0] - p1[0], p2[1] - p1[1])) [p0, p1, p2, p3] = [p1, p2, p3, p0];
+  const lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const long = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const n = Math.max(1, Math.min(3, Math.round(long / 48)));
+  const kinds = Object.keys(pal.crops);
+  for (let i = 0; i < n; i++) {
+    const A = lp(p0, p1, i / n);
+    const B = lp(p0, p1, (i + 1) / n);
+    const C = lp(p3, p2, (i + 1) / n);
+    const D = lp(p3, p2, i / n);
+    const crop = i === 0 ? f.crop : kinds[P.int(kinds.length)];
+    const quad = () => {
+      c.beginPath();
+      c.moveTo(A[0], A[1]);
+      c.lineTo(B[0], B[1]);
+      c.lineTo(C[0], C[1]);
+      c.lineTo(D[0], D[1]);
+      c.closePath();
+    };
+    quad();
+    c.fillStyle = pal.crops[crop] || pal.crops.mixed;
+    c.globalAlpha = pal.fieldAlpha;
+    c.fill();
+    c.globalAlpha = 1;
+    // Furchen: gebogen, von der einen zur anderen Schmalseite
+    c.save();
+    quad();
+    c.clip();
+    const m = crop === 'meadow' ? 3 : 4 + P.int(3);
+    const bend = (P.R() < 0.5 ? -1 : 1) * P.rnd(0.12, 0.22);
+    // Furchen längs der längeren Seite der Parzelle, quer dazu gebogen
+    const alongAB = Math.hypot(B[0] - A[0], B[1] - A[1]) >= Math.hypot(D[0] - A[0], D[1] - A[1]);
+    const [s0, s1, e0, e1] = alongAB ? [A, D, B, C] : [A, B, D, C];
+    const len = Math.hypot(e0[0] - s0[0], e0[1] - s0[1]);
+    const cl = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1;
+    const ux = (s1[0] - s0[0]) / cl;
+    const uy = (s1[1] - s0[1]) / cl;
+    c.strokeStyle = `rgba(${pal.fieldInk},${crop === 'meadow' ? 0.25 : 0.62})`;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (let k = 1; k <= m; k++) {
+      const a = lp(s0, s1, k / (m + 1));
+      const b = lp(e0, e1, k / (m + 1));
+      const mid = lp(a, b, 0.5);
+      c.moveTo(a[0], a[1]);
+      c.quadraticCurveTo(mid[0] + ux * len * bend, mid[1] + uy * len * bend, b[0], b[1]);
+    }
+    c.stroke();
+    c.restore();
+    // Zaun: Linie und Pfosten (kurze senkrechte Striche, schräg von oben gesehen)
+    c.strokeStyle = 'rgba(74,50,28,.75)';
+    c.lineWidth = 1.5;
+    quad();
+    c.stroke();
+    c.strokeStyle = '#4a321c';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (const [a, b] of [[A, B], [B, C], [C, D], [D, A]]) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const q = Math.max(1, Math.round(L / 10));
+      for (let k = 0; k < q; k++) {
+        const pt = lp(a, b, k / q);
+        c.moveTo(pt[0], pt[1] + 0.5);
+        c.lineTo(pt[0], pt[1] - 3.5);
+      }
+    }
+    c.stroke();
+    // Heuballen
+    if ((crop === 'grain' || crop === 'meadow' || crop === 'fallow') && P.R() < 0.55) {
+      const nb = 1 + P.int(3);
+      for (let k = 0; k < nb; k++) {
+        const pt = lp(lp(A, B, P.rnd(0.25, 0.75)), lp(D, C, P.rnd(0.25, 0.75)), P.rnd(0.25, 0.75));
+        c.fillStyle = 'rgba(16,20,12,.3)';
+        c.beginPath();
+        c.ellipse(pt[0] + 2.6, pt[1] + 3.4, 5.4, 2.2, 0, 0, 7);
+        c.fill();
+        c.fillStyle = '#d8b860';
+        c.strokeStyle = '#5a4020';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(pt[0], pt[1], 4.8, 0, 7);
+        c.fill();
+        c.stroke();
+        c.beginPath();
+        c.arc(pt[0] - 0.6, pt[1] - 0.3, 2.2, 0.5, 5.2);
+        c.stroke();
       }
     }
   }
@@ -258,14 +321,15 @@ function paper(c, W, H, pal, seed, canvas) {
       const ex = Math.min(px, W - px) / W;
       const ey = Math.min(py, H - py) / H;
       const edge = Math.max(0, 1 - Math.min(ex * 7, ey * 5));
-      const k = 1 + big * pal.stain * 2 + fine * (pal.painted ? 0.12 : 0.035) - blot * pal.stain - edge * edge * pal.vignette;
+      let k = 1 + big * pal.stain * 2 + fine * 0.035 - blot * pal.stain - edge * edge * pal.vignette;
       let [r0, g0, b0] = pal.land;
       if (pal.painted) {
-        // bemalt: weiche Farbflecken – olivgelbe, dunkelgrüne und helle Stellen ineinander verlaufend
-        const o = smooth(0.5, 0.85, n1(px / 520 + 17, py / 520 + 5)) * 0.5;
-        const dk = smooth(0.52, 0.88, n2(px / 330 + 9, py / 330 + 2)) * 0.42;
-        const lt = smooth(0.6, 0.92, n3(px / 410 + 21, py / 410 + 13)) * 0.2;
-        [r0, g0, b0] = [mix(mix(mix(r0, 116, o), 50, dk), 112, lt), mix(mix(mix(g0, 124, o), 84, dk), 150, lt), mix(mix(mix(b0, 56, o), 38, dk), 70, lt)];
+        // bemalt: große, weiche Hell-Dunkel-Flecken (±8 %) in zwei Größen, leicht ins Oliv und ins Helle verlaufend
+        const a1 = n1(px / 580 + 17, py / 580 + 5) - 0.5;
+        const a2 = n2(px / 150 + 9, py / 150 + 2) - 0.5;
+        k = 1 + (a1 * 0.7 + a2 * 0.3) * 0.32 - edge * edge * pal.vignette;
+        const lt = smooth(0.55, 0.9, n3(px / 460 + 21, py / 460 + 13)) * 0.35;
+        [r0, g0, b0] = [mix(r0, 111, lt), mix(g0, 128, lt), mix(b0, 72, lt)];
       }
       d[i] = r0 * k;
       d[i + 1] = g0 * k;
@@ -277,40 +341,6 @@ function paper(c, W, H, pal, seed, canvas) {
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = 'high';
   c.drawImage(cv, 0, 0, W, H);
-}
-
-/** Weicher, wolkiger Nebel an den Kartenrändern (bemalter Stil): Abstand zum Rand mit Wolkenrauschen verschoben. */
-function fogEdges(c, W, H, seed, canvas) {
-  const q = 6;
-  const w = Math.ceil(W / q);
-  const h = Math.ceil(H / q);
-  const cv = canvas(w, h);
-  const m = cv.getContext('2d');
-  const img = m.createImageData(w, h);
-  const d = img.data;
-  const n1 = valueNoise((seed ^ 0x4f6) >>> 0);
-  const n2 = valueNoise((seed ^ 0x2e1) >>> 0);
-  const D = Math.min(W, H) * 0.12;
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i += 4) {
-      const px = x * q;
-      const py = y * q;
-      const e = Math.min(py, (H - py) * 1.5);
-      if (e > D * 1.6) continue;
-      const cloud = n1(px / 260, py / 260) * 0.62 + n2(px / 85, py / 85) * 0.38;
-      const t = 1 - smooth(0, D * (0.45 + cloud * 1.1), e);
-      const g = 226 + cloud * 22;
-      d[i] = g;
-      d[i + 1] = g + 3;
-      d[i + 2] = g + 5;
-      d[i + 3] = 255 * t * (0.5 + cloud * 0.5) * 0.82;
-    }
-  }
-  m.putImageData(img, 0, 0);
-  c.imageSmoothingEnabled = true;
-  c.imageSmoothingQuality = 'high';
-  c.drawImage(cv, 0, 0, W, H);
-  cv.width = cv.height = 0;
 }
 
 /** Linie durch pts mit leicht zitternder Breite (Tusche). */
@@ -351,10 +381,10 @@ export function paintRegion(scene, t) {
 
   // --- Farbzonen (grounds) und Füllbereiche ---------------------------------------------------------------------------
   const nzFray = pal.painted ? frayNoise(W, H, seed) : null;
-  const layer = (list, blur, col, alpha) => {
+  const layer = (list, blur, col, alpha, smooth = false) => {
     if (!list.some((s) => !s.sub)) return;
     const L = softLayer(canvas, W, H, list, blur, col, alpha);
-    if (nzFray) fray(L.cv, nzFray);
+    if (nzFray && !smooth) fray(L.cv, nzFray);
     c.globalAlpha = alpha;
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = 'high';
@@ -364,7 +394,7 @@ export function paintRegion(scene, t) {
   };
   const grounds = scene.grounds || [];
   const soft = pal.painted ? 3.4 : 1; // bemalt: weite, weiche Übergänge
-  for (const [g, [col, a]] of Object.entries(pal.washes)) layer(grounds.filter((s) => s.sub || s.g === g), (g === 'snow' ? 14 : 28) * soft * (pal.painted && g === 'snow' ? 2 : 1), col, a);
+  for (const [g, [col, a]] of Object.entries(pal.washes)) layer(grounds.filter((s) => s.sub || s.g === g), (g === 'snow' ? 14 : 28) * soft * (pal.painted && g === 'snow' ? 2 : 1), col, a, g === 'snow');
   const fills = (scene.fills || []).filter((f) => pal.fills[f.kind]);
   for (const [kind, [col, a]] of Object.entries(pal.fills)) layer(fills.filter((f) => f.kind === kind).map((f) => f.shape), 18 * soft, col, a);
   // Sumpf: kurze waagrechte Wasserstriche in der Fläche
@@ -402,6 +432,10 @@ export function paintRegion(scene, t) {
   for (const f of scene.fields || []) {
     if (!f.pts || f.pts.length < 3) continue;
     const P = rng((f.seed | 0) + 3);
+    if (pal.painted && f.pts.length === 4) {
+      paintedField(c, f, pal, P);
+      continue;
+    }
     c.save();
     c.beginPath();
     f.pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
@@ -445,6 +479,17 @@ export function paintRegion(scene, t) {
     }
   }
 
+  // bemalt: dunkler, weicher Saum an allen Ufern (liegt unter dem Wasser, nur außen sichtbar)
+  if (pal.painted && water.some((s) => !s.sub)) {
+    const halo = water.map((s) => (s.k === 'brush' && !s.sub && s.r <= RIVER_MAX ? { ...s, r: (s.r * 4.6 + 6) / 2 + pal.bank } : s));
+    const L = softLayer(canvas, W, H, halo, 42, '#1b2a12', 0.35);
+    c.globalAlpha = 0.35;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(L.cv, 0, 0, W, H);
+    c.globalAlpha = 1;
+    L.cv.width = L.cv.height = 0;
+  }
+
   // --- Flüsse: Ufer in Tusche, Wasser darin; dünne Bäche als einfache Linie ---------------------------------------------
   const rv = canvas(W, H);
   const r = rv.getContext('2d');
@@ -452,7 +497,7 @@ export function paintRegion(scene, t) {
   const thick = rivers.filter((s) => s.r >= 1.4);
   const thin = rivers.filter((s) => s.r < 1.4);
   // bemalt: Flüsse breiter gezeichnet, mit hellem, welligem Saum und einer hellen Mittellinie
-  const rw = (s) => (pal.painted ? s.r * 3.8 + 4 : 2 * s.r);
+  const rw = (s) => (pal.painted ? s.r * 4.6 + 6 : 2 * s.r);
   for (const s of thin) inkLine(r, s.pts, pal.painted ? Math.max(3, s.r * 3) : Math.max(1.6, s.r * 2), pal.riverThin);
   if (pal.painted) {
     const nzR = valueNoise((seed ^ 0x5a5a) >>> 0);
@@ -575,6 +620,14 @@ export function paintRegion(scene, t) {
     maskInto(x1, pal.coastW + 1.5);
     x2.globalCompositeOperation = 'destination-in';
     x2.drawImage(m1, 0, 0);
+    if (pal.painted) {
+      // bemalt: nur die Küstenlinie öffnen, nicht ins offene Wasser malen (sonst heller Fleck vor der Mündung)
+      maskInto(x1, -3);
+      x2.globalCompositeOperation = 'destination-out';
+      x2.filter = 'blur(4px)';
+      x2.drawImage(m1, 0, 0);
+      x2.filter = 'none';
+    }
     x2.globalCompositeOperation = 'source-over';
     c.drawImage(m2, 0, 0);
     m1.width = m1.height = m2.width = m2.height = 0;
@@ -584,11 +637,18 @@ export function paintRegion(scene, t) {
   // --- Straßen, Wege, Grenzen ----------------------------------------------------------------------------------------
   const paths = scene.paths || [];
   if (pal.painted) {
-    // bemalt: breite, weiche Feldwege in Braun (Wege schmaler), mit dunklerem Rand
-    for (const [list, wd] of [[scene.roads || [], (q) => Math.max(12, Math.min(20, q.r * 5.5))], [paths.filter((q) => q.kind !== 'border'), (q) => Math.max(6, Math.min(12, q.r * 4))]]) {
-      for (const q of list) if (!q.sub && q.pts?.length > 1) inkLine(c, q.pts, wd(q) + 4, 'rgba(70,44,24,.3)', 1);
-      for (const q of list) if (!q.sub && q.pts?.length > 1) inkLine(c, q.pts, wd(q), list === paths ? pal.track : pal.road, 1);
+    // bemalt: breite, weiche Feldwege in Ockerbraun ohne Kontur (Wege schmaler), leicht verwischt
+    const rl = canvas(W, H);
+    const rc = rl.getContext('2d');
+    for (const [list, wd, col] of [[paths.filter((q) => q.kind !== 'border'), (q) => Math.max(10, Math.min(18, q.r * 8)), pal.track], [scene.roads || [], (q) => Math.max(24, Math.min(40, q.r * 13)), pal.road]]) {
+      for (const q of list) if (!q.sub && q.pts?.length > 1) inkLine(rc, q.pts, wd(q), col, 1);
     }
+    c.save();
+    c.globalAlpha = 0.8;
+    c.filter = 'blur(1.5px)';
+    c.drawImage(rl, 0, 0);
+    c.restore();
+    rl.width = rl.height = 0;
     for (const q of paths) if (!q.sub && q.kind === 'border' && q.pts?.length > 1) inkLine(c, q.pts, 3, `rgba(${pal.border},.7)`, 1, [16, 7, 3, 7]);
   } else {
     for (const s of scene.roads || []) if (!s.sub && s.pts?.length > 1) inkLine(c, s.pts, Math.max(2, Math.min(6, s.r * 1.15)), pal.road, 1);
@@ -597,19 +657,6 @@ export function paintRegion(scene, t) {
       if (s.kind === 'border') inkLine(c, s.pts, 2.6, `rgba(${pal.border},.75)`, 1, [14, 6, 3, 6]);
       else inkLine(c, s.pts, Math.max(1.4, Math.min(4, s.r * 1.1)), pal.track, 1, [7, 5]);
     }
-  }
-  // bemalt: heller Nebel am Kartenrand (dichter, wo Schnee liegt)
-  if (pal.painted) fogEdges(c, W, H, seed, canvas);
-  // bemalt: Pinsel- und Papierstruktur über allem
-  if (pal.painted) {
-    const tile = brushTile(canvas, seed);
-    for (const [k, rot, ox] of [[1, 0, 0], [1.37, 0.9, 151]]) {
-      const pat = c.createPattern(tile, 'repeat');
-      if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().translate(ox, ox * 0.6).rotate((rot * 180) / Math.PI).scale(k));
-      c.fillStyle = pat;
-      c.fillRect(0, 0, W, H);
-    }
-    tile.width = tile.height = 0;
   }
 
   // --- Rahmen -------------------------------------------------------------------------------------------------------

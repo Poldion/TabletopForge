@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>Kiosk</title>
@@ -96,6 +96,9 @@
         color: #ece4d4;
         line-height: 1.45;
       }
+      .setup[hidden] {
+        display: none;
+      }
       .setup h2 {
         margin: 0 0 0.6vh;
         color: #c9a24a;
@@ -140,28 +143,56 @@
     </div>
     {{SETUP}}
     <table>
-      <tr><td>Server</td><td>{{SERVER}}</td><td>Geräte-ID</td><td>{{ID}}</td><td>Hostname</td><td>{{HOST}}</td></tr>
-      <tr><td>IP-Adresse</td><td>{{IP}}</td><td>WLAN</td><td>{{SSID}}</td><td></td><td></td></tr>
+      <tr><td>Server</td><td>{{SERVER}}</td><td data-de="Geräte-ID">Device ID</td><td>{{ID}}</td><td>Hostname</td><td>{{HOST}}</td></tr>
+      <tr><td data-de="IP-Adresse">IP address</td><td>{{IP}}</td><td data-de="WLAN">Wi-Fi</td><td>{{SSID}}</td><td></td><td></td></tr>
     </table>
     <script>
       // Wartet, bis der Server erreichbar ist, und öffnet dann die Kiosk-Seite.
+      // Texte: Englisch; Deutsch, wenn der Browser des Geräts Deutsch vor Englisch nennt (der Agent schreibt englisch).
+      const DE = {
+        'Preparing the table …': 'Der Tisch wird vorbereitet …',
+        'No server address set.': 'Keine Server-Adresse eingetragen.',
+        'Waiting for the server …': 'Warte auf den Server …',
+        'Connecting …': 'Verbinde …',
+        'Searching for Wi-Fi …': 'Suche WLAN …',
+        'No Wi-Fi connected.': 'Kein WLAN verbunden.',
+        'No Wi-Fi set up yet.': 'Noch kein WLAN eingerichtet.',
+      };
+      const DE_PATTERNS = [
+        [/^Server rejects the device: (.*)$/, 'Server lehnt das Gerät ab: $1'],
+        [/^Server not reachable \((.*)\)\.$/, 'Server nicht erreichbar ($1).'],
+        [/^Server (.*) not reachable\.$/, 'Server $1 nicht erreichbar.'],
+      ];
+      const lang = (navigator.languages || [navigator.language || 'en']).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => l === 'de' || l === 'en') || 'en';
+      const tx = (text) => {
+        if (lang !== 'de' || !text) return text;
+        if (DE[text]) return DE[text];
+        for (const [re, to] of DE_PATTERNS) if (re.test(text)) return text.replace(re, to);
+        return text;
+      };
+      if (lang === 'de') {
+        document.documentElement.lang = 'de';
+        document.querySelectorAll('[data-de]').forEach((el) => (el.textContent = el.dataset.de));
+        document.querySelectorAll('.setup[lang]').forEach((el) => (el.hidden = el.lang !== 'de'));
+        document.querySelectorAll('.status').forEach((el) => (el.textContent = tx(el.textContent)));
+      }
       const server = '{{SERVER}}';
       const id = '{{ID}}';
       const lines = document.querySelectorAll('.status');
       const status = {
         set textContent(text) {
-          lines.forEach((l) => (l.textContent = text));
+          lines.forEach((l) => (l.textContent = tx(text)));
         },
         get textContent() {
           return lines[0].textContent;
         },
       };
       if (document.querySelector('.setup')) document.body.classList.add('has-setup');
-      if (!status.textContent.trim()) status.textContent = 'Der Tisch wird vorbereitet …';
+      if (!status.textContent.trim()) status.textContent = 'Preparing the table …';
       function tryServer() {
         if (!server) {
           // Im Einrichtungsmodus steht die Anleitung bereits auf der Seite
-          if (!document.querySelector('.setup')) status.textContent = 'Keine Server-Adresse eingetragen.';
+          if (!document.querySelector('.setup')) status.textContent = 'No server address set.';
           return;
         }
         // Erreichbarkeit über ein Bild prüfen – funktioniert von file:// aus in jedem Browser (WebKit wie Chromium)
@@ -169,7 +200,7 @@
         const retry = (why) => {
           clearTimeout(timer);
           console.log('[start] Server nicht erreichbar (' + why + ')');
-          status.textContent = 'Warte auf den Server …';
+          status.textContent = 'Waiting for the server …';
           setTimeout(tryServer, 3000);
         };
         const timer = setTimeout(() => ((probe.onload = probe.onerror = null), retry('Zeitüberschreitung')), 5000);

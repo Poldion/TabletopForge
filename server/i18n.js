@@ -28,11 +28,21 @@ export function translate(msg, lang) {
   return msg;
 }
 
-/** Sprache einer Anfrage: vom Browser mitgeschickt (X-Lang), sonst aus Accept-Language. */
+/**
+ * Sprache einer Anfrage: vom Browser mitgeschickt (X-Lang), sonst aus Accept-Language. Englisch ist der Rückfall:
+ * Nennt der Browser weder Deutsch noch Englisch (fr, es, nl …), antwortet der Server englisch. Ohne Angabe (Werkzeuge,
+ * Kiosk-Agent, Tests: kein Kopf bzw. „*“) bleibt es bei den Ausgangstexten.
+ */
 export function langOf(req) {
   const x = String(req.get('x-lang') || '').slice(0, 2).toLowerCase();
   if (x === 'de' || PACKS[x]) return x;
-  return req.acceptsLanguages('de', ...Object.keys(PACKS)) || 'de';
+  const list = (req.acceptsLanguages() || []).filter((l) => l && l !== '*');
+  if (!list.length) return 'de';
+  for (const l of list) {
+    const c = String(l).slice(0, 2).toLowerCase();
+    if (c === 'de' || PACKS[c]) return c;
+  }
+  return 'en';
 }
 
 /** Express: Fehlermeldungen in Antworten übersetzen. */

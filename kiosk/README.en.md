@@ -3,7 +3,9 @@
 🇬🇧 English · 🇩🇪 [Deutsch](README.md)
 
 A lean, **read-only** system that shows the game table display in full screen right after booting. Everything is
-controlled from the game master app under **Screens → Kiosk devices**.
+controlled from the game master app under **Settings › Displays & devices › Devices** (see the manual, “Devices”). The
+kiosk software is English with a German translation: the setup page, the start page and the instructions on the TV
+appear in German if the phone or device lists German before English, otherwise in English.
 
 Suitable for Raspberry Pi Zero 2 W, 3, 4 and 5 (64-bit) and the **Orange Pi Zero 2W**. The Zero 2 W outputs at most
 1080p – enough for the game table, and the 1″ calibration calculates correctly by itself.
@@ -16,7 +18,7 @@ Suitable for Raspberry Pi Zero 2 W, 3, 4 and 5 (64-bit) and the **Orange Pi Zero
 | Image | `tabletop-forge-kiosk-<version>-buildroot-<date>.img.xz` | `tabletop-forge-kiosk-orangepi-zero2w-<version>-buildroot-<date>.img.xz` | `tabletop-forge-kiosk-<version>-<date>.img.xz` |
 | Start | read-only from the first boot | read-only from the first boot | one-time initial setup with a reboot |
 | Updates over the network | yes (A/B, trial start) | yes (A/B, trial start via U-Boot) | no |
-| Rendering | economical (30 frames/s) | smooth (60 frames/s) | depends on the device |
+| Rendering (default, can be changed per device) | economical (30 frames/s) | smooth (60 frames/s) | depends on the device |
 | Build | `build-buildroot.ps1` | `build-buildroot.ps1 opizero2w` | `build.ps1` (Docker, about 30 min) |
 
 All use the same kiosk agent and the same `kiosk.json` and are controlled the same way from the game master app.
@@ -32,18 +34,20 @@ stronger choice for the table: about 700 MB of memory stay free for maps and eff
 | Changing settings | the kiosk agent briefly remounts the boot partition **writable**, saves `kiosk.json` and immediately mounts it **read-only** again |
 | Display | *cog* (WPE WebKit) directly via DRM/KMS in full screen, without a desktop – Chromium under *cage* as an alternative |
 | Control | the agent checks in with the server every 15 s and applies changed settings and commands |
-| Boot image | (Buildroot) a few seconds after power-on `kiosk-splash` writes the boot image straight into the frame buffer; start page, kiosk page and the table's loading screen look the same (dice in the middle, text facing all four sides of the table) – until the map or the setup instructions appear. Regenerate: `DEJAVU_DIR=<folder with DejaVuSerif*.ttf> node kiosk/splash/make-splash.mjs` |
+| Boot image | (Buildroot) a few seconds after power-on `kiosk-splash` writes the boot image (“Preparing the table …”) straight into the frame buffer; start page, kiosk page and the table's loading screen look the same (dice in the middle, text facing all four sides of the table) – until the map or the setup instructions appear. Regenerate: `DEJAVU_DIR=<folder with DejaVuSerif*.ttf> node kiosk/splash/make-splash.mjs` |
+| Language | agent status messages in English; the setup page on the phone follows the phone's language, the start page and setup instructions on the TV follow the device's language (German if it is listed before English, otherwise English); `kiosk-hotspot.txt` in English with a German paragraph. The agent asks the server for English messages; the device list translates update messages into the viewer's language |
 | Boot order | (Buildroot) `kiosk-prepare` creates browser settings and start page without network, the browser starts in parallel with Wi-Fi |
 | System image | (Buildroot) root file system as **SquashFS (zstd)** – only about a third has to be read from the SD card; two system slots A/B for updates over the network |
 | Graphics | (Buildroot) graphics driver built into the kernel, graphics chip at 400 instead of 300 MHz (`config.txt`), font cache already in the image |
 | Watchdog | (Buildroot) if the system hangs, the Pi restarts by itself after 14 s |
-| Power supply | the agent reports undervoltage and temperature – warning in the game master app at the device |
+| Power supply | the agent reports undervoltage and temperature – warning in the device list at the device |
 | Frame rate | at most 30 frames per second (`CAGE_MAX_FPS`, patch in `buildroot/patches/cage`) – halves the work of the graphics chip; can be set to 60 per device |
 | Heat protection | from 87 °C (warmest sensor, two readings in a row) the table display pauses the animation of the map until the device has cooled down to 82 °C – the heat comes mostly from the graphics chip; from 90 °C the agent also limits the processor clock, from 94 °C to the minimum (the kernel of the Orange Pi Zero 2W does not throttle on its own and only switches off at 100 °C) |
-| Sign-in | (from kiosk software 1.7) own secret device key in `kiosk.json` (`deviceKey`); if sign-in is set up on the server, a new device shows a QR code for approval once. After that the agent fetches a one-time sign-in for the browser on every start (`/run/kiosk/auth.json`, via the local start page) |
+| Sign-in | (from kiosk software 1.7) own secret device key in `kiosk.json` (`deviceKey`); if sign-in is set up on the server, a new device shows a QR code once, which an admin approves. After that the agent fetches a one-time sign-in for the browser on every start (`/run/kiosk/auth.json`, via the local start page). Devices that checked in before the first account are not approved by the server on its own: an admin confirms them in a list after creating the account, or via QR code (see the manual, “Sign-in and access from the internet”) |
+| Update key | (Buildroot, image built with a key) public key in `/etc/kiosk/update.pub` – the device only installs update packages signed with it and reports the key ID with its heartbeat (see “Updates over the network”) |
 
-What the device shows (campaign, game table or player display) is stored **only on the server** – nothing has to be
-written on the Pi for that.
+What the device shows (campaign, game table or player display) and its rendering (smooth/economical, expert settings)
+are stored **only on the server** – nothing has to be written on the Pi for that.
 
 ## Setup mode (own hotspot)
 
@@ -56,7 +60,8 @@ If the Pi cannot find its Wi-Fi or the server, it opens its own hotspot – the 
 | Wi-Fi connected, server not reachable | 3 minutes |
 
 1. Connect your phone to the Wi-Fi **DnD-Kiosk-xxxx** (the password is shown on the TV).
-2. The setup page opens automatically (otherwise open `http://10.42.0.1`).
+2. The setup page opens automatically (otherwise open `http://10.42.0.1`) – in English or German, depending on the
+   phone's language.
 3. Choose the Wi-Fi from the list, enter password and server address, save.
 
 As always, the settings are saved briefly writable → stored → read-only and reported to the server at the next
@@ -86,25 +91,38 @@ automatically.
    ```
 3. **Start:** card into the Pi, HDMI to the TV, power on. The first start takes a few minutes: grow the file system →
    enable read-only operation → automatic reboot.
-4. **Assign:** the device appears in the game master app under **Screens → Kiosk devices**. Choose campaign and display
-   (game table / player display) there – the TV switches immediately.
+4. **Assign:** the device appears under **Settings › Displays & devices › Devices** (if sign-in is set up on the
+   server, the TV first shows a QR code that an admin approves). Choose campaign and display (game table / player
+   display) under “Shows” there – the TV switches immediately.
 
 ## Controllable from the game master app
 
-- Name, campaign, display type
-- **Reload** (page), **restart browser**, **restart device**
-- **Settings:** server address, host name, Wi-Fi country and Wi-Fi networks. Passwords are only transmitted, never shown
-  again; an empty password field keeps the stored one.
+In the device list (Settings › Displays & devices › Devices), in short also on the campaign's “Displays” page:
+
+- **Shows:** campaign (also “follows <account>”) and display type (game table, player display, test pattern)
+- **Reload** (page), **restart browser**, **restart device**, **install update**
+- Name and the sections **Monitor** (game table dimensions or custom monitor data including the HDMI output, test
+  pattern), **Rendering** (smooth/economical, expert settings) and **Network and Wi-Fi** (server address, host name,
+  Wi-Fi country and Wi-Fi networks, browser, graphics acceleration, frame rate). Passwords are only transmitted, never
+  shown again; an empty password field keeps the stored one.
+- Upload, delete and install **kiosk updates** (a section of its own under Displays & devices)
+- **Revoke approval** and **Remove from the list**
+
+If sign-in is set up on the server, every game master may use the first two points and the test pattern. Name,
+monitor, rendering, network and Wi-Fi, updates, revoking the approval and removing a device are reserved for admins;
+game masters see the values and “… admins only” on locked buttons. When an admin changes rendering or monitor data,
+the display reloads by itself after about 5 seconds.
 
 ## Monitor data (calibration per device)
 
-Under **Screens → Kiosk devices → Settings → Monitor** you can store individual monitor data for each device:
-resolution, aspect ratio, diagonal or width/height in mm, rotation, fine correction and the **HDMI output mode**. The
-values are stored on the device in `kiosk.json` (briefly rw → ro); the game table display of this device uses them to
-calculate the 1″ squares.
+Under **Monitor** in the device list you switch between “Game table dimensions (default)” and “Custom monitor data”.
+Custom monitor data use the same form as the game table dimensions: resolution, aspect ratio, diagonal or width/height
+in mm, rotation, fine correction and, in addition, the **HDMI output mode**. The values are stored on the device in
+`kiosk.json` (briefly rw → ro); the game table display of this device uses them to calculate the 1″ squares.
 
-- Without its own monitor data the global TV calibration applies.
-- **Show test pattern** displays the 10-square line on exactly this device; enter the measured value → **Calculate
+- Without custom monitor data the game table dimensions apply (Settings › Displays & devices › Game table
+  dimensions).
+- **Show test pattern** displays the 10-square line on exactly this device; enter the measured value → **Apply
   correction** → save.
 - A changed HDMI mode is written to `cmdline.txt` and the device reboots once.
 - If the device checks in with a newly set up server, the server takes over the monitor data from the device.
@@ -114,7 +132,8 @@ calculate the 1″ squares.
 
 The default is **cog** (WPE WebKit): a lean browser for embedded devices that draws directly on the screen without a
 compositor. On the Pi Zero 2 W (512 MB RAM) it starts much faster and needs only a fraction of Chromium's memory.
-Chromium is still in the image and can be switched on per device (**Kiosk devices → Settings → Browser on the device**).
+Chromium is still in the image and can be switched on per device (**Devices › Network and Wi-Fi › Browser on the
+device**).
 
 Further savings in the image: graphics memory (CMA) 128 instead of 256 MB, Bluetooth and maintenance timers (apt,
 man-db, fstrim …) switched off, journal in RAM only, swap via zram only.
@@ -123,7 +142,7 @@ man-db, fstrim …) switched off, journal in RAM only, swap via zram only.
 
 The graphics chip of the Pi Zero 2 W and Pi 3 (VideoCore IV) only supports OpenGL ES 2.0. Current Chromium often draws
 just a white area with it. That is why graphics acceleration in the browser is **automatically off** there (software
-rendering) and on for Pi 4/5. It can be changed in the game master app (**Kiosk devices → Settings → Graphics
+rendering) and on for Pi 4/5. It can be changed in the device list (**Devices › Network and Wi-Fi › Graphics
 acceleration**) or in `kiosk.json`:
 
 ```json
@@ -135,7 +154,8 @@ acceleration**) or in `kiosk.json`:
 (Orange Pi, Chromium). As long as something moves, the browser otherwise recomposes the whole picture 60 times per
 second; with 30 the graphics chip has half the work and stays cooler (Orange Pi Zero 2W, table view at 720p: 80–81
 instead of 83–84 °C – the animated map keeps running instead of pausing when hot). `auto` means 30 on the Orange Pi
-and unlimited with Chromium (**Kiosk devices → Settings → Frame rate**).
+and unlimited with Chromium (**Devices › Network and Wi-Fi › Frame rate**). Independently of this, the rendering
+(expert setting “Maximum frame rate of the map”) limits the frame rate of the map itself.
 `flags` can hold additional switches (`--…`) for the chosen browser.
 
 ## Updates over the network (Buildroot)
@@ -146,22 +166,62 @@ U-Boot script `boot.scr`) on the Orange Pi. Process:
 
 1. The build creates `dist/tabletop-forge-kiosk-<version>.kup` next to the image (Orange Pi:
    `tabletop-forge-kiosk-orangepi-zero2w-<version>.kup`) – without private data. Each package only fits its board:
-   the game master app only offers it to matching devices, server and device reject other packages.
-2. Upload it in the game master app under **Screens → Kiosk devices → Kiosk updates**.
-3. At the device, **install update**: the agent downloads the package straight into the free slot, checks the
-   checksums and boots once **on trial** into the new system (Pi: `tryboot.txt`; Orange Pi: `trial=b` in
-   `kiosk-boot.txt`, which the boot script removes again right away).
+   the device list only offers it to matching devices, server and device reject other packages.
+2. Upload it under **Settings › Displays & devices › Kiosk updates** (with accounts admins only). Up
+   to three packages are kept; an older package can be uploaded at any time (a way back if a new one runs badly) and is
+   kept, the oldest of the others is removed. The server rejects packages the device would reject as well: duplicate
+   entries, `manifest.json` not first, missing or incomplete system parts.
+3. At the device, **install update** (with accounts admins only): the agent downloads the package straight into the
+   free slot, checks the signature (see below) and the checksums and boots once **on trial** into the new system (Pi:
+   `tryboot.txt`; Orange Pi: `trial=b` in `kiosk-boot.txt`, which the boot script removes again right away).
 4. If the new system reaches the server, it becomes permanent (`config.txt` switched). If it does not start, hangs
    (watchdog) or does not check in within 10 minutes (`kiosk-trial-guard`), the Pi automatically falls back to the
-   previous system on restart – the game master app shows this as an error.
+   previous system on restart – the device list shows this as an error.
 
 `kiosk.json` (Wi-Fi, server, monitor data) stays unchanged during updates. Devices with an older image (without
 system slots) have to be flashed once more.
 
+### Signed updates
+
+If the image is built with an **update key**, its public part is stored in the image (`/etc/kiosk/update.pub`). Such
+devices only install packages signed with that key. They reject a planted or modified package **before** clearing or
+writing the target slot; the reason appears on the device card in the viewer's language (e.g. “Update failed: the
+update package is not signed – this device only installs signed updates”). If `update.pub` on the device is damaged, it installs no update at all.
+Images without a key behave as before and also accept unsigned packages. Retrofitting needs no new flashing: an update
+to an image built with a key brings the key along, and from then on the check applies.
+
+- **Create the key once** on the machine that builds the images: `wsl -d dnd-buildroot -- bash kiosk/update-key.sh`
+  (on Linux: `kiosk/update-key.sh`). This creates `~/.config/tabletop-forge/kiosk-update.key` (private, mode 600) and
+  `kiosk-update.pub` (public). The script never overwrites an existing key, refuses paths inside the repository and
+  prints the line for `KIOSK_UPDATE_PUBKEY`.
+- **Back up the private key and never put it into the repository** (`*.key` is in `kiosk/.gitignore`). If it is lost,
+  devices whose image knows it can only be updated by flashing them again. Whoever has it can build updates for these
+  devices. From the first signed image on, all later packages have to be built with the same key.
+- **Building:** `build-buildroot.ps1` or `buildroot/build.sh` finds the key at the default location by itself; another
+  location is given with `KIOSK_UPDATE_KEY` (on Windows also as a Windows path). The build checks the key right at the
+  start (present, Ed25519, not inside the repository, `openssl` available) and reports `>> Signing update packages with
+  key <ID>`; at the end it says `Update package signed with key …`. Without a key it keeps building but warns clearly at
+  the start and at the end: image and package are then unsigned.
+- **Server (optional):** `KIOSK_UPDATE_PUBKEY` with the public key (the line from the `.pub` file, PEM text or the path
+  to the `.pub` file). The server then only accepts validly signed packages on upload; unsigned packages uploaded
+  earlier are no longer offered to any device. An invalid value blocks all uploads and is reported in the log at start.
+- **In the game master app** every package carries a mark: “✓ signed” (checked by the server), “signed”, “not signed”
+  or “Invalid signature”. A device is only offered packages it would install; otherwise the device card says “Update X
+  is not offered: …” with the reason.
+
+Structure of a `.kup` (tar): `manifest.json`, `manifest.sig` (only in signed packages, right after the manifest),
+`boot.tar`, `rootfs.squashfs`. `manifest.json` holds size and SHA-256 of both system parts; `manifest.sig` is
+`{"format":1,"alg":"ed25519","key":"<ID>","sig":"<Base64>"}` – an Ed25519 signature over the bytes of `manifest.json`.
+The key ID is the first 16 hex characters of the SHA-256 of the public key; it is only used for display and
+preselection, the check always uses the full key. The device verifies the signature in pure Python
+(`/opt/kiosk/ed25519.py`, following RFC 8032) because the image contains no `openssl` program. Older, genuinely signed
+packages can deliberately be installed again (a way back) – there is no protection against going back to an older
+version.
+
 ## Hotspot password without a screen
 
 When the Pi opens its setup hotspot, it also writes name and password to **`kiosk-hotspot.txt`** on the SD card (drive
-“bootfs” on the PC).
+“bootfs” on the PC; English text with a German paragraph).
 
 The password is random (12 characters in groups of three, e.g. `k7m-pqr-2st-9wx`). The Pi creates it the first time it
 opens the hotspot and stores it in `kiosk.json` (`apPassword`) – after that it stays the same. If you want your own
@@ -193,8 +253,9 @@ Because the system runs in RAM, logs are gone after a restart. For troubleshooti
 
 ```bash
 python kiosk/tests/test_agent.py
-python kiosk/tests/test_ota.py       # update over the network (A/B, trial boot, fallback)
-python kiosk/tests/test_monitor.py   # needs a running server (npm start)
+python kiosk/tests/test_ota.py       # update over the network (A/B, trial boot, fallback, signature)
+python kiosk/tests/test_ed25519.py   # signature check (RFC 8032 test vectors, negative cases)
+python kiosk/tests/test_monitor.py   # needs a running server (npm start), writes only to the test folder
 ```
 
 Checks backup/repair, the setup page (including captive portal redirect) and – if a server runs locally at
@@ -212,15 +273,18 @@ powershell -ExecutionPolicy Bypass -File .\build-buildroot.ps1
 The build runs in its own WSL distribution `dnd-buildroot` under `D:\WSL\dnd-buildroot` (another location: environment
 variable `KIOSK_WSL_DIR`). If it is missing, the script creates it from the Docker image `debian:trixie-slim`. Sources,
 intermediate results and compiler cache (around 30 GB) live there – not on C:. The first run compiles WebKit and takes
-several hours, later runs only a few minutes.
+several hours, later runs only a few minutes. If an update key is at the default location (or in `KIOSK_UPDATE_KEY`),
+image and update package are signed – create it once beforehand, see “Signed updates”.
 
 | File | Purpose |
 | --- | --- |
 | `buildroot/configs/dnd_kiosk_zero2w_defconfig` | package selection (Buildroot 2026.02 LTS) |
 | `buildroot/board/zero2w/config.txt`, `cmdline.txt` | firmware and kernel parameters |
 | `buildroot/board/zero2w/overlay/` | overlay init, browser, zram and NetworkManager settings |
-| `buildroot/board/zero2w/post-build.sh` | enable services, fstab, permissions |
-| `buildroot/board/zero2w/post-image.sh`, `genimage.cfg` | SD card image incl. `kiosk.json`, system slots A/B, update package `.kup` |
+| `buildroot/board/zero2w/post-build.sh` | enable services, fstab, permissions, public update key into the image |
+| `buildroot/board/zero2w/post-image.sh`, `genimage.cfg` | SD card image incl. `kiosk.json`, system slots A/B, update package `.kup` (signed with the key) |
+| `buildroot/board/update-signing.sh` | shared steps for signed updates (Pi and Orange Pi) |
+| `update-key.sh` | creates the key pair for signed updates (see “Signed updates”) |
 | `buildroot/board/zero2w/linux.fragment` | kernel: SquashFS, graphics driver built in (`build.sh` detects changes and rebuilds the kernel) |
 
 Agent, start page and kiosk services come from `files/rootfs` – shared with the Raspberry Pi OS variant.
@@ -297,7 +361,7 @@ the parts that aren't needed at runtime). Later runs take a few minutes.
 | Browser | cog inside the Wayland kiosk **cage** with seatd: display output (sun4i-drm) and graphics chip (Panfrost) are separate devices, which cog can't handle directly on the screen. Mouse pointer hidden |
 | Wi-Fi | driver loaded at boot (`/etc/modules-load.d/uwe5622.conf`), firmware from the Armbian firmware archive |
 | Kernel modules | `post-build.sh` keeps only the needed ones (about 20 of 2680) |
-| Rendering | smooth: 60 frames/s, fog follows the brush |
+| Rendering | default smooth: 60 frames/s, fog follows the brush (can be changed per device) |
 
 Troubleshooting as on the Pi: put `kiosk-debug.txt` on the `KIOSK` partition, after a few minutes `kiosk-log.txt`
 appears there. With an SSH key in `kiosk.json` (`sshKeys`), access as `root` is possible (the Buildroot variant has

@@ -1,6 +1,7 @@
 // Türen und Räume einer gebauten Karte. Die Türen stehen nicht im Kartenbild, sondern werden im Spiel darüber gezeichnet –
 // so lassen sie sich öffnen und schließen, und eine geschlossene Tür hält das Licht auf wie eine Wand.
 // Ohne DOM-Zugriff außer der übergebenen Zeichenfläche, damit sich die Rechnung ohne Browser testen lässt.
+import { bannerFont, BANNER_INK, loadBannerFont } from './gen/region-font.js';
 
 const INK = '#2a1e10';
 /** Winkel, um den ein offenes Türblatt um sein Scharnier schwenkt. */
@@ -302,11 +303,34 @@ export function labelAt(labels, x, y) {
   }
   return null;
 }
+// Naturorte erkennt man am Namen: deutsch am Grundwort (Schlangensee, Gelbe Heide, Frostzinnen, Nebelbach), englisch
+// am eigenen Wort (Grey Sea, Serpent Lake, The Iron Mountains) oder an wenigen Grundwörtern (Darkwood, Ashmere, Mistbrook)
+const NATURE_DE = /(see|meer|bucht|förde|sund|bai|teich|weiher|bach|fluss|strom|graben|fließ|wald|forst|holz|hain|tann|heide|moor|bruch|sumpf|fenn|ried|gebirge|berge|zinnen|zacken|gipfel|kamm|höhen|hügel|buckel|alpen|wüste|öde|ödnis|ödland|sande|steppe|tundra)$/;
+const NATURE_EN = /^(sea|ocean|bay|sound|lake|river|creek|stream|forest|shaw|grove|heath|fen|marsh|mire|swamp|bog|carr|mountains|peaks|fells|range|crags|heights|spires|hills|downs|wolds|knolls|waste|wastes|sands|barrens|desert|steppe|tundra)$|(wood|woods|weald|holt|mere|water|brook|beck|rill|burn)$/;
+// Landstriche mit Herrschaft (Reich, Herzogtum, Mark …) sind keine Naturorte, auch wenn ein Naturwort darin steckt
+const REALM_WORD = /^(königreich|reich|herzogtum|fürstentum|grafschaft|bund|freie|land|lande|kingdom|realm|duchy|principality|county|league|free)$|(mark|gau|tal|march|marches|shire|vale|dale)$/;
+
+/**
+ * Naturort (Wald, See, Gebirge, Meer, Heide, Fluss …)? Bemalte Reisekarten schreiben sie kursiv. l.nat (true/false)
+ * entscheidet, wenn gesetzt; sonst Landstriche nach dem Namen und Orte nur, wenn sie schräg stehen (Flussnamen laufen
+ * am Fluss entlang, Ortsnamen stehen waagrecht – Ortsnamen auf -bach oder -born bleiben so aufrecht).
+ */
+export function natureLabel(l) {
+  if (typeof l?.nat === 'boolean') return l.nat;
+  if (!l?.text) return false;
+  if (l.kind !== 'area') return !!l.rot;
+  const words = String(l.text).toLocaleLowerCase('de').split(/[\s\-–]+/).filter(Boolean);
+  if (words.some((w) => REALM_WORD.test(w))) return false;
+  return words.some((w) => NATURE_DE.test(w) || NATURE_EN.test(w));
+}
+
 /**
  * Namen auf die Karte schreiben: Orte in kräftiger Schrift, Viertel und Landstriche groß, gesperrt und zurückhaltend.
  * Verborgene Namen (shown === false) sieht nur die Spielleitung (dm), blass und gestrichelt unterlegt.
+ * style 'illustrated' (bemalte Reisekarte; der Kartenbauer übergibt den Stil der Szene, übernommene Karten tragen ihn am
+ * Namen): dunkelbraune Schrift mit schmalem Pergament-Hof wie gemalt statt hellem Leuchtrand, Naturorte kursiv.
  */
-export function drawLabel(c, l, { dm = false } = {}) {
+export function drawLabel(c, l, { dm = false, style = null } = {}) {
   if (!l.text || (l.shown === false && !dm)) return;
   const px = labelSize(l);
   const area = l.kind === 'area';
@@ -317,9 +341,33 @@ export function drawLabel(c, l, { dm = false } = {}) {
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
   c.globalAlpha = l.shown === false ? 0.45 : 1;
-  if (area) {
+  const painted = (style || l.style) === 'illustrated';
+  if (l.font === 'banner') {
+    // Spruchband (bemalte Reisekarte): IM Fell English SC (Kleinbuchstaben als Kapitälchen) in dunkler Tinte, ohne Hof –
+    // das Band ist hell. Die Schrift lädt beim ersten Band; bis dahin springt Georgia ein (die Ansicht zeichnet danach neu)
+    loadBannerFont();
+    const fp = px * 1.25;
+    c.font = bannerFont(fp);
+    if ('letterSpacing' in c) c.letterSpacing = '1px';
+    c.fillStyle = c.strokeStyle = BANNER_INK;
+    c.lineWidth = fp * 0.03;
+    c.strokeText(l.text, 0, fp * 0.06);
+    c.fillText(l.text, 0, fp * 0.06);
+  } else if (painted && (!area || l.tone === 'ink')) {
+    // Bemalt: Schrift #3b2a1a, Hof höchstens 2 px (Strich 4 px, halb unter der Schrift) in Pergament mit halber Deckkraft
+    const italic = natureLabel(l) ? 'italic ' : '';
+    c.font = area ? `${italic}small-caps 600 ${px}px Georgia, 'Times New Roman', serif` : `${italic}600 ${px}px Georgia, 'Times New Roman', serif`;
+    if ('letterSpacing' in c) c.letterSpacing = area ? `${Math.round(px * 0.25)}px` : '0px';
+    c.strokeStyle = 'rgba(232,220,192,.5)';
+    c.lineWidth = 4;
+    c.strokeText(l.text, 0, 0);
+    c.fillStyle = '#3b2a1a';
+    c.fillText(l.text, 0, 0);
+  } else if (area) {
+    // Bemalt und hell (Namen auf dem Wasser): bleibt hell für den Kontrast, Naturorte kursiv
+    const italic = painted && natureLabel(l) ? 'italic ' : '';
     // Viertel und Landstriche: helle, gesperrte Kapitälchen mit feiner dunkler Kontur – liegt ruhig über Dächern
-    c.font = `small-caps 600 ${px}px Georgia, 'Times New Roman', serif`;
+    c.font = `${italic}small-caps 600 ${px}px Georgia, 'Times New Roman', serif`;
     if ('letterSpacing' in c) c.letterSpacing = `${Math.round(px * 0.25)}px`;
     // tone 'ink': dunkle Tusche mit hellem Hof – Landstriche auf hellem Land (Reisekarten)
     const ink = l.tone === 'ink';

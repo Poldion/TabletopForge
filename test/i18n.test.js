@@ -15,6 +15,8 @@ function codeKeys() {
     if (!f.endsWith('.js')) continue;
     const src = fs.readFileSync(path.join('public/js', f), 'utf8');
     for (const m of src.matchAll(/(?<![\w.$])tr\((['"])((?:\\.|(?!\1).)*)\1/g)) keys.add(unquote(m[1], m[2]));
+    // Meldungen des Kampfprotokolls (combat.js: msg('…') bzw. C.msg('…')) werden erst beim Anzeigen übersetzt
+    for (const m of src.matchAll(/(?<![\w$])(?:C\.)?msg\((['"])((?:\\.|(?!\1).)*)\1/g)) keys.add(unquote(m[1], m[2]));
   }
   return keys;
 }
@@ -41,4 +43,42 @@ test('feste Texte der Seiten (data-t) sind übersetzt', () => {
     }
   }
   assert.deepEqual(missing, []);
+});
+
+const norm = (s) => String(s || '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+test('Seitentitel und übersetzbare Attribute (data-t-title, data-t-placeholder …) sind übersetzt', () => {
+  const missing = [];
+  for (const f of fs.readdirSync('public').filter((x) => x.endsWith('.html'))) {
+    const src = fs.readFileSync(path.join('public', f), 'utf8');
+    // translateDom übersetzt den <title> jeder Seite – „Tabletop Forge“ allein ist ein Name
+    const title = norm(/<title>([^<]*)<\/title>/.exec(src)?.[1]);
+    if (title && title !== 'Tabletop Forge' && !(title in en)) missing.push(`${f}: <title> ${title}`);
+    for (const m of src.matchAll(/<\w+[^>]*>/g)) {
+      for (const attr of ['title', 'placeholder', 'aria-label', 'value']) {
+        if (!m[0].includes(`data-t-${attr}`)) continue;
+        const v = new RegExp(`data-t-${attr}="([^"]+)"`).exec(m[0])?.[1] || new RegExp(`\\s${attr}="([^"]*)"`).exec(m[0])?.[1];
+        if (v && !(norm(v) in en)) missing.push(`${f}: ${attr}="${norm(v)}"`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('Meldungen des Servers haben eine englische Fassung', async () => {
+  // Fehlermeldungen schreibt der Server deutsch; i18n.middleware übersetzt sie in die Sprache des Browsers. Erfasst werden
+  // feste Texte in error: '…' und new Error('…'); klein geschriebene sind interne Kennungen (z.B. 'unauthorized').
+  const { translate } = await import('../server/i18n.js');
+  const missing = [];
+  for (const dir of ['server', 'shared']) {
+    for (const f of fs.readdirSync(dir, { recursive: true }).filter((x) => x.endsWith('.js'))) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      for (const m of src.matchAll(/(?:\berror:\s*|new Error\(\s*)'((?:\\.|[^'\\])*)'/g)) {
+        const msg = m[1].replace(/\\'/g, "'");
+        if (!/^[A-ZÄÖÜ„]/.test(msg)) continue;
+        if (translate(msg, 'en') === msg && !(msg in en)) missing.push(`${dir}/${f}: ${msg}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `Server-Meldungen ohne englische Fassung in public/i18n/en.js:\n${missing.join('\n')}`);
 });

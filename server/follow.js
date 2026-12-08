@@ -7,6 +7,10 @@
 //   Mit dem ersten Konto übernimmt dieses Konto das Ziel samt Kennung (bisherige Links gelten weiter).
 // – Die Kennung wählt nur aus, WELCHE Kampagne gezeigt wird. Zugang gibt sie nicht: Mit Konten muss eine Anzeige
 //   weiterhin per QR-Code freigegeben sein (auth-routes.js) – wie bei den festen Links.
+// – „Anzeigen festhalten“ (held, Frage 9): Solange es an ist, ändert Öffnen bzw. Anklicken einer anderen Kampagne das
+//   Ziel nicht – die Anzeigen (auch Kiosks, die diesem Konto folgen) bleiben bei der aktuellen. Gilt für das Konto, also
+//   auf allen seinen Geräten. Nur ein ausdrückliches „hierher holen“ (setHeld mit campaignId) wechselt dann noch. Gibt
+//   es die festgehaltene Kampagne nicht mehr (oder war noch keine offen), wechselt das nächste Öffnen wie bisher.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -17,7 +21,7 @@ const FILE = path.join(DATA_DIR, 'follow.json');
 /** Besitzer des gemeinsamen Ziels im offenen Betrieb (ohne Konten). */
 export const OPEN = '*';
 
-let db = { owners: {} }; // Besitzer (Konto-ID oder OPEN) → { token, campaignId, at }
+let db = { owners: {} }; // Besitzer (Konto-ID oder OPEN) → { token, campaignId, at, held }
 try {
   const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   if (saved?.owners && typeof saved.owners === 'object') db = { owners: saved.owners };
@@ -94,17 +98,45 @@ export function opened(owner, campaignId) {
   if (!isOwner(owner) || !getCampaign(campaignId)) return null;
   const e = entry(owner);
   if (e.campaignId === campaignId) return null;
+  // Festgehalten: die Anzeigen bleiben bei der aktuellen Kampagne (solange es sie gibt)
+  if (isHeld(e)) return null;
   e.campaignId = campaignId;
   e.at = Date.now();
   save();
   return e.token;
 }
 
-/** Link eines Besitzers für die Oberfläche: Kennung und aktuelles Ziel (null, wenn es den Besitzer nicht gibt). */
+/** Hält das Ziel gerade fest? (nur wenn es die festgehaltene Kampagne noch gibt) */
+const isHeld = (e) => !!e?.held && !!e.campaignId && !!getCampaign(e.campaignId);
+
+/**
+ * „Anzeigen festhalten“ ein- oder ausschalten. campaignId (optional): zugleich ausdrücklich diese Kampagne zeigen – z.B.
+ * „hierher holen“ bei festgehaltenen Anzeigen, oder beim Ausschalten in einer Kampagne, damit die Anzeigen sofort wieder
+ * dorthin folgen (wie es das nächste Anklicken ohnehin täte). Liefert { token, changed } (changed: das Ziel hat sich
+ * geändert) oder null ohne gültigen Besitzer.
+ */
+export function setHeld(owner, held, campaignId = null) {
+  if (!isOwner(owner)) return null;
+  const e = entry(owner);
+  let changed = false;
+  if (campaignId && getCampaign(campaignId) && e.campaignId !== campaignId) {
+    e.campaignId = campaignId;
+    e.at = Date.now();
+    changed = true;
+  }
+  e.held = !!held;
+  save();
+  return { token: e.token, changed };
+}
+
+/**
+ * Link eines Besitzers für die Oberfläche: Kennung, aktuelles Ziel und ob es festgehalten ist (null, wenn es den
+ * Besitzer nicht gibt). held steht bewusst nicht in resolve(): Anzeigen brauchen es nicht.
+ */
 export function linkFor(owner) {
   if (!isOwner(owner)) return null;
   const e = entry(owner);
-  return { token: e.token, ...resolve(e.token) };
+  return { token: e.token, ...resolve(e.token), held: !!e.held };
 }
 
 /** Neue Kennung: bisherige Links gelten nicht mehr. Liefert { oldToken, token } (null ohne gültigen Besitzer). */

@@ -1,12 +1,12 @@
 // Seitenpanels der Spielleitung. Jedes Panel liefert { el, refresh(changed) }.
 import { floorMap, floorPath } from './floors.js';
 import { h, uid, clear, bindInput, byOrder, sortBy, markdown, fileUrl, toast, uploadFiles, prompt2, rawHtml } from './util.js';
-import { MAP_KINDS, isHandout, characterImageIds } from './components.js';
+import { MAP_KINDS, isHandout, characterImageIds, mapImageIds } from './components.js';
 import { sketchPad } from './sketch.js';
 import { renderStatblock } from './statblock.js';
 import { addCreatureToInitiative, quickNpc, openNpcGenerator, openImportDialog } from './creatures-view.js';
 import { icon } from './icons.js';
-import { moodOptions } from './wled-admin.js';
+import { openMapSettings, mapSummary } from './map-settings.js';
 import { createCombatPanel } from './combat-panel.js';
 import * as Combat from './combat.js';
 import { ENC_PREFIX, difficultyChip, evaluateEncounter, startEncounter } from './encounter-view.js';
@@ -16,7 +16,6 @@ import { scenePanel } from './play-scenes.js';
 import { ai } from './ai.js';
 import { openAiCreator } from './creature-ai.js';
 import { t } from './i18n.js';
-import { dist } from './units-ui.js';
 import { createRulesView } from './rules.js';
 
 // [Symbol, Beschriftung]
@@ -130,7 +129,7 @@ const builders = {
           h(
             'div.row.end',
             { style: { marginTop: '4px' } },
-            h('span.small.muted.grow', '# Überschrift · **fett** · *kursiv* · - Liste'),
+            h('span.small.muted.grow', tr('# Überschrift · **fett** · *kursiv* · - Liste')),
             h('button.small.primary', {
               // pointerdown statt click: reagiert vor dem Verlassen des Textfelds
               onpointerdown: (e) => {
@@ -194,7 +193,7 @@ const builders = {
 
       // Handouts dieser Karte
       const handouts = (map.handoutIds || []).map((id) => st.assets[id]).filter(Boolean);
-      const mapAssets = new Set(Object.values(st.maps).map((m) => m.assetId));
+      const mapAssets = mapImageIds(st); // auch Stockwerkbilder gebauter Karten
       const charIds = characterImageIds(st);
       const assignable = byOrder(st.assets).filter((a) => !mapAssets.has(a.id) && !handouts.includes(a) && inScope(a) && isHandout(st, a, charIds));
       const file = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, class: 'hidden' });
@@ -226,6 +225,8 @@ const builders = {
 
       return [
         h('div.row', h('h3.grow', { style: { margin: '0' } }, map.name), h('span.chip', MAP_KINDS[map.kind]), onTable ? h('span.chip', { title: tr('Läuft auf dem Spieltisch') }, icon('monitor'), tr(' Tisch')) : null),
+        // Raster, Nebel, Licht, LED-Stimmung, Belebt, Reise: derselbe Baustein wie in „Karte bearbeiten“, als Blatt
+        h('div.map-settings-open', h('button', { type: 'button', onclick: () => openMapSettings(sync, map.id) }, icon('settings'), tr(' Karte einstellen')), h('span.small.muted', mapSummary(map))),
 
         section('notes', [icon('note'), tr(' Notizen zur Karte')], mdBlock(`notes:${map.id}`, () => M()?.notes, (v) => sync.set(P('notes'), v), tr('Raumbeschreibungen, NPC-Werte, Fallen, Hinweise'))),
 
@@ -264,7 +265,7 @@ const builders = {
             { style: { marginTop: '8px' } },
             h('button.small', {
               onclick: async () => {
-                const t = await prompt2(tr('Titel des neuen Lore-Eintrags'));
+                const t = await prompt2(tr('Titel des neuen Lore-Eintrags'), '', { ok: tr('Anlegen') });
                 if (!t) return;
                 const id = uid();
                 editing.add(`lore:${id}`);
@@ -278,7 +279,7 @@ const builders = {
 
         section(
           'encounter',
-          [icon('swords'), tr(' Encounter ({length}{x})', { length: tokens.length, x: hiddenCount ? tr(', {hiddenCount} verdeckt', { hiddenCount }) : '' })],
+          [icon('swords'), tr(' Begegnung ({length}{x})', { length: tokens.length, x: hiddenCount ? tr(', {hiddenCount} verdeckt', { hiddenCount }) : '' })],
           hiddenCount
             ? h('button.primary', { style: { width: '100%', marginBottom: '6px' }, onclick: () => sync.do(tokens.filter((t) => t.hidden).map((t) => ({ t: 'set', p: P('tokens', t.id, 'hidden'), v: false }))) }, icon('swords'), tr(' Kampf beginnen – {hiddenCount} verdeckte aufdecken', { hiddenCount }))
             : null,
@@ -295,7 +296,7 @@ const builders = {
                   ),
                 ),
               )
-            : h('p.small.muted', tr('Mit dem Werkzeug „Token“ Gegner und NSCs platzieren – „verdeckt“ ist vorausgewählt, damit du Encounter vorab vorbereiten kannst.')),
+            : h('p.small.muted', tr('Mit dem Werkzeug „Token“ Gegner und NSCs platzieren – „verdeckt“ ist vorausgewählt, damit du Begegnungen vorab vorbereiten kannst.')),
           tokens.length
             ? h('button.small', {
                 style: { marginTop: '6px' },
@@ -313,50 +314,6 @@ const builders = {
                 },
               }, tr('Alle in den Kampf'))
             : null,
-        ),
-
-        section(
-          'fog',
-          [icon('cloud'), tr(' Nebel, Licht & Raster')],
-          h(
-            'div.row',
-            h('label.inline', h('input', { type: 'checkbox', checked: !!map.fog?.enabled, onchange: (e) => sync.merge(P('fog'), { enabled: e.target.checked }) }), tr('Nebel aktiv')),
-            h('button.small', { onclick: () => sync.set(P('fog', 'ops'), [{ m: 'reveal', s: 'all' }]) }, tr('Alles aufdecken')),
-            h('button.small', { onclick: () => confirm(tr('Gesamte Karte verdecken? Der Erkundungsstand geht verloren.')) && sync.set(P('fog', 'ops'), []) }, tr('Alles verdecken')),
-          ),
-          h(
-            'div.row',
-            { style: { marginTop: '8px' } },
-            h('label.inline', h('input', { type: 'checkbox', checked: !!map.lighting?.enabled, onchange: (e) => sync.set(P('lighting'), { ambient: 0.15, ...(map.lighting || {}), enabled: e.target.checked }) }), tr('Beleuchtung')),
-            h('span.small.muted', tr('Umgebung')),
-            h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: map.lighting?.ambient ?? 0.15, style: { flex: 1 }, oninput: (e) => sync.set(P('lighting'), { enabled: true, ...(map.lighting || {}), ambient: Number(e.target.value) }) }),
-          ),
-          // Lichtstimmungen auf einen Klick; gebaute Karten kennen ihre Räume und können nur innen dunkel sein
-          h(
-            'div.row',
-            { style: { marginTop: '6px', flexWrap: 'wrap' } },
-            h('button.small', { onclick: () => sync.set(P('lighting'), { ...(map.lighting || {}), enabled: false }) }, tr('Tag')),
-            [[tr('Dämmerung'), 0.5], [tr('Nacht'), 0.2], [tr('Unter der Erde'), 0.06]].map(([label, ambient]) => h('button.small', { class: map.lighting?.enabled && Math.abs((map.lighting.ambient ?? 0.15) - ambient) < 0.03 ? 'active' : '', onclick: () => sync.set(P('lighting'), { ...(map.lighting || {}), enabled: true, ambient }) }, label)),
-            map.zones?.some((z) => !z.out) || map.lighting?.indoor ? h('label.inline.small', { title: tr('Draußen bleibt es hell – dunkel ist es nur in Räumen und Höhlen der gebauten Karte') }, h('input', { type: 'checkbox', checked: !!map.lighting?.indoor, onchange: (e) => sync.set(P('lighting'), { ambient: 0.15, ...(map.lighting || {}), enabled: true, indoor: e.target.checked }) }), tr('nur innen dunkel')) : null,
-          ),
-          h(
-            'div.list',
-            Object.values(map.lights || {}).map((l) =>
-              h(
-                'div.list-item',
-                h('span', { style: { color: l.color } }, icon('bulb')),
-                h('span.title', l.tokenId ? tr('Fackel: {x}', { x: map.tokens?.[l.tokenId]?.name || '?' }) : tr('Lichtquelle'), h('span.small.muted', ` ${dist(l.bright ?? 20)} / ${dist(l.dim ?? 20)}`)),
-                h('button.small', { class: l.on !== false ? 'active' : '', onclick: () => sync.set(P('lights', l.id, 'on'), l.on === false) }, l.on !== false ? tr('an') : tr('aus')),
-              ),
-            ),
-          ),
-          h('label.inline', { style: { marginTop: '8px' } }, h('input', { type: 'checkbox', checked: map.grid?.show !== false, onchange: (e) => sync.merge(P('grid'), { show: e.target.checked }) }), tr('Raster anzeigen')),
-          h(
-            'div.row',
-            { style: { marginTop: '8px' }, title: tr('Stimmung der LED-Streifen (WLED), solange diese Karte auf dem Tisch liegt') },
-            h('span.small.muted', icon('bulb'), tr(' LED-Stimmung')),
-            h('select', { style: { flex: 1 }, onchange: (e) => sync.set(P('ledMood'), e.target.value || null) }, moodOptions(map.ledMood)),
-          ),
         ),
       ];
     });
@@ -385,12 +342,12 @@ const builders = {
     };
     const quickBtn = () =>
       h('button.small.primary', {
-        title: tr('Zufälligen NSC würfeln und sofort anlegen – für spontane Begegnungen'),
+        title: tr('Zufälligen NSC würfeln und sofort anlegen – für Begegnungen aus dem Stegreif'),
         onclick: async (e) => {
           e.currentTarget.disabled = true;
           openCreated(await quickNpc(sync));
         },
-      }, icon('d20'), tr(' Spontan-NSC'));
+      }, icon('d20'), tr(' Stegreif-NSC'));
     const importBtn = () => h('button.small', { onclick: () => openImportDialog(sync, openCreated), title: tr('Monster aus der Datenbank oder per Statblock importieren') }, icon('download'), tr(' Import'));
 
     const content = live(() => {
@@ -412,11 +369,11 @@ const builders = {
           h('span.spacer'),
           h('button.small', { onclick: () => go('creatures'), title: tr('Kartei öffnen') }, icon('edit'), tr(' Kartei')),
         ),
-        h('div.row', { style: { marginBottom: '8px' } }, quickBtn(), h('button.small', { onclick: () => openNpcGenerator(sync, openCreated), title: tr('NSC mit Generator erstellen') }, icon('d20'), tr(' Generator')), importBtn(), ai.text ? h('button.small', { onclick: () => openAiCreator(sync, { mode: 'npc', onCreated: openCreated }), title: tr('Spontan-NSC aus einem Satz – mit Werten und Token') }, icon('sparkles'), tr(' KI')) : null),
+        h('div.row', { style: { marginBottom: '8px' } }, quickBtn(), h('button.small', { onclick: () => openNpcGenerator(sync, openCreated), title: tr('NSC mit Generator erstellen') }, icon('d20'), tr(' Generator')), importBtn(), ai.text ? h('button.small', { onclick: () => openAiCreator(sync, { mode: 'npc', onCreated: openCreated }), title: tr('Stegreif-NSC aus einem Satz – mit Werten und Token') }, icon('sparkles'), tr(' KI')) : null),
         // Geplante Encounter: mit einem Klick verdeckt auf die Karte und in den Kampf
         Object.keys(st.encounters || {}).length && !q
           ? [
-              h('div.section-title', icon('swords'), tr(' Encounter')),
+              h('div.section-title', icon('swords'), tr(' Begegnungen')),
               sortBy(Object.values(st.encounters).filter(inScope), (e) => -(e.createdAt || 0)).map((e) =>
                 h(
                   'div.list-item',

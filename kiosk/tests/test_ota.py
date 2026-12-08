@@ -2,7 +2,8 @@
 
 Aufruf aus dem Projektordner:  python kiosk/tests/test_ota.py
 Spielt ein komplettes Update durch: Paket vom (lokalen Test-)Server laden, in Platz B schreiben, Probestart
-vorbereiten, Bestätigung bzw. Rückfall auf Platz A – dazu ein beschädigtes Paket.
+vorbereiten, Bestätigung bzw. Rückfall auf Platz A – dazu ein beschädigtes Paket und signierte bzw. gefälschte Pakete
+für Geräte mit Update-Schlüssel.
 """
 import contextlib
 import hashlib
@@ -18,7 +19,10 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "kiosk", "files", "rootfs", "opt", "kiosk"))
+sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
+import ed25519  # noqa: E402
+import ed25519_sign  # noqa: E402
 import ota  # noqa: E402
 
 ok = lambda cond, msg: print(("  OK   " if cond else "  FEHLER ") + msg) or cond
@@ -35,6 +39,7 @@ with open(os.path.join(boot, "a", "cmdline.txt"), "w") as f:
 ota.DISK = os.path.join(tmp, "mmc")
 ota._block_size = lambda dev: 4 << 20
 ota.CONFIRMED = os.path.join(tmp, "run", "update-confirmed")
+ota.PUBKEY = os.path.join(tmp, "kein-schluessel.pub")  # Abschnitte 1–5: Abbild ohne Update-Schlüssel (wie bisher)
 reboots = []
 ota.subprocess.run = lambda args, **k: reboots.append(args)
 ota.time.sleep = lambda s: None
@@ -48,6 +53,22 @@ ota.Ota.board = staticmethod(lambda: "zero2w")
 
 def bundle(version, rootfs, corrupt=False, corrupt_boot=False, board="zero2w"):
     """Update-Paket wie aus post-image.sh."""
+    return pack(entries(version, rootfs, corrupt, corrupt_boot, board))
+
+
+def pack(items):
+    """tar aus (Name, Inhalt) in dieser Reihenfolge."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as t:
+        for name, data in items:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def entries(version, rootfs, corrupt=False, corrupt_boot=False, board="zero2w"):
+    """Einträge eines Pakets: manifest.json, boot.tar, rootfs.squashfs."""
     bt = io.BytesIO()
     with tarfile.open(fileobj=bt, mode="w") as t:
         for name, data in (("./Image", b"kernel-" + version.encode()), ("./bcm2710-rpi-zero-2-w.dtb", b"dtb"), ("./overlays/vc4-kms-v3d.dtbo", b"ov")):
@@ -61,13 +82,7 @@ def bundle(version, rootfs, corrupt=False, corrupt_boot=False, board="zero2w"):
         rootfs = rootfs[:-1] + b"X"
     if corrupt_boot:
         boot_tar = boot_tar.replace(b"kernel-", b"kernel+")
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w") as t:
-        for name, data in (("manifest.json", json.dumps(manifest).encode()), ("boot.tar", boot_tar), ("rootfs.squashfs", rootfs)):
-            info = tarfile.TarInfo(name)
-            info.size = len(data)
-            t.addfile(info, io.BytesIO(data))
-    return out.getvalue()
+    return [("manifest.json", json.dumps(manifest).encode()), ("boot.tar", boot_tar), ("rootfs.squashfs", rootfs)]
 
 
 files = {}
@@ -169,6 +184,77 @@ results.append(ok(ota.status["state"] == "error" and uread("kiosk-boot.txt") == 
 files["/u/pi"] = bundle("0.19.1", rootfs)
 opi._run(f"{base}/u/pi", "0.19.1")
 results.append(ok(ota.status["state"] == "error" and "passt nicht" in ota.status["message"] and uread("kiosk-boot.txt") == "slot=b\n", "Pi-Paket auf dem Orange Pi abgelehnt"))
+
+# --- Signierte Pakete: Abbild mit Update-Schlüssel (/etc/kiosk/update.pub) -------------------------------
+print("6. Signierte Pakete")
+ota.Ota.board = staticmethod(lambda: "zero2w")
+slot.update(cur="b", trial=False)
+secret, other = os.urandom(32), os.urandom(32)
+keyfile = os.path.join(tmp, "update.pub")
+with open(keyfile, "w") as f:
+    f.write(ed25519_sign.pem(ed25519_sign.public_key(secret)))
+rootfs2 = os.urandom(2 << 20)
+good = entries("0.20.0", rootfs2)
+evil = entries("0.20.0", os.urandom(2 << 20))  # gleiche Version, fremder Inhalt
+sig_good = ed25519_sign.manifest_sig(secret, good[0][1])
+forged = json.loads(sig_good)
+forged["sig"] = json.loads(ed25519_sign.manifest_sig(other, good[0][1]))["sig"]  # passende Kennung, falscher Schlüssel
+files["/s/signed"] = pack([good[0], ("manifest.sig", sig_good), *good[1:]])
+
+
+def snapshot():
+    """Boot-Partition und beide Systemplätze – nach einem abgelehnten Paket muss alles gleich sein."""
+    state = {}
+    for root, _dirs, names in os.walk(boot):
+        for n in names:
+            p = os.path.join(root, n)
+            with open(p, "rb") as f:
+                state[os.path.relpath(p, boot)] = f.read()
+    for part in ("p2", "p3"):
+        p = ota.DISK + part
+        state[part] = open(p, "rb").read() if os.path.exists(p) else None
+    return state
+
+
+ota.PUBKEY = keyfile
+results.append(ok(ota.key_id() == ed25519.key_id(ed25519_sign.public_key(secret)), "Kennung des eingebauten Schlüssels wird gemeldet"))
+for path, items, why, what in (
+    ("/s/unsigned", good, "nicht signiert", "Paket ohne Signatur"),
+    ("/s/other", [good[0], ("manifest.sig", ed25519_sign.manifest_sig(other, good[0][1])), *good[1:]], "anderen Schlüssel", "mit fremdem Schlüssel signiert"),
+    ("/s/forged", [good[0], ("manifest.sig", json.dumps(forged).encode()), *good[1:]], "ungültig", "gefälschte Signatur mit passender Kennung"),
+    ("/s/swapped", [evil[0], ("manifest.sig", sig_good), *evil[1:]], "ungültig", "fremdes Manifest mit echter Signatur"),
+    ("/s/double", [good[0], ("manifest.sig", sig_good), evil[0], *evil[1:]], "doppelt", "zweites Manifest nach der geprüften Signatur"),
+    ("/s/sig-first", [("manifest.sig", sig_good), *good], "fehlt am Anfang", "Signatur vor dem Manifest"),
+    ("/s/sig-last", [*good, ("manifest.sig", sig_good)], "nicht signiert", "Signatur erst nach den Systemteilen"),
+    ("/s/garbage", [good[0], ("manifest.sig", b"kaputt"), *good[1:]], "unlesbar", "unlesbare Signatur"),
+):
+    files[path] = pack(items)
+    before = snapshot()
+    reboots.clear()
+    inst._run(f"{base}{path}", "0.20.0")
+    msg = ota.status["message"]
+    results.append(ok(ota.status["state"] == "error" and why in msg and snapshot() == before and not reboots, f"{what}: abgelehnt, nichts geschrieben ({msg})"))
+
+with open(keyfile, "w") as f:
+    f.write("kein Schlüssel")
+before = snapshot()
+inst._run(f"{base}/s/signed", "0.20.0")
+results.append(ok(ota.status["state"] == "error" and "beschädigt" in ota.status["message"] and snapshot() == before, "beschädigte Schlüsseldatei: nichts installiert (lieber kein Update als ein ungeprüftes)"))
+results.append(ok(ota.key_id() is None, "beschädigte Schlüsseldatei: keine Kennung gemeldet"))
+with open(keyfile, "w") as f:
+    f.write(ed25519_sign.pem(ed25519_sign.public_key(secret)))
+
+reboots.clear()
+inst._install(f"{base}/s/signed", "0.20.0")
+results.append(ok(open(os.path.join(boot, "a", "Image"), "rb").read() == b"kernel-0.20.0" and open(ota.DISK + "p2", "rb").read() == rootfs2, "gültig signiertes Paket wird installiert"))
+results.append(ok("os_prefix=a/" in read("tryboot.txt") and reboots and "tryboot" in reboots[-1][-1], "Probestart wie bei unsignierten Paketen"))
+inst.boot_check()  # Neustart landet wieder in Platz b (Rückfall) – aufräumen für die nächsten Schritte
+
+ota.PUBKEY = os.path.join(tmp, "kein-schluessel.pub")
+results.append(ok(ota.key_id() is None, "ohne Schlüssel im Abbild: keine Kennung"))
+inst._install(f"{base}/s/signed", "0.20.0")
+results.append(ok(ota.status["state"] == "reboot" and open(ota.DISK + "p2", "rb").read() == rootfs2, "ohne Schlüssel im Abbild: signiertes Paket wird wie bisher installiert (Signatur übergangen)"))
+inst.boot_check()
 
 srv.shutdown()
 

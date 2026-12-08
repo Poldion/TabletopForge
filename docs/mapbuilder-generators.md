@@ -11,7 +11,7 @@ research notes are summarised in the generator modules' header comments.
 | Kind | Entry | Helpers | Catalogue items |
 |---|---|---|---|
 | `settlement` | `mb-settle.js` | – | castle kit in `mb-assets5.js` |
-| `region` | `gen/region.js` | `region-land.js` (height, coast, relief), `region-water.js` (drainage, rivers, lakes), `region-people.js` (settlements, roads, A*), `region-cover.js` (forest, swamp, fields), `region-labels.js` (label placement), `region-names.js` (name tables, `namesFrom()` for names from elsewhere), `region-paint.js` (ground and water painting for scale `region`), `region-terrain.js` (`regionTerrain(scene)` → travel terrain grid), `region-art.js` (illustrated style), `region-sketch.js` (scene from a fixed description) and `region-regarion.js` (Regarion), `region-util.js` | `gen/assets-region.js` (symbols in colour and parchment, fill kinds `rg*`) |
+| `region` | `gen/region.js` | `region-land.js` (height, coast, relief), `region-water.js` (drainage, rivers, lakes), `region-people.js` (settlements, roads, A*), `region-cover.js` (forest, swamp, fields), `region-labels.js` (label placement), `region-names.js` (name tables, `namesFrom()` for names from elsewhere), `region-paint.js` (ground and water painting for scale `region`), `region-terrain.js` (`regionTerrain(scene)` → travel terrain grid), `region-art.js` (illustrated style), `region-sketch.js` (scene from a fixed description) and `region-regarion.js` (Regarion), `region-font.js` (banner typeface), `region-util.js` | `gen/assets-region.js` (symbols in colour and parchment, fill kinds `rg*`) |
 | `quarter` (town quarter) | `gen/town.js` | `town-grid.js`, `town-geom.js` (slanted streets and plots), `town-plan.js` (blocks, plots, enterable houses), `town-build.js` (houses, roofs, yards), `town-dress.js` (stalls, crowds, ladders, lights), `town-sets.js` (set pieces), `town-roof.js` (rooftop floor, planks), `town-walk.js` (walk grid, repair), `town-dims.js`; enterable houses in `building-house.js` | `gen/assets-town.js` |
 | `castle` | `gen/castle.js` | `castle-core.js`, `castle-shape.js` (irregular curtain: projecting flanks with slanted or curved walls, outer ring on the attack side), `castle-parts.js` (towers, gatehouse, keep), `castle-dress.js` (buildings, furnishing, set pieces), `castle-check.js` (reachability), `castle-dims.js` | `gen/assets-castle.js` (shared with `tower`; e.g. `walkway` = wall-walk paving on slanted walls, `roofPlane` = blocking lean-to roof) |
 | `tower` | `gen/tower.js` | `tower-rooms.js` (programme per floor) | `gen/assets-castle.js` |
@@ -29,6 +29,16 @@ maps; `TEMPLATES` in `mb-templates.js` lists them. Templates with `gen: { kind, 
 realm) or `sketch` (Regarion, a fixed description built by `gen/region-sketch.js`) have no `.json`: they are
 generated when loaded, so their labels follow the interface language. When such a generator changes, render the
 preview `.webp` again with the same settings and seed.
+
+A sketch (`region-regarion.js`, format in the header comment of `buildSketch` in `region-sketch.js`) places everything
+by hand in the coordinates of `ref`, among others `sea`, `lakes`, `rivers`, `forests`, `mountains` (single massifs
+`[art, x, y, s, snow, variant]` – draw chains as a few large massifs, the front ones larger and lower so that each
+covers the foot of the one behind; the older `ranges` with `pts` still work), `places` (with `settle` for settlements
+and `banner` for the banner position), `roads`, `fields`, `deco`, `labels`, `fog` (veils `[x, y, s, variant]`) and
+`furniture` (cartouche, compass, scale bar). Banners of the illustrated style use the bundled typeface **IM Fell
+English SC** (`public/fonts/IMFeENsc28P.ttf`, SIL OFL 1.1, unmodified because the font name is reserved): labels with
+`font: 'banner'` are drawn with `bannerFont()` from `gen/region-font.js`, which loads the font from the app's own
+server (no internet needed on kiosks); without it Georgia steps in.
 
 ## Module contract
 
@@ -65,7 +75,7 @@ export function generate(params, o) { return { scene, rooms }; }
 | `water paths roads dirt grounds high cave` | brush strokes `{ k: 'brush', r, pts: [[x, y] …] }` (one point = round patch, `sub: true` erases). `grounds` add `g`: `forest gravel ruin mud leaves ash snow gloom`; `high` adds `lvl` 1–3 (raised plateau with cliff edge – also used for cave terraces); `cave` = cave floor in solid rock (`r` 46–400) |
 | `fields` | farmland `{ id, pts (outline), crop, border, dir?, strip?, seed }` |
 | `fills` | fill areas `{ id, kind: trees|bushes|rocks|mixed|swamp|ruins|deadwood|graves|houses, density, seed, shape }` – shape `rect`, `ellipse` or `{ k: 'poly', pts }` |
-| `labels` | `{ id, x, y, text, size: s|m|l|xl, kind: place|area, tone? }` (not part of the image; `tone: 'ink'` = dark area name on light ground) |
+| `labels` | `{ id, x, y, text, size: s|m|l|xl, kind: place|area, tone?, font? }` (not part of the image; `tone: 'ink'` = dark area name on light ground; `font: 'banner'` = banner typeface of the illustrated style) |
 | `uppers`, `lowers` | further storeys `{ rooms, walls, openings, objects, labels }` (+ `cave` for basements) |
 
 Lights come from catalogue items with `light` (hearth, brazier, crystals …). Doors and gates open and close in play.
@@ -88,6 +98,21 @@ When a map is applied, travel maps also store `map.grid` with `type: 'hex'`, `or
 (miles per hex), `map.terrain = regionTerrain(scene)` (`{ step, cols, rows, codes }`, codes `r o f h m s d t w`),
 `map.places` (settlements and places, with `mapId` for a linked town map) and `map.travel` (route of the travel
 tool). See `public/js/hexgrid.js`, `travel.js`, `region-play.js`.
+
+## Using the generators from other parts of the app
+
+- `askGenerate(kind, prev, { intro, name })` in `mb-templates.js` shows the “Generate map” dialog and returns
+  `{ kind, params }`; `intro` replaces the introduction text (in play a new map is created instead of replacing the
+  content), `name` is the default for an empty “Map name”. `pickTemplate({ name })` passes the name on as well.
+  `generateScene(kind, params, seed)` builds the scene without a dialog.
+- `createBuilderView(ctx)(mapId, { auto: (ok) => … })` in `mb-editor.js` runs the map builder without showing it: it
+  applies the template reserved with `reserveTemplate(mapId, 'gen:<kind>:<params JSON>')`, bakes the map image and
+  reports `ok`. Improvise › “Generate map” (`public/js/improvise.js`) uses this; the map must already be known to the
+  server (`sync.flush()`), because saving the blueprint needs it.
+- `setBuilderReturn(mapId, { route, label })` gives the map builder's back button another target (“‹ Back to the
+  session” when a map is built from a scene picker); it only lives in the page's memory.
+- Room themes (`mb-themes.js`, labels in `mb-editor.js`): the storage room is labelled “Lagerraum”/“Storeroom”, the
+  outdoor kind “Lager” is “Camp”.
 
 ## Style of new catalogue items
 

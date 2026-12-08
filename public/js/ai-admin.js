@@ -1,11 +1,13 @@
 // Dienste einrichten (nur Admins): Sprachmodell (OpenAI-kompatibel, z.B. Ollama-Proxy), Bildgenerator (Bild-App) und
 // BasaltNotes (Notizen zu Charakteren und Lore). Nicht aktivierte Dienste tauchen in der Oberfläche nirgends auf.
-import { $, h, fill, api, toast } from './util.js';
+// Baustein für Einstellungen › Dienste (settings-sections.js); früher eigene Seite ai.html.
+import { h, fill, api, toast } from './util.js';
 import { icon } from './icons.js';
-import { authState, accountMenu } from './account.js';
+import { authState } from './account.js';
 import { tr } from './i18n.js';
+import { loadError } from './tech-access.js';
 
-const card = (title, ...children) => h('section.card', h('h2', { style: { marginTop: 0 } }, title), ...children);
+const card = (title, ...children) => h('section.card', h('h3', { style: { marginTop: 0 } }, title), ...children);
 const field = (label, el, hint) => h('div', h('label', label), el, hint ? h('div.small.muted', hint) : null);
 
 /**
@@ -144,7 +146,7 @@ function basaltCard(cfg) {
     h('p.small.muted', tr('Notizen zu Charakteren, NSCs und Lore. Charaktere der Gruppe lassen sich mit ihrer Notiz verknüpfen; der Hintergrund wird dann von dort angezeigt. Das Token erzeugst du in BasaltNotes unter Einstellungen → API-Tokens (Lesen genügt).')),
     h('label.inline', enabled, tr('Aktiv')),
     h('div.row', field(tr('Adresse'), url), key.el),
-    h('div.row', field(tr('Standard-Vault'), vault, tr('Gilt für Kampagnen ohne eigenen Vault (Auswahl auf der Kampagnenseite)')), h('div', { style: { alignSelf: 'end' } }, test)),
+    h('div.row', field(tr('Standard-Vault'), vault, tr('Gilt für Kampagnen ohne eigenen Vault (Auswahl unter Einstellungen › Kampagne)')), h('div', { style: { alignSelf: 'end' } }, test)),
     field(tr('Regelwerk-Vault'), rulesVault, tr('Optional: Vault mit den Spielregeln (Zauber, Zustände, Regeln …). Dann gibt es einen Tab „Regeln“ mit Suche; ist in BasaltNotes unter Einstellungen → Funktionen der KI-Chat an, beantwortet dort auch die KI Fragen zu den Regeln.')),
     vaultList,
     result,
@@ -152,41 +154,48 @@ function basaltCard(cfg) {
   return { el, value: () => ({ enabled: enabled.checked, url: url.value, token: key.value(), vault: vault.value, rulesVault: rulesVault.value.trim() }) };
 }
 
-async function render() {
-  const content = $('#content');
-  const st = await authState().catch(() => null);
-  if (st?.active && st.me?.role !== 'admin') return fill(content, h('p', tr('Nur Admins können die Dienste einrichten.')));
-  let cfg;
-  let bcfg;
-  try {
-    [cfg, bcfg] = await Promise.all([api('GET', '/api/ai/config'), api('GET', '/api/basalt/config')]);
-  } catch (err) {
-    return fill(content, h('p', err.message));
-  }
-  const text = textCard(cfg.text);
-  const image = imageCard(cfg.image);
-  const notes = basaltCard(bcfg);
-  const save = h('button.primary', {
-    onclick: async () => {
-      try {
-        await api('PUT', '/api/ai/config', { text: text.value(), image: image.value() });
-        await api('PUT', '/api/basalt/config', notes.value());
-        toast(tr('Gespeichert'));
-        render();
-      } catch (err) {
-        toast(err.message, 4000);
-      }
-    },
-  }, icon('check'), tr(' Speichern'));
-  fill(
-    content,
-    h('p.muted', tr('Alle Dienste sind freiwillig. Was hier nicht aktiv ist, erscheint in der Oberfläche nicht. Schlüssel und Tokens bleiben auf dem Server.')),
-    text.el,
-    image.el,
-    notes.el,
-    h('div.row.end', save),
-  );
+/**
+ * Bereich „Dienste“: Sprachmodell, Bildgenerator, BasaltNotes samt Regelwerk. Nur Admins (der Server liefert die
+ * Einstellungen sonst gar nicht). onSaved(): nach dem Speichern (z.B. Hinweis, dass offene Seiten neu laden müssen).
+ * Den Hinweis auf den offenen Betrieb zeigt der Bereich selbst.
+ */
+export function servicesSection({ onSaved = null } = {}) {
+  const content = h('div.ai-grid', h('p.muted', tr('Lädt …')));
+  const render = async () => {
+    const st = await authState().catch(() => null);
+    if (st?.active && st.me?.role !== 'admin') return fill(content, h('p', tr('Nur Admins können die Dienste einrichten.')));
+    let cfg;
+    let bcfg;
+    try {
+      [cfg, bcfg] = await Promise.all([api('GET', '/api/ai/config'), api('GET', '/api/basalt/config')]);
+    } catch (err) {
+      return fill(content, loadError(err, render));
+    }
+    const text = textCard(cfg.text);
+    const image = imageCard(cfg.image);
+    const notes = basaltCard(bcfg);
+    const save = h('button.primary', {
+      onclick: async () => {
+        try {
+          await api('PUT', '/api/ai/config', { text: text.value(), image: image.value() });
+          await api('PUT', '/api/basalt/config', notes.value());
+          toast(tr('Gespeichert'));
+          onSaved?.();
+          render();
+        } catch (err) {
+          toast(err.message, 4000);
+        }
+      },
+    }, icon('check'), tr(' Speichern'));
+    fill(
+      content,
+      h('p.muted', tr('Alle Dienste sind freiwillig. Was hier nicht aktiv ist, erscheint in der Oberfläche nicht. Schlüssel und Tokens bleiben auf dem Server.')),
+      text.el,
+      image.el,
+      notes.el,
+      h('div.row.end', save),
+    );
+  };
+  render();
+  return content;
 }
-
-accountMenu($('#account'));
-render();

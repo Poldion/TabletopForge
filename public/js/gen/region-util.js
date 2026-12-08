@@ -308,5 +308,34 @@ export const RG_SIZE = {
   rgShrine: [30, 32], rgStones: [40, 26], rgMine: [36, 30], rgCamp: [40, 28], rgInn: [34, 30], rgBattle: [36, 36],
   rgBridge: [42, 18], rgFord: [32, 16], rgPass: [36, 24], rgShip: [86, 74], rgSeaMonster: [146, 74],
   rgCompass: [260, 260], rgScale: [860, 100], rgCartouche: [780, 230],
-  rgTree: [34, 46], rgElfCity: [150, 120], rgDwarfHold: [150, 120], rgOrcCamp: [110, 80], rgCrater: [80, 56], rgWreck: [90, 60], rgDragon: [140, 110], rgBanner: [880, 110], rgMill: [40, 50], rgElfHome: [70, 60], rgFog: [700, 320],
+  rgTree: [34, 46], rgElfCity: [150, 120], rgDwarfHold: [150, 120], rgOrcCamp: [110, 80], rgCrater: [80, 56], rgWreck: [90, 60], rgDragon: [140, 110], rgBanner: [880, 110], rgMill: [40, 50], rgElfHome: [70, 60], rgFog: [1000, 260],
 };
+
+/**
+ * Nebelband (rgFog): Unterkante als Anteil der Höhe an der Stelle t (0 links … 1 rechts) – drei große, weiche Bögen;
+ * ungerade Spielart läuft nach links tiefer hinab.
+ */
+export function fogEdge(v, t) {
+  const base = v % 2 ? 0.78 + (0.42 - 0.78) * t : 0.6;
+  return base + 0.06 * Math.sin(t * Math.PI * 3 + (v % 4) * 0.7);
+}
+
+/**
+ * Nebelband in die Zeichenreihenfolge einordnen: Was im dichten oberen Teil steht (und Gebirge, Höhlen, Drachen im
+ * Nebelbereich), kommt über den Nebel; alles andere darunter und schimmert durch. Liefert die neue Liste.
+ */
+export function layerFog(objects, fog) {
+  const [w0, h0] = RG_SIZE.rgFog;
+  const s = fog.s || 1;
+  const top = fog.y - (h0 * s) / 2;
+  const left = fog.x - (w0 * s) / 2;
+  const above = [];
+  const under = [];
+  for (const o of objects) {
+    const e = h0 * s * fogEdge(fog.v || 0, clamp((o.x - left) / (w0 * s), 0, 1));
+    const b = o.y + ((RG_SIZE[o.t] || [40, 40])[1] * (o.s || 1)) / 2 - top;
+    const relief = o.t === 'rgMountain' || o.t === 'rgPeak' || o.t === 'rgDragon' || o.t === 'rgCave';
+    (b < e * 0.45 || (relief && b < e * 1.15) ? above : under).push(o);
+  }
+  return [...under, fog, ...above];
+}

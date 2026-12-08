@@ -7,6 +7,7 @@ import { spellEffect } from './spellfx.js';
 import { visibilityPolygon } from './visibility.js';
 import { floorMap } from './floors.js';
 import { wallsWithDoors, doorState, drawDoor, drawLabel } from './doors.js';
+import { loadBannerFont, bannerFontReady } from './gen/region-font.js';
 import { isHex, hexGeom, snapHex, traceHexGrid, forHexesIn, hexCorners } from './hexgrid.js';
 import { rulerLines, fmtMiles, fmtDays, FT_PER_MI } from './travel.js';
 
@@ -38,6 +39,16 @@ export function gridOf(map) {
     g.sizeX = g.sizeY = g.size;
   }
   return g;
+}
+
+/**
+ * Ist das Raster einer Karte eingestellt („Bereit?“)? Nur Kampfkarten brauchen es. Gebaute Karten (Kartenbauer) haben
+ * ihr Raster von selbst (1 Feld = 70 Bildpunkte), ebenso gilt es mit Spalten/Zeilen, anderer Feldgröße oder Versatz.
+ */
+export function gridReady(map) {
+  if (!map || map.kind !== 'battle' || map.built) return true;
+  const g = gridOf(map);
+  return g.cols > 0 || g.size !== 70 || !!g.offsetX || !!g.offsetY;
 }
 
 /**
@@ -739,7 +750,7 @@ export class MapRenderer {
   baseKeyOf(map, img) {
     const v = this.view;
     const below = Object.values(map.drawings || {}).filter((d) => (d.layer || 'above') === 'below' && d.vis !== 'dm').map((d) => `${d.id}:${JSON.stringify(d).length}`).join();
-    return [img.src, decodedImages.has(img) ? 1 : 0, this.canvas.width, this.canvas.height, v.cx, v.cy, v.scale, v.rotation, v.aspect, JSON.stringify(map.doors || 0), JSON.stringify(gridOf(map)), JSON.stringify(map.labels || 0), JSON.stringify(map.aoes || 0), below, this.travelShown(map) ? JSON.stringify(map.travel) : 0].join('|');
+    return [img.src, decodedImages.has(img) ? 1 : 0, this.canvas.width, this.canvas.height, v.cx, v.cy, v.scale, v.rotation, v.aspect, JSON.stringify(map.doors || 0), JSON.stringify(gridOf(map)), JSON.stringify(map.labels || 0), JSON.stringify(map.aoes || 0), below, this.travelShown(map) ? JSON.stringify(map.travel) : 0, bannerFontReady() ? 1 : 0].join('|');
   }
 
   /**
@@ -882,7 +893,8 @@ export class MapRenderer {
     let clip = null;
     // Belebte Karte: nur auf starken Anzeigen und nur, wenn die Karte Daten dafür mitbringt
     let animOn = false;
-    if (this.animWanted && this.highPerf && !this.cool && map?.anim && img && !this.blackout) {
+    // „Belebt“ aus (map.still, Karteneinstellungen oder Kartenbauer) wirkt sofort, auch wenn noch Daten da sind
+    if (this.animWanted && this.highPerf && !this.cool && map?.anim && map.still !== true && img && !this.blackout) {
       if (this.anim) animOn = true;
       else if (!this.animLoading) {
         this.animLoading = true;
@@ -962,6 +974,8 @@ export class MapRenderer {
           if (this.travelShown(map)) this.drawTravel(b, map);
           this.drawDrawings(b, map, 'below');
           for (const l of Object.values(map.labels || {})) drawLabel(b, l, { dm: this.dmLook });
+          // Spruchbänder: nach dem Laden ihrer Schrift neu zeichnen (auch beim ersten Laden ohne Zwischenspeicher)
+          if (!bannerFontReady() && Object.values(map.labels || {}).some((l) => l.font === 'banner')) loadBannerFont().then(() => this.requestRender());
           for (const aoe of Object.values(map.aoes || {})) this.drawAoe(b, map, aoe);
           if (!animOn && !onTop) this.drawTokens(b, map);
         }
@@ -1035,7 +1049,7 @@ export class MapRenderer {
       ctx.fillStyle = '#6b6252';
       ctx.font = '16px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(map ? tr('Karte wird geladen …') : tr('Keine Karte ausgewählt'), this.width / 2, this.height / 2);
+      ctx.fillText(map ? (map.assetId ? tr('Karte wird geladen …') : tr('Diese Karte hat noch kein Kartenbild')) : tr('Keine Karte ausgewählt'), this.width / 2, this.height / 2);
     }
 
     if (this.screenOverlay && drawTop) {

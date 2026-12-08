@@ -21,7 +21,8 @@ async function start() {
   pairId = p.pairId;
   $('#code').textContent = `${p.code.slice(0, 3)} ${p.code.slice(3)}`;
   $('#qr').src = `/api/auth/pair/qr.svg?code=${p.code}`;
-  if (!p.kioskPaired) $('#msg').textContent = tr('QR-Code mit dem Handy scannen und dort bestätigen – oder in der Spielleitung unter „Benutzer & Geräte“ diesen Code eingeben:');
+  // Freigeben dürfen nur Admins (Rechte: Technik ändern nur Admins)
+  if (!p.kioskPaired) $('#msg').textContent = tr('QR-Code mit dem Handy scannen und als Admin bestätigen – oder als Admin unter Einstellungen › Anzeigen & Geräte diesen Code eingeben:');
   $('#hint').textContent = p.approveUrl;
   // Neuer Code, bevor dieser abläuft
   setTimeout(() => location.reload(), (p.expiresIn - 30) * 1000);

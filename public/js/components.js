@@ -93,6 +93,13 @@ export function characterImageIds(st) {
   return ids;
 }
 
+/** IDs aller Bilder, die zu einer Karte gehören – Hauptbild und Stockwerke (Ober-/Untergeschosse gebauter Karten). */
+export function mapImageIds(st) {
+  const ids = new Set();
+  for (const m of Object.values(st?.maps || {})) for (const f of [m, ...(m.uppers || []), ...(m.lowers || [])]) if (f?.assetId) ids.add(f.assetId);
+  return ids;
+}
+
 /**
  * Gehört die Datei zu den Handouts? Porträts und Tokens (zugeordnet oder als solche erzeugt) nur, wenn ausdrücklich
  * „In Handouts“ gewählt ist. ids: characterImageIds(st), bei vielen Abfragen einmal vorher berechnen.

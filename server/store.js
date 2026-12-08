@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { applyOps } from '../shared/ops.js';
 import { mergeSettings } from '../shared/calibration.js';
 import { migrateScopes } from '../shared/scope.js';
+import { migrateDisplayLang } from '../shared/display-lang.js';
+import { migrateRulesVersion, DEFAULT_RULES_VERSION } from '../shared/rules-version.js';
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
 const CAMPAIGNS_DIR = path.join(DATA_DIR, 'campaigns');
@@ -97,6 +99,10 @@ export function getCampaign(id) {
     cache.set(id, st);
     // Einmalige Zuordnung zu Abenteuern (ältere Speicherstände) – gleich sichern
     if (migrateScopes(st)) scheduleSave(id);
+    // Anzeigesprache fest je Kampagne (früher „wie die Spielleitung“), Einheiten fest – gleich sichern
+    if (migrateDisplayLang(st)) scheduleSave(id);
+    // Regelversion fest je Kampagne (Frage 10): bestehende Kampagnen bleiben auf 2014 – gleich sichern
+    if (migrateRulesVersion(st)) scheduleSave(id);
     return st;
   } catch (err) {
     console.error(`Kampagne ${id} konnte nicht gelesen werden:`, err.message);
@@ -107,6 +113,7 @@ export function getCampaign(id) {
 export function createCampaign(name) {
   const st = defaultCampaign(name);
   st.scopeVersion = 1; // neue Kampagne: nichts Bestehendes Abenteuern zuzuordnen
+  st.rulesVersion = DEFAULT_RULES_VERSION; // Regelversion (Einstellungen › Kampagne › Regeln & Kampf)
   fs.mkdirSync(uploadsDir(st.id), { recursive: true });
   cache.set(st.id, st);
   saveNow(st.id);

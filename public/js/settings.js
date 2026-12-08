@@ -1,60 +1,34 @@
-import { $, api, toast } from './util.js';
-import { physicalSize, cellDevicePxXY, tableCells, CELL_INCH } from '/shared/calibration.js';
+// Spieltisch-Maße (früher eigene Seite „TV-Kalibrierung“): Auflösung, Bildformat, Größe, Feinkorrektur und Drehung des
+// liegenden TVs – Standard für alle Tische ohne eigene Monitordaten. Baustein für Einstellungen › Anzeigen & Geräte
+// (settings-sections.js); das Formular ist dasselbe wie für die Monitordaten eines Geräts (calibration-form.js).
+import { h, api, toast } from './util.js';
+import { icon } from './icons.js';
 import { tr } from './i18n.js';
+import { techAccess, lockedNotice } from './tech-access.js';
+import { calibrationForm } from './calibration-form.js';
 
-const form = $('#form');
-const NUM = ['resW', 'resH', 'aspectW', 'aspectH', 'diagonalIn', 'widthMm', 'heightMm', 'fineTune', 'rotation'];
-
-let settings = await api('GET', '/api/settings');
-
-function fill(t) {
-  for (const k of NUM) form.elements[k].value = t[k];
-  form.elements.sizeMode.value = t.sizeMode;
-  update();
+/**
+ * Formular „Spieltisch-Maße“ samt Nachmessen. Rechte: ändern nur Admins (der Server prüft es ebenso); Spielleitungen
+ * sehen die Werte gesperrt, das Testmuster öffnen dürfen alle. Den Hinweis auf den offenen Betrieb zeigt der Bereich.
+ */
+export async function calibrationSection() {
+  const [settings, access] = await Promise.all([api('GET', '/api/settings'), techAccess()]);
+  const { el } = calibrationForm({
+    table: settings.table,
+    base: settings.table,
+    title: tr('Hardware des Spieltisches'),
+    intro: tr('Diese Werte bestimmen, wie groß ein Rasterfeld physisch auf dem Spieltisch dargestellt wird. Sie gelten für alle Kampagnen und alle Anzeigen ohne eigene Monitordaten.'),
+    // Testmuster in diesem Browser (z.B. dem am Spieltisch) – Kiosks zeigen es über ihren Eintrag in der Geräteliste
+    head: h('a.btn.small', { href: '/table.html?calibrate=1', target: '_blank', title: tr('Testmuster in diesem Browser öffnen (neuer Tab)') }, icon('external'), tr(' Testmuster auf dem Spieltisch öffnen')),
+    locked: !access.admin,
+    onSave: async (table) => {
+      const saved = await api('PUT', '/api/settings', { table });
+      toast(tr('Kalibrierung gespeichert – der Spieltisch übernimmt sie sofort.'));
+      return saved.table;
+    },
+  });
+  // Rechte: Spieltisch-Maße (Standard für alle Tische) ändern nur Admins. Spielleitungen sehen die Werte; das Testmuster
+  // öffnen dürfen alle.
+  if (!access.admin) el.querySelector('p')?.after(lockedNotice(tr('Nur Admins können die Spieltisch-Maße ändern – du siehst die aktuellen Werte.')));
+  return h('div', el);
 }
-
-function read() {
-  const t = { ...settings.table };
-  for (const k of NUM) {
-    const v = parseFloat(form.elements[k].value);
-    if (Number.isFinite(v)) t[k] = v;
-  }
-  t.sizeMode = form.elements.sizeMode.value;
-  return t;
-}
-
-function update() {
-  const t = read();
-  $('#diag').classList.toggle('hidden', t.sizeMode !== 'diagonal');
-  $('#dims').classList.toggle('hidden', t.sizeMode !== 'dimensions');
-  const { widthIn, heightIn } = physicalSize(t);
-  const cells = tableCells(t);
-  const diag = Math.hypot(widthIn, heightIn);
-  $('#summary').innerHTML = `
-    Bildfläche: <b>${(widthIn * 2.54).toFixed(1)} × ${(heightIn * 2.54).toFixed(1)} cm</b>
-    (${widthIn.toFixed(2)}″ × ${heightIn.toFixed(2)}″, Diagonale ${diag.toFixed(1)}″)<br>
-    Pixeldichte: <b>${(t.resW / widthIn).toFixed(1)} ppi</b><br>
-    Ein Rasterfeld (1″ × 1″ = 2,54 cm): <b>${cellDevicePxXY(t).x.toFixed(1)} × ${cellDevicePxXY(t).y.toFixed(1)} Gerätepixel</b><br>
-    Sichtbare Felder auf dem Tisch: <b>${Math.floor(cells.w)} × ${Math.floor(cells.h)}</b>`;
-}
-
-form.addEventListener('input', update);
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  settings = await api('PUT', '/api/settings', { table: read() });
-  toast(tr('Kalibrierung gespeichert – der Spieltisch übernimmt sie sofort.'));
-});
-
-$('#applyMeasure').addEventListener('click', () => {
-  const measuredCm = parseFloat($('#measured').value);
-  if (!(measuredCm > 0)) return;
-  const t = read();
-  const expectedCm = 10 * CELL_INCH * 2.54;
-  // Gemessen zu groß -> Pixel pro Zoll werden überschätzt -> Faktor verkleinern
-  const next = t.fineTune * (expectedCm / measuredCm);
-  form.elements.fineTune.value = next.toFixed(4);
-  update();
-  toast(tr('Neuer Korrekturfaktor: {toFixed} – zum Übernehmen speichern.', { toFixed: next.toFixed(4) }));
-});
-
-fill(settings.table);

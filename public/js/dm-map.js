@@ -1,6 +1,6 @@
 // Karten-Arbeitsfläche der Spielleitung: Werkzeuge für Nebel, Tokens, Licht, Zauberradien,
 // Freihand-Annotationen, Messen, Pings und die Steuerung des TV-Ausschnitts.
-import { h, uid, clear, bindInput, byOrder, TOKEN_COLORS, toast, fill } from './util.js';
+import { h, uid, clear, bindInput, byOrder, TOKEN_COLORS, toast, fill, confirm2 } from './util.js';
 import { MapRenderer, gridOf, snapPoint, snapViewCenter, inAoe, feetToPx, lightPos, drawStroke, FOG_STYLES, fogStyleOf } from './maprender.js';
 import { Viewport } from './viewport.js';
 import { doorAt, zoneAt, zoneOp, zoneShown, labelAt } from './doors.js';
@@ -15,14 +15,16 @@ import { tr } from './i18n.js';
 import { t } from './i18n.js';
 import { dist, distIn, distFrom, unitLabel, unitStep } from './units-ui.js';
 import { isHex } from './hexgrid.js';
-import { measure, rulerLines, usesMiles, planRoute, travelRecord, fmtMiles, fmtDays, fmtShort, fmtPerDay, fmtCells, terrainLabel, PACE } from './travel.js';
+import { measure, rulerLines, usesMiles, planRoute, fmtMiles, fmtDays, fmtShort, fmtPerDay, fmtCells, terrainLabel, PACE } from './travel.js';
 import { placeControls } from './places-ui.js';
+import { openMapSettings, travelOptsOf, travelOps } from './map-settings.js';
+import { infoTip, keyForOverlay } from './topbar.js';
 
 // [id, Symbol, Kurzname, Erklärung] – gruppiert nach Zweck
 const TOOL_GROUPS = [
   [tr('Bewegen'), [
     ['select', 'cursor', tr('Auswahl'), tr('Objekte antippen & ziehen, leere Fläche ziehen = Karte verschieben (V)')],
-    ['tv', 'monitor', tr('TV-Bild'), tr('Ausschnitt verschieben, den der Spieltisch zeigt (T)')],
+    ['tv', 'monitor', tr('Tisch­ausschnitt'), tr('Ausschnitt verschieben, den der Spieltisch zeigt (T)')],
   ]],
   [tr('Nebel'), [
     ['reveal', 'sun', tr('Aufdecken'), tr('Nebel mit dem Pinsel aufdecken (F)')],
@@ -89,13 +91,11 @@ export function createMapEditor(sync, cid, hooks = {}) {
   const opt = {
     tool: 'select',
     brush: 2, // Pinselbreite in Feldern
-    token: { name: 'Gegner', kind: 'enemy', color: TOKEN_COLORS[0], size: 1, hidden: true },
+    token: { name: tr('Gegner'), kind: 'enemy', color: TOKEN_COLORS[0], size: 1, hidden: true },
     // mode: 'fx' = kurzer Zaubereffekt auf allen Anzeigen, 'mark' = Bereich bleibt markiert (z.B. Feuerwand)
     // style (nur Linie): 'bolt' = Geschoss fliegt die Linie entlang, 'beam' = Strahl flammt auf (z.B. Blitz)
     aoe: { shape: 'circle', size: 20, color: '#ff6a00', mode: 'fx', style: 'bolt' },
     pen: { color: '#e53935', width: 4, vis: 'all' },
-    // Reisewerkzeug: Vorgaben für neue Routen (eine gespeicherte Route bringt ihre eigenen mit)
-    travel: { pace: 'normal', rule: '2014', roads: true },
   };
   let mapId = null;
   let selected = null; // { type: 'token'|'light'|'aoe', id } – bei mehreren Tokens { type: 'tokens' }
@@ -195,7 +195,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
         const { w, h: hh } = tvExtent(map, view);
         const { cx: tcx, cy: tcy } = snapTv(map, t.cx, t.cy, view);
         const cells = view || tableCells(sync.settings.table);
-        const name = view?.label || (list.length > 1 ? tr('TV {x}', { x: i + 1 }) : 'TV');
+        // „Spieltisch“ bzw. „Spieltisch 2“; meldet der Tisch einen eigenen Namen: „Spieltisch: <Name>“
+        const name = view?.label ? tr('Spieltisch: {name}', { name: view.label }) : list.length > 1 ? tr('Spieltisch {x}', { x: i + 1 }) : tr('Spieltisch');
         const color = t.blackout ? '#888' : colors[i % colors.length];
         ctx.save();
         ctx.strokeStyle = color;
@@ -206,7 +207,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
         ctx.fillStyle = color;
         ctx.font = `${14 / scale}px sans-serif`;
         const z = tvZoom();
-        const info = tr('TV: {name} · {floor} × {floor2} Felder{x}{x2}{x3}', { name, floor: Math.floor(cells.w / z), floor2: Math.floor(cells.h / z), x: z !== 1 ? ` (${Math.round(z * 100)} %)` : '', x2: view ? '' : tr(' (berechnet, Tisch nicht verbunden)'), x3: t.blackout ? tr(' · verdunkelt') : '' });
+        const info = tr('{name} · {floor} × {floor2} Felder{x}{x2}{x3}', { name, floor: Math.floor(cells.w / z), floor2: Math.floor(cells.h / z), x: z !== 1 ? ` (${Math.round(z * 100)} %)` : '', x2: view ? '' : tr(' (berechnet, Tisch nicht verbunden)'), x3: t.blackout ? tr(' · verdunkelt') : '' });
         if (opt.tool === 'tv' && i === 0) {
           // Griffe an den Ecken: ziehen ändert die Größe des Ausschnitts
           const s = 12 / scale;
@@ -214,7 +215,16 @@ export function createMapEditor(sync, cid, hooks = {}) {
             ctx.fillRect(x - s / 2, y - s / 2, s, s);
           }
         }
-        ctx.fillText(info, tcx - w / 2 + 6 / scale, tcy - hh / 2 + 18 / scale);
+        if (renderer.width < 600) {
+          // Handy: oben liegen die schwebenden Kartenknöpfe, links die Werkzeugleiste – die Beschriftung kurz an den
+          // unteren Rand des Rahmens, in den sichtbaren Bereich gerückt (Bildschirm-Koordinaten)
+          const k = renderer.dpr || 1;
+          const at = ctx.getTransform().transformPoint(new DOMPoint(tcx - w / 2, tcy + hh / 2));
+          const short = `${name} · ${Math.floor(cells.w / z)} × ${Math.floor(cells.h / z)}${view ? '' : tr(' (berechnet)')}${t.blackout ? tr(' · verdunkelt') : ''}`;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.font = `${13 * k}px sans-serif`;
+          ctx.fillText(short, Math.max(at.x + 6 * k, 64 * k), Math.min(at.y - 8 * k, ctx.canvas.height - 10 * k));
+        } else ctx.fillText(info, tcx - w / 2 + 6 / scale, tcy - hh / 2 + 18 / scale);
         ctx.restore();
       });
     }
@@ -538,25 +548,27 @@ export function createMapEditor(sync, cid, hooks = {}) {
 
   // --- Reise ------------------------------------------------------------------
 
-  /** Einstellungen der Route einer Karte (Tempo, Regeln, Straßen folgen). */
-  const travelOpts = (map) => ({ pace: map?.travel?.pace || opt.travel.pace, rule: map?.travel?.rule || opt.travel.rule, roads: map?.travel ? !!map.travel.roads : opt.travel.roads });
+  /**
+   * Einstellungen der Route einer Karte (Tempo, Regeln, Straßen folgen): die Route, sonst die Vorgaben der Karte, sonst
+   * die Regelversion der Kampagne – dieselben Werte wie in den Karteneinstellungen (map-settings.js).
+   */
+  const travelOpts = (map) => travelOptsOf(map, S());
   // gefundene Wege je Etappe (die Wegsuche über das Gelände ist teuer); neu, wenn sich das Gelände ändert
   let routeCache = { terrain: null, map: null, paths: new Map() };
 
-  /** Route der Karte speichern und neu berechnen (Strecke, Reisetage, Tagesmarken – travel.js). */
+  /**
+   * Route der Karte speichern und neu berechnen (Strecke, Reisetage, Tagesmarken – travel.js). Tempo, Regeln und
+   * „Straßen folgen“ werden zugleich Vorgabe der Karte (travelDefaults) – wie in den Karteneinstellungen.
+   */
   function saveTravel(patch = {}) {
     const map = M();
     if (!map) return;
-    for (const k of ['pace', 'rule', 'roads']) if (k in patch) opt.travel[k] = patch[k];
-    const cur = { ...travelOpts(map), shown: !!map.travel?.shown, wps: map.travel?.wps || [], ...patch };
     if (routeCache.terrain !== map.terrain || routeCache.map !== mapId || routeCache.places !== map.places) routeCache = { terrain: map.terrain, map: mapId, places: map.places, paths: new Map() };
-    const next = travelRecord(map, gridOf(map), cur, routeCache.paths);
-    if (!next) {
-      if (map.travel) sync.del(P('travel'));
-      return;
-    }
-    if (JSON.stringify(next) !== JSON.stringify(map.travel)) sync.set(P('travel'), next);
+    const ops = travelOps(S().maps[mapId], mapId, S(), patch, routeCache.paths);
+    if (ops.length) sync.do(ops);
   }
+  /** Knopf zu allen Karteneinstellungen (dieselben Werte wie die Abkürzungen in der Optionsleiste). */
+  const settingsBtn = () => h('button.small', { title: tr('Alle Einstellungen dieser Karte: Raster, Nebel, Licht, Stimmung, Reise'), 'aria-label': tr('Karte einstellen'), onclick: () => openMapSettings(sync, mapId) }, icon('settings'));
 
   const handlers = {
     isPanTool: () => opt.tool === 'select' || !M(),
@@ -972,10 +984,16 @@ export function createMapEditor(sync, cid, hooks = {}) {
     return row;
   }
 
+  // Nebel-Einstellungen, die die Optionsleiste gerade zeigt (siehe refresh)
+  const fogOptKey = () => JSON.stringify([fogStyleOf(M()), M()?.fog?.soft !== false, M()?.fog?.doorReveal !== false]);
+  let fogOptShown = null;
   function renderOptions() {
     clear(optionsBar);
+    fogOptShown = fogOptKey();
     const t = opt.tool;
     const add = (...els) => optionsBar.append(...els.filter(Boolean));
+    // „Alles verdecken“ (Nebel-Werkzeuge): Rückfrage als App-Dialog – der Erkundungsstand geht verloren
+    const hideAll = async () => (await confirm2(tr('Gesamte Karte wieder verdecken?'), { ok: tr('Verdecken'), danger: true })) && sync.set(P('fog', 'ops'), []);
     if (t === 'reveal' || t === 'hide') {
       // Deutlich anzeigen, ob gerade auf- oder zugedeckt wird, mit Umschalter
       add(
@@ -1001,7 +1019,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
       add(h('label.row', { title: tr('Nebelrand weich und leicht durchsichtig statt harter Kante'), style: { gap: '4px', alignItems: 'center' } }, softBox, h('span.small', tr('Weicher Rand'))));
       add(
         h('button.small', { onclick: () => sync.set(P('fog', 'ops'), [{ m: 'reveal', s: 'all' }]) }, tr('Alles aufdecken')),
-        h('button.small', { onclick: () => confirm(tr('Gesamte Karte wieder verdecken?')) && sync.set(P('fog', 'ops'), []) }, tr('Alles verdecken')),
+        h('button.small', { onclick: hideAll }, tr('Alles verdecken')),
+        settingsBtn(),
       );
     } else if (t === 'revealRoom') {
       // Ohne Umschalt-Taste (Tablet): Aufdecken oder Verdecken umschalten
@@ -1016,7 +1035,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
         ),
         h('label.row', { title: tr('Öffnet die Spielleitung eine Tür, werden die Räume beiderseits aufgedeckt'), style: { gap: '4px', alignItems: 'center' } }, doorBox, h('span.small', tr('Türen decken auf'))),
         h('button.small', { onclick: () => sync.set(P('fog', 'ops'), [{ m: 'reveal', s: 'all' }]) }, tr('Alles aufdecken')),
-        h('button.small', { onclick: () => confirm(tr('Gesamte Karte wieder verdecken?')) && sync.set(P('fog', 'ops'), []) }, tr('Alles verdecken')),
+        h('button.small', { onclick: hideAll }, tr('Alles verdecken')),
+        settingsBtn(),
       );
     } else if (t === 'token') {
       const name = h('input', { value: opt.token.name, style: { width: '130px' } });
@@ -1071,10 +1091,10 @@ export function createMapEditor(sync, cid, hooks = {}) {
       vis.value = opt.pen.vis;
       vis.addEventListener('change', () => (opt.pen.vis = vis.value));
       add(swatchRow(() => opt.pen.color, (c) => (opt.pen.color = c), ['#e53935', '#ffd54a', '#4caf50', '#3fa7d6', '#ffffff', '#111111']), w, vis);
-      add(h('button.small', { onclick: () => confirm(tr('Alle Zeichnungen dieser Karte löschen?')) && sync.set(P('drawings'), {}) }, tr('Alle löschen')));
+      add(h('button.small', { onclick: async () => (await confirm2(tr('Alle Zeichnungen dieser Karte löschen?'), { ok: tr('Löschen'), danger: true })) && sync.set(P('drawings'), {}) }, tr('Alle löschen')));
     } else if (t === 'tv') {
       add(h('span.small.muted', tr('Ziehen verschiebt den Ausschnitt auf dem Spieltisch, an einer Ecke ziehen ändert seine Größe.')));
-      add(h('button.small', { onclick: centerTvHere }, tr('TV auf Ansicht zentrieren')));
+      add(h('button.small', { onclick: centerTvHere }, tr('Spieltisch auf Ansicht zentrieren')));
       const fit = S().display.table.mapId === mapId && S().display.table.fit;
       add(
         h(
@@ -1087,10 +1107,11 @@ export function createMapEditor(sync, cid, hooks = {}) {
     } else if (t === 'select') {
       const tokens = Object.values(M()?.tokens || {});
       add(
-        h('button.small', { class: opt.multi ? 'active' : '', title: tr('Antippen nimmt Tokens zur Auswahl dazu, Ziehen auf freier Fläche zieht einen Auswahlrahmen auf (wie Shift)'), onclick: () => ((opt.multi = !opt.multi), renderOptions()) }, icon('check'), tr(' Mehrfach')),
-        h('button.small', { title: tr('Alle verdeckten Tokens dieser Karte auswählen'), onclick: () => pick(tokens.filter((x) => x.hidden).map((x) => x.id)) }, icon('eyeOff'), tr(' Alle verdeckten')),
-        h('button.small', { title: tr('Alle Gegner dieser Karte auswählen'), onclick: () => pick(tokens.filter((x) => x.kind === 'enemy' && !x.dead).map((x) => x.id)) }, icon('skull'), tr(' Alle Gegner')),
-        h('span.map-hint', { title: opt.multi ? tr('Antippen = dazu/weg · Ziehen = Rahmen') : tr('Shift/Strg-Klick = mehrere auswählen\nShift + Ziehen = Auswahlrahmen\nleere Fläche ziehen = Karte verschieben') }, '?'),
+        h('button.small', { class: opt.multi ? 'active' : '', title: tr('Antippen nimmt Tokens zur Auswahl dazu, Ziehen auf freier Fläche zieht einen Auswahlrahmen auf (wie Shift)'), onclick: () => ((opt.multi = !opt.multi), renderOptions()) }, icon('check'), h('span.opt-label', tr(' Mehrfach'))),
+        h('button.small', { title: tr('Alle verdeckten Tokens dieser Karte auswählen'), onclick: () => pick(tokens.filter((x) => x.hidden).map((x) => x.id)) }, icon('eyeOff'), h('span.opt-label', tr(' Alle verdeckten'))),
+        h('button.small', { title: tr('Alle Gegner dieser Karte auswählen'), onclick: () => pick(tokens.filter((x) => x.kind === 'enemy' && !x.dead).map((x) => x.id)) }, icon('skull'), h('span.opt-label', tr(' Alle Gegner'))),
+        // (i) zum Antippen statt eines Hinweises nur beim Überfahren mit der Maus
+        infoTip(opt.multi ? tr('Antippen = dazu/weg · Ziehen = Rahmen') : tr('Shift/Strg-Klick = mehrere auswählen\nShift + Ziehen = Auswahlrahmen\nleere Fläche ziehen = Karte verschieben')),
       );
     } else if (t === 'ruler') {
       add(
@@ -1098,7 +1119,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
           'button.small',
           {
             class: rulerShare ? 'active' : '',
-            title: tr('Messlinie live auf dem Spieltisch und in der Spieleransicht zeigen'),
+            title: tr('Messlinie live auf dem Spieltisch und dem Spieler-Display zeigen'),
             onclick: () => {
               rulerShare = !rulerShare;
               try {
@@ -1138,9 +1159,10 @@ export function createMapEditor(sync, cid, hooks = {}) {
         pace,
         rule,
         h('label.row', { title: map?.terrain ? tr('Jede Etappe nimmt den schnellsten Weg über das Gelände – meist entlang der Straßen, um Wasser herum über Brücken und Furten') : tr('Diese Karte hat keine Geländedaten – Etappen sind gerade Linien'), style: { gap: '4px', alignItems: 'center' } }, roads, h('span.small', tr('Straßen folgen'))),
-        h('button.small', { class: shown ? 'active' : '', disabled: !map?.travel, title: tr('Route auf dem Spieltisch und in der Spieleransicht zeigen'), onclick: () => (saveTravel({ shown: !shown }), renderOptions()) }, icon('eye'), tr(' Spielern zeigen')),
+        h('button.small', { class: shown ? 'active' : '', disabled: !map?.travel, title: tr('Route auf dem Spieltisch und dem Spieler-Display zeigen'), onclick: () => (saveTravel({ shown: !shown }), renderOptions()) }, icon('eye'), tr(' Spielern zeigen')),
         h('button.small', { disabled: !map?.travel?.wps?.length, title: tr('Letzten Wegpunkt entfernen (Rücktaste)'), onclick: () => (saveTravel({ wps: (M()?.travel?.wps || []).slice(0, -1) }), renderInspector()) }, icon('rotateLeft'), tr(' Zurück')),
         h('button.small', { disabled: !map?.travel, onclick: () => (saveTravel({ wps: [] }), renderOptions(), renderInspector()) }, icon('trash'), tr(' Route löschen')),
+        settingsBtn(),
       );
     }
   }
@@ -1194,8 +1216,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
         }, icon('swords'), missing.length ? tr(' In den Kampf ({length})', { length: missing.length }) : tr(' Alle im Kampf')),
         h('label.inline', h('input', { type: 'checkbox', checked: tokens.every((t) => t.showName), onchange: (ev) => setAll('showName', ev.target.checked) }), tr('Namen zeigen')),
         h('button.small.danger', {
-          onclick: () => {
-            if (!confirm(tr('{length} Tokens löschen?', { length: tokens.length }))) return;
+          onclick: async () => {
+            if (!(await confirm2(tr('{length} Tokens löschen?', { length: tokens.length }), { ok: tr('Löschen'), danger: true }))) return;
             const ops = tokens.map((t) => ({ t: 'del', p: P('tokens', t.id) }));
             for (const l of Object.values(map.lights || {})) if (picked.has(l.tokenId)) ops.push({ t: 'del', p: P('lights', l.id) });
             sync.do(ops);
@@ -1458,10 +1480,13 @@ export function createMapEditor(sync, cid, hooks = {}) {
       ),
     );
   }
-  /** Auswahl „Stockwerk“ für Figuren: move(f) versetzt sie. Liefert null, wenn die Karte nur ein Erdgeschoss hat. */
+  /**
+   * Auswahl „Stockwerk“ für Figuren: move(f) versetzt sie. Liefert '' (nichts), wenn die Karte nur ein Erdgeschoss hat –
+   * nicht null: Element.append(null) schriebe das Wort „null“ in den Inspektor.
+   */
   function floorSelect(current, move) {
     const raw = S().maps[mapId];
-    if (!hasFloors(raw)) return null;
+    if (!hasFloors(raw)) return '';
     const sel = h('select', { title: tr('Stockwerk der Figur – sie ist nur dort zu sehen') }, floorList(raw).map((f) => h('option', { value: f, selected: f === current }, floorNameOf(raw, f))));
     sel.addEventListener('change', () => move(Number(sel.value)));
     return sel;
@@ -1504,12 +1529,20 @@ export function createMapEditor(sync, cid, hooks = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    // Tasten in einem Dialog, im Einstellungen-Blatt oder in einem Menü (z.B. „Anzeigen“) gelten dort, nicht der Karte
+    // dahinter – auch wenn der Fokus gerade außerhalb liegt
+    if (keyForOverlay(e)) return;
     // Nur solange die Karte zu sehen ist – sonst löschte Entf im Kartenbauer oder in der Vorbereitung ein hier gewähltes Token
     if (!renderer.canvas.getClientRects().length) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.type === 'tokens') {
-      if (!confirm(tr('{size} Tokens löschen?', { size: picked.size }))) return;
-      sync.do([...picked].map((id) => ({ t: 'del', p: P('tokens', id) })));
-      select(null);
+      // Rückfrage als App-Dialog: die Auswahl von jetzt löschen (Enter bestätigt, Esc bricht ab)
+      const ids = [...picked];
+      confirm2(tr('{size} Tokens löschen?', { size: ids.length }), { ok: tr('Löschen'), danger: true }).then((ok) => {
+        if (!ok) return;
+        const map = M();
+        sync.do(ids.filter((id) => map?.tokens?.[id]).map((id) => ({ t: 'del', p: P('tokens', id) })));
+        select(null);
+      });
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && opt.tool === 'travel' && !selected && M()?.travel?.wps?.length) {
       // Reise: letzten Wegpunkt entfernen
       saveTravel({ wps: M().travel.wps.slice(0, -1) });
@@ -1557,6 +1590,9 @@ export function createMapEditor(sync, cid, hooks = {}) {
         renderInspector();
         if (!optionsBar.contains(document.activeElement)) renderOptions();
       }
+      // Nebel: Stil, weicher Rand und „Türen decken auf“ zeigen, was in den Karteneinstellungen gewählt ist (nur neu
+      // aufbauen, wenn sich einer davon geändert hat – nicht bei jedem Pinselstrich)
+      if ((changed.has('maps') || changed.has('*')) && ['reveal', 'hide', 'revealRoom'].includes(opt.tool) && fogOptKey() !== fogOptShown && !optionsBar.contains(document.activeElement)) renderOptions();
       if (changed.has('assets') && opt.tool === 'token') renderOptions();
     },
     drawStroke,

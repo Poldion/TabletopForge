@@ -513,3 +513,37 @@ test('Regionalkarte nach Beschreibung „Regarion“: Orte, Brücken, Reisegelä
   assert.equal(code(0.04, 0.05), 'm');
   assert.equal(code(0.1, 0.95), 'w');
 });
+
+test('Bandschrift „Bemalt“: IM Fell English SC liegt im Repo, Lizenz daneben und vermerkt, Ersatzschrift, ohne Browser kein Laden', async () => {
+  const { readFileSync, statSync } = await import('node:fs');
+  const F = await import('../public/js/gen/region-font.js');
+  const root = new URL('../', import.meta.url);
+  const ttf = new URL('public/fonts/IMFeENsc28P.ttf', root);
+  assert.ok(statSync(ttf).size > 150000, 'Schriftdatei fehlt oder ist verändert');
+  assert.equal(readFileSync(ttf).readUInt32BE(0), 0x00010000, 'keine TrueType-Datei');
+  assert.match(readFileSync(new URL('public/fonts/OFL.txt', root), 'utf8'), /SIL Open Font License, Version 1\.1/);
+  assert.match(readFileSync(new URL('THIRD_PARTY_NOTICES.md', root), 'utf8'), /IM FELL English SC[\s\S]*public\/fonts\/OFL\.txt/);
+  assert.ok(F.BANNER_FONT_URL.endsWith('/public/fonts/IMFeENsc28P.ttf'));
+  assert.match(F.bannerFont(40), /^40px 'IM Fell English SC', Georgia, .*serif$/);
+  assert.equal(await F.loadBannerFont(), false);
+  assert.equal(F.bannerFontReady(), false);
+});
+
+test('Bandnamen: normale Schreibweise mit font „banner“, gezeichnet in IM Fell English SC ohne hellen Hof', async () => {
+  const { drawLabel } = await import('../public/js/doors.js');
+  let n = 0;
+  const { scene } = regarion({ seed: 4711, uid: () => `f${n++}`, lang: 'de' });
+  const bl = scene.labels.filter((l) => l.font === 'banner');
+  assert.equal(bl.length, scene.objects.filter((o) => o.t === 'rgBanner').length);
+  assert.ok(bl.some((l) => l.text === 'Oblecks Fleck'), 'Name nicht in normaler Schreibweise');
+  const gen = generate({ scale: 'realm', style: 'illustrated', land: 'coast', settlement: 'settled' }, { seed: 5, uid: () => `g${n++}`, lang: 'de' }).scene;
+  const gb = gen.labels.filter((l) => l.font === 'banner');
+  assert.ok(gb.length > 0 && gb.every((l) => l.text !== l.text.toLocaleUpperCase('de')), 'Generator: Bandnamen fehlen oder in Versalien');
+  // Zeichnen: Bandschrift mit Ersatzschrift, dunkle Tinte, kein Leuchtrand
+  const log = [];
+  const c = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => log.push(k)), set: (t, k, v) => ((t[k] = v), log.push(`${k}=${v}`), true) });
+  drawLabel(c, { id: 'x', x: 10, y: 10, text: 'Oblecks Fleck', size: 'm', kind: 'place', font: 'banner', style: 'illustrated' });
+  assert.ok(log.includes("font=50px 'IM Fell English SC', Georgia, 'Times New Roman', serif"), log.join(' '));
+  assert.ok(log.includes('fillStyle=#2a1a0c'));
+  assert.ok(!log.some((e) => e.startsWith('shadowBlur=') || e.startsWith('strokeStyle=rgba')), 'heller Hof um den Bandnamen');
+});

@@ -1,18 +1,17 @@
-// Bereich „Bildschirme“: Spieltisch und Spieler-Display an einer Stelle steuern.
-import { h, fill, byOrder, bindInput, toast, api, confirm2 } from './util.js';
+// Bereich „Anzeigen“ (früher „Bildschirme“): im laufenden Betrieb bedienen, was Spieltisch und Spieler-Display zeigen –
+// Karte, Verdunkeln, Ausschnitt, welches Gerät verbunden ist, Links und QR-Codes. Eingerichtet wird unter Einstellungen
+// (Spieltisch-Maße, Kiosk-Geräte, Updates, LED-Streifen: Anzeigen & Geräte; Pausenbildschirm: Kampagne › Anzeigen).
+import { h, fill, byOrder, bindInput, toast, api, confirm2, copyText } from './util.js';
 import { icon } from './icons.js';
 import { createKioskAdmin } from './kiosk-admin.js';
-import { createWledCard } from './wled-admin.js';
+import { createMoodSelect } from './wled-admin.js';
 import { putOnTable } from './table-view.js';
 import { tr } from './i18n.js';
-import { t } from './i18n.js';
+import { openSettings } from './settings-center.js';
+import { setHold } from './follow-state.js';
 
-export const LAYOUTS = {
-  full: tr('Karte + Seitenpanel (ein Gerät)'),
-  map: tr('Nur Karte (z.B. kleines Tablet)'),
-  panel: tr('Nur Panel – reine DM-Anzeige (Initiative, Kreaturen, Notizen …)'),
-  panels: tr('Begleit-Instanz: zwei Panels nebeneinander (zweites Gerät)'),
-};
+// Aufteilung beim Spielen: gilt jetzt je Gerät für alle Kampagnen (Einstellungen › Dieses Gerät, device-prefs.js)
+export { LAYOUTS } from './device-prefs.js';
 
 /** Kurzbeschreibung, was gerade auf dem Spieler-Display läuft. */
 export function playerSummary(st) {
@@ -40,22 +39,27 @@ export function tableSummary(st) {
 /** Zeile mit Link: Öffnen, Adresse, Kopieren (und weitere Knöpfe, z.B. QR-Code). */
 function linkRow(path, label, ...extra) {
   const url = location.origin + path;
+  // Die Adresse steht ganz in einer eigenen Zeile (bricht um statt abgeschnitten zu werden) – man soll sie am
+  // Spieltisch abtippen können; die Knöpfe darunter
   return h(
-    'div.row',
-    { style: { marginTop: '6px' } },
-    h('a.btn.small.primary', { href: path, target: '_blank' }, icon('external'), ' ', label),
-    h('code.small', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, url),
-    h('button.small', {
-      onclick: async () => {
-        try {
-          await navigator.clipboard.writeText(url);
-          toast(tr('Adresse kopiert'));
-        } catch {
-          prompt(tr('Adresse kopieren:'), url);
-        }
-      },
-    }, icon('copy'), tr(' Kopieren')),
-    ...extra,
+    'div.link-row',
+    h('code.small.link-url', url),
+    h(
+      'div.row.link-actions',
+      h('a.btn.small.primary', { href: path, target: '_blank' }, icon('external'), ' ', label),
+      h('button.small', {
+        onclick: async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            toast(tr('Adresse kopiert'));
+          } catch {
+            // Browser erlaubt das Kopieren nicht (z.B. ohne HTTPS): Adresse markiert zum Kopieren zeigen
+            copyText(tr('Adresse kopieren:'), url);
+          }
+        },
+      }, icon('copy'), tr(' Kopieren')),
+      ...extra,
+    ),
   );
 }
 
@@ -65,7 +69,7 @@ function linkRow(path, label, ...extra) {
  * compact: nur die beiden Adressen (Einstellungen der Kampagne); sonst mit QR-Code, Erklärung und „Neue Links“.
  * sync: hält „Zeigt gerade“ aktuell (Wechsel in einem anderen Tab oder auf einem anderen Gerät).
  */
-export function followLinks({ compact = false, sync = null } = {}) {
+export function followLinks({ compact = false, sync = null, hold = true } = {}) {
   const el = h('div');
   let info = null;
   let failed = false;
@@ -82,7 +86,7 @@ export function followLinks({ compact = false, sync = null } = {}) {
     }
     const qrButton = (page) => h('button.small', { class: qrFor === page ? 'active' : '', title: tr('QR-Code zum Öffnen auf einem Tablet oder Handy'), onclick: () => ((qrFor = qrFor === page ? null : page), render()) }, tr('QR-Code'));
     const renew = async () => {
-      if (!(await confirm2(tr('Neue „folgt mir“-Links erzeugen? Die bisherigen gelten dann sofort nicht mehr – Anzeigen, die sie nutzen, brauchen den neuen Link. Kiosk-Geräte, die dir folgen, übernehmen ihn von selbst.')))) return;
+      if (!(await confirm2(tr('Neue „folgt mir“-Links erzeugen? Die bisherigen gelten dann sofort nicht mehr – Anzeigen, die sie nutzen, brauchen den neuen Link. Kiosk-Geräte, die dir folgen, übernehmen ihn von selbst.'), { ok: tr('Neue Links erzeugen'), danger: true }))) return;
       try {
         info = await api('POST', '/api/follow/renew');
         subscribe();
@@ -94,9 +98,9 @@ export function followLinks({ compact = false, sync = null } = {}) {
     };
     fill(
       el,
-      h('p.small.muted', tr('Diese Links zeigen immer die Kampagne, die du gerade in der Spielleitung geöffnet hast – öffnest du eine andere, wechseln die Anzeigen mit. Ideal für fest eingerichtete Bildschirme.')),
+      h('p.small.muted', tr('Diese Links zeigen immer die Kampagne, die du gerade in der Spielleitung geöffnet hast – öffnest du eine andere, wechseln die Anzeigen mit. Ideal für fest eingerichtete Anzeigen.')),
       [
-        ['table', tr('Spieltisch (liegender TV)')],
+        ['table', tr('Spieltisch')],
         ['player', tr('Spieler-Display')],
       ].map(([page, label]) => [h('div.small', { style: { marginTop: '10px' } }, label), linkRow(path(page), tr('Öffnen'), qrButton(page))]),
       qrFor
@@ -109,8 +113,13 @@ export function followLinks({ compact = false, sync = null } = {}) {
       h(
         'div.small',
         { style: { marginTop: '8px' } },
-        info.state === 'ok' ? tr('Zeigt gerade: {campaign}', { campaign: info.campaign }) : tr('Zeigt gerade nichts – die Anzeigen warten, bis eine Kampagne geöffnet wird.'),
+        info.state === 'ok'
+          ? info.held
+            ? tr('Festgehalten bei: {name}', { name: info.campaign })
+            : tr('Zeigt gerade: {campaign}', { campaign: info.campaign })
+          : tr('Zeigt gerade nichts – die Anzeigen warten, bis eine Kampagne geöffnet wird.'),
       ),
+      hold ? holdRow() : null,
       h(
         'p.small.muted',
         info.open
@@ -120,6 +129,33 @@ export function followLinks({ compact = false, sync = null } = {}) {
       h('div.row', h('button.small', { onclick: renew, title: tr('Bisherige „folgt mir“-Links ungültig machen') }, icon('rotateRight'), tr(' Neue Links erzeugen'))),
     );
   };
+  // „Anzeigen festhalten“ (Frage 9): gilt für das Konto auf allen Geräten und für Kiosks, die ihm folgen
+  function holdRow() {
+    const sw = h('input', { type: 'checkbox', role: 'switch', checked: !!info.held });
+    sw.addEventListener('change', async () => {
+      sw.disabled = true;
+      try {
+        Object.assign(info, await setHold(sw.checked));
+        toast(info.held ? tr('Anzeigen festgehalten') : tr('Die Anzeigen folgen wieder der Kampagne, die du als Nächstes öffnest.'));
+      } catch (err) {
+        toast(err.message);
+      }
+      render();
+    });
+    return h(
+      'div.follow-hold',
+      h('label.inline', sw, h('b', tr('Anzeigen festhalten'))),
+      h('div.small.muted', tr('An: Die Anzeigen bleiben bei der Kampagne, die sie gerade zeigen – auch wenn du eine andere öffnest. Gilt auf allen deinen Geräten und für Kiosks, die dir folgen. Umschalten auch im Menü „Anzeigen“ oben.')),
+    );
+  }
+  // Festhalten auf einem anderen Gerät umgeschaltet (Server meldet „follow-state“ an alle Seiten des Kontos)
+  const onState = (f) => {
+    if (!el.isConnected) return sync.socket.off('follow-state', onState);
+    if (!info) return;
+    Object.assign(info, f);
+    render();
+  };
+  sync?.socket?.on?.('follow-state', onState);
   // „Zeigt gerade“ live: der Socket dieser Seite meldet sich wie eine Anzeige für Wechsel an
   const onTarget = (r) => {
     if (!el.isConnected) return sync.socket.off('follow-target', onTarget);
@@ -145,14 +181,18 @@ export function followLinks({ compact = false, sync = null } = {}) {
   return el;
 }
 
+/** Kleiner Link „Einrichten …“ in die Einstellungen (in der Kampagne als Blatt, man bleibt hier). */
+const setupLink = (label, section, sub, title) => h('button.small.screens-setup', { type: 'button', title: title || '', onclick: () => openSettings(section, { sub }) }, icon('settings'), ` ${label}`);
+
 /**
- * @param {{ sync: import('./sync.js').Sync, cid: string, getLayout: () => string, setLayout: (l: string) => void, centerTv: () => void }} ctx
+ * @param {{ sync: import('./sync.js').Sync, cid: string, centerTv: () => void }} ctx
  */
-export function createScreensView({ sync, cid, getLayout, setLayout, centerTv }) {
+export function createScreensView({ sync, cid, centerTv }) {
   const S = () => sync.state;
   const el = h('div.scroll', { style: { width: '100%' } });
+  // Kiosk-Geräte zum Bedienen (was sie zeigen, neu laden) – Einrichten unter Einstellungen › Anzeigen & Geräte
   const kioskAdmin = createKioskAdmin(sync, cid);
-  const wledCard = createWledCard(sync);
+  const mood = createMoodSelect(sync); // LED-Stimmung (nur sichtbar, wenn LED-Streifen eingerichtet sind)
   const text = h('textarea', { rows: 5, placeholder: tr('Vorlesetext, Inschrift, Brief … (Markdown)') });
   bindInput(text, () => S().display.player.text, (v) => sync.set(['display', 'player', 'text'], v), { debounceMs: 300 });
 
@@ -169,21 +209,19 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
     const p = st.display.player;
     const presence = sync.presence || {};
     const mapOptions = (sel) => [h('option', { value: '' }, tr('– keine –')), ...byOrder(st.maps).map((m) => h('option', { value: m.id, selected: m.id === sel }, m.name))];
-    const layoutSel = h('select', ...Object.entries(LAYOUTS).map(([v, l]) => h('option', { value: v, selected: v === getLayout() }, l)));
-    layoutSel.addEventListener('change', () => setLayout(layoutSel.value));
 
     el.replaceChildren(
       h(
         'div.page',
-        h('h2', icon('monitor'), tr(' Bildschirme')),
-        h('p.muted', tr('Hier steuerst du, was auf dem Spieltisch und dem Spieler-Display zu sehen ist. Beim Spielen geht das auch direkt über die Leiste unten auf der Karte.')),
+        h('div.row.screens-head', h('h2.grow', icon('monitor'), tr(' Anzeigen')), setupLink(tr('Einrichten …'), 'displays', null, tr('Spieltisch-Maße, Kiosk-Geräte, LED-Streifen und Updates in den Einstellungen'))),
+        h('p.muted', tr('Hier bedienst du, was Spieltisch und Spieler-Display zeigen. Beim Spielen geht das auch direkt über die Leiste unten auf der Karte. Eingerichtet wird unter Einstellungen.')),
 
         h(
           'div.screens',
           h(
             'div.card',
-            h('h3.row', statusDot(presence.table > 0), tr('Spieltisch (liegender TV)')),
-            h('div.small.muted', presence.table > 0 ? tr('verbunden · zeigt: {tableSummary}', { tableSummary: tableSummary(st) }) : tr('nicht verbunden – Adresse unten im Browser des TVs öffnen')),
+            h('h3.row', statusDot(presence.table > 0), tr('Spieltisch')),
+            h('div.small.muted', presence.table > 0 ? tr('verbunden · zeigt: {tableSummary}', { tableSummary: tableSummary(st) }) : tr('nicht verbunden – Adresse unten im Browser am Spieltisch öffnen')),
             h('label', tr('Karte auf dem Tisch')),
             h('select', {
               onchange: (e) => {
@@ -198,19 +236,6 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
               h('button', { class: t.fit ? 'active' : '', onclick: () => sync.set(['display', 'table', 'fit'], !t.fit) }, t.fit ? [icon('check'), tr(' Ganze Karte')] : tr('Ganze Karte zeigen')),
               h('button', { onclick: centerTv }, icon('crosshair'), tr(' Auf meine Ansicht zentrieren')),
             ),
-            // Verdunkeln: Pausenbildschirm mit Sprüchen oder eigener Nachricht statt schwarzem Bild
-            h(
-              'div.row',
-              { style: { marginTop: '8px', gap: '6px' } },
-              h('label.inline', h('input', { type: 'checkbox', checked: t.pauseScreen !== false, onchange: (e) => sync.set(['display', 'table', 'pauseScreen'], e.target.checked) }), tr('Beim Verdunkeln Pausenbildschirm zeigen')),
-              h('input', {
-                value: t.pauseText || '',
-                placeholder: tr('Eigene Nachricht – leer = wechselnde Sprüche'),
-                style: { flex: 1, minWidth: '180px' },
-                title: tr('Erscheint auf dem verdunkelten Tisch, z.B. „5 Minuten Pause – Pizza ist da!“'),
-                onchange: (e) => sync.set(['display', 'table', 'pauseText'], e.target.value.trim()),
-              }),
-            ),
             h(
               'div.row',
               { style: { marginTop: '10px' } },
@@ -219,24 +244,12 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
               h('button.small', { disabled: t.fit, onclick: () => sync.set(['display', 'table', 'zoom'], 1), title: tr('Maßstabsgetreu: 1 Feld = 1 Zoll') }, '1:1'),
             ),
             (t.zoom || 1) !== 1 && !t.fit ? h('div.small', { style: { color: '#e0a030' } }, tr('Achtung: Bei Zoom ≠ 1:1 sind die Felder nicht 1″ groß.')) : null,
-            // Darstellung: flüssig (60 Bilder/s, Nebel folgt dem Pinsel) oder sparsam für schwache Geräte (Pi Zero)
+            link(`/table.html?c=${cid}`, tr('Spieltisch öffnen')),
             h(
-              'div.row',
-              { style: { marginTop: '10px' } },
-              h('span.small.muted', tr('Darstellung')),
-              h(
-                'select',
-                {
-                  title: tr('Automatisch: Kiosk-Geräte je nach Hardware (Pi Zero sparsam), alle anderen Anzeigen flüssig'),
-                  onchange: (e) => sync.set(['display', 'table', 'perf'], e.target.value === 'auto' ? null : e.target.value),
-                },
-                ['auto', 'high', 'low'].map((v) =>
-                  h('option', { value: v, selected: (t.perf || 'auto') === v }, { auto: tr('Automatisch'), high: tr('Flüssig'), low: tr('Sparsam (schwache Geräte)') }[v]),
-                ),
-              ),
+              'div.row.screens-setup-row',
+              setupLink(tr('Pausenbildschirm …'), 'campaign', 'displays'),
+              setupLink(tr('Spieltisch-Maße …'), 'displays', 'table'),
             ),
-            link(`/table.html?c=${cid}`, tr('Tischanzeige öffnen')),
-            h('div.row', { style: { marginTop: '8px' } }, h('a.btn.small', { href: '/settings.html', target: '_blank' }, icon('settings'), tr(' TV-Kalibrierung (Größe, Auflösung, Drehung)'))),
           ),
 
           h(
@@ -261,18 +274,21 @@ export function createScreensView({ sync, cid, getLayout, setLayout, centerTv })
 
           h(
             'div.card',
-            h('h3', tr('Dieses Gerät')),
-            h('label', tr('Aufteilung beim Spielen')),
-            layoutSel,
+            h('h3', tr('Weitere Geräte der Spielleitung')),
             h('p.small.muted', tr('Mit „Begleit-Instanz“ nutzt du ein zweites Gerät (z.B. Tablet neben dem Laptop) für Initiative und Notizen – alles bleibt synchron.')),
             link(`/dm.html?c=${cid}`, tr('Spielleitung auf weiterem Gerät öffnen')),
             link(`/dm.html?c=${cid}&layout=panel`, tr('Reine DM-Anzeige (nur Panel) öffnen')),
+            h('div.row.screens-setup-row', setupLink(tr('Aufteilung dieses Geräts …'), 'device', 'play')),
           ),
         ),
-        h('h3.section-title', icon('monitor'), tr(' Kiosk-Geräte (z.B. Raspberry Pi am Tisch)')),
+        h('div.row.screens-head', h('h3.section-title.grow', icon('monitor'), tr(' Kiosk-Geräte (z.B. Raspberry Pi am Tisch)')), setupLink(tr('Einrichten …'), 'displays', 'devices', tr('Geräte einrichten: Name, Monitor, Darstellung, Netz und WLAN, Updates'))),
         kioskAdmin.el,
-        h('h3.section-title', icon('bulb'), tr(' LED-Beleuchtung')),
-        wledCard,
+        h(
+          'div.card.screens-led',
+          h('div.row', h('h3.grow', { style: { margin: 0 } }, icon('bulb'), tr(' LED-Streifen')), setupLink(tr('Einrichten …'), 'displays', 'led', tr('LED-Streifen (WLED) einrichten und testen'))),
+          h('div.row', { style: { marginTop: '8px' } }, mood),
+          h('p.small.muted', tr('Stimmung der LEDs am Tisch – auch beim Spielen in der Leiste unter der Karte. Ohne eingerichtete Streifen erscheint hier keine Auswahl.')),
+        ),
       ),
     );
     text.value = S().display.player.text || '';

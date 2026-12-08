@@ -1,6 +1,6 @@
 // Abenteuer der Kampagne: auswählen (dann zeigen Sessions, Karten, Handouts, Lore und Kreaturen nur, was dazugehört),
 // anlegen, umbenennen, beschreiben, löschen.
-import { h, fill, uid, byOrder, bindInput, prompt2 } from './util.js';
+import { h, fill, uid, byOrder, bindInput, prompt2, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
 import { SCOPED, inAdventure } from '../../shared/scope.js';
@@ -9,19 +9,22 @@ export function createAdventuresView({ sync, go, current, setAdventure }) {
   const S = () => sync.state;
 
   const add = async () => {
-    const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(S().adventures).length + 1 }));
+    const name = await prompt2(tr('Name des Abenteuers'), tr('Abenteuer {x}', { x: Object.keys(S().adventures).length + 1 }), { ok: tr('Anlegen') });
     if (!name) return;
     const id = uid();
     sync.set(['adventures', id], { id, name, order: Date.now(), notes: '' });
     setAdventure(id);
-    go('sessions');
+    go('adventure');
   };
 
   /** Abenteuer löschen: seine Sessions mit; Karten, Bilder usw. bleiben in der Kampagne (Mediathek). */
-  const remove = (a) => {
+  const remove = async (a) => {
+    const n = Object.values(S().sessions).filter((s) => s.adventureId === a.id).length;
+    if (!(await confirm2(tr('Abenteuer „{name}“ samt {n} Sessions löschen? Karten, Bilder, Lore und Kreaturen bleiben in der Mediathek bzw. Kampagne.', { name: a.name, n }), { ok: tr('Löschen'), danger: true }))) return;
+    // Stand nach der Rückfrage (inzwischen kann ein anderes Gerät etwas geändert haben)
     const st = S();
+    if (!st.adventures[a.id]) return;
     const sessions = Object.values(st.sessions).filter((s) => s.adventureId === a.id);
-    if (!confirm(tr('Abenteuer „{name}“ samt {n} Sessions löschen? Karten, Bilder, Lore und Kreaturen bleiben in der Mediathek bzw. Kampagne.', { name: a.name, n: sessions.length }))) return;
     const ops = sessions.map((s) => ({ t: 'del', p: ['sessions', s.id] }));
     for (const coll of SCOPED) {
       for (const x of Object.values(st[coll] || {})) {
@@ -46,12 +49,22 @@ export function createAdventuresView({ sync, go, current, setAdventure }) {
       return h(
         'div.card.adv-card',
         { class: on ? 'current' : '' },
+        // Titel (mit „aktuell“) und Knöpfe als Gruppen: am Handy rutschen die Knöpfe gemeinsam in eine eigene Zeile,
+        // statt den Titel auf drei Zeilen zu quetschen
         h(
-          'div.row',
-          h('h3.grow', { style: { margin: 0 } }, icon('flag'), ` ${a.name}`),
-          on ? h('span.chip', { style: { borderColor: 'var(--accent)', color: 'var(--accent)' } }, tr('aktuell')) : h('button.primary', { onclick: () => (setAdventure(a.id), go('sessions')) }, icon('check'), tr(' Auswählen')),
-          h('button.small', { title: tr('Umbenennen'), onclick: async () => { const name = await prompt2(tr('Abenteuer umbenennen'), a.name); if (name) sync.merge(['adventures', a.id], { name }); } }, icon('edit')),
-          h('button.small', { title: tr('Löschen'), onclick: () => remove(a) }, icon('trash')),
+          'div.adv-head',
+          h(
+            'div.adv-title',
+            h('h3', { style: { margin: 0 } }, icon('flag'), ` ${a.name}`),
+            // Öffnen auch für das aktuelle Abenteuer (früher nur „aktuell“ ohne Knopf – eine Sackgasse)
+            on ? h('span.chip', { style: { borderColor: 'var(--accent)', color: 'var(--accent)' } }, tr('aktuell')) : null,
+          ),
+          h(
+            'div.adv-actions',
+            h(on ? 'button' : 'button.primary', { title: tr('Übersicht des Abenteuers öffnen: Sessions, Karten, Handouts, Lore, Kreaturen'), onclick: () => (setAdventure(a.id), go('adventure')) }, icon('chevronRight'), tr(' Öffnen')),
+            h('button.small', { title: tr('Umbenennen'), onclick: async () => { const name = await prompt2(tr('Abenteuer umbenennen'), a.name, { ok: tr('Umbenennen') }); if (name) sync.merge(['adventures', a.id], { name }); } }, icon('edit')),
+            h('button.small', { title: tr('Löschen'), onclick: () => remove(a) }, icon('trash')),
+          ),
         ),
         h('div.small.muted', tr('{s} Sessions · {m} Karten · {a} Handouts & Bilder · {l} Lore · {c} Kreaturen', { s: sessions, m: n('maps'), a: n('assets'), l: n('lore'), c: n('creatures') })),
         notes,

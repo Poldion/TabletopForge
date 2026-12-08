@@ -1,15 +1,16 @@
 // Kartenbauer: Editor. Gelände malen, Räume aufziehen, Wände/Türen/Fenster setzen, Gegenstände platzieren und
 // Flächen automatisch mit Bäumen, Büschen oder Felsen füllen. Die Szene liegt als eigene Datei je Karte auf dem
 // Server; „Karte übernehmen“ backt daraus das Kartenbild, das Spieltisch und Spieler-Display wie jede Karte zeigen.
-import { h, fill, api, toast, uid, uploadFiles, debounce, prompt2 } from './util.js';
+import { h, fill, api, toast, uid, uploadFiles, debounce, prompt2, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { CELL, newScene, thin, roomAt, inRoom, buildingOutline, nearestWall, wallSegments, roomZones, isTimberWall, roomThick, wallThick, hasThick, massPolys, openingDepth, inMass, scatter, scatterHouses, cutStreets, inRects, UPPER_LISTS, LOWER_LISTS, ringAround, ringOutsides, shapeBox, wallArc, bendFor, wallEndDir, wallPoints, wallLine, wallDist, moatStrokes, hashStr, inPoly, fieldDir, moveShape, simplify, autoLight, blockWalls, roomBox, roomMid, roomShape, roomRoofed, hullGeom, hullDims, hullAnchor, hullPlace, hullOutRot, polyDist, edgeNearest, edgeAt, SHIP_TYPES, HULL_BOWS, HULL_STERNS, endTowerR } from './mb-geom.js';
+import { CELL, newScene, thin, roomAt, inRoom, buildingOutline, autoMapKind, nearestWall, wallSegments, roomZones, isTimberWall, roomThick, wallThick, hasThick, massPolys, openingDepth, inMass, scatter, scatterHouses, cutStreets, inRects, UPPER_LISTS, LOWER_LISTS, ringAround, ringOutsides, shapeBox, wallArc, bendFor, wallEndDir, wallPoints, wallLine, wallDist, moatStrokes, hashStr, inPoly, fieldDir, moveShape, simplify, autoLight, blockWalls, roomBox, roomMid, roomShape, roomRoofed, hullGeom, hullDims, hullAnchor, hullPlace, hullOutRot, polyDist, edgeNearest, edgeAt, SHIP_TYPES, HULL_BOWS, HULL_STERNS, endTowerR } from './mb-geom.js';
 import { BIOMES, CATALOG, CATEGORIES, biomeOf, previewUrl, variantsOf, sprite, moduleOpenings, MODULES } from './mb-assets.js';
 import { SceneRenderer, sceneSize, FLOORS, floorSwatch } from './mb-render.js';
 import { tableCells } from '/shared/calibration.js';
 import { sealDoor, zoneAt, drawLabel, labelAt, labelBox } from './doors.js';
-import { takeTemplate, takeWish, askWish, askGenerate, generateScene, downloadScene, uploadScene } from './mb-templates.js';
+import { loadBannerFont, bannerFontReady } from './gen/region-font.js';
+import { takeTemplate, takeWish, askWish, askGenerate, generateScene, downloadScene, uploadScene, builderReturn } from './mb-templates.js';
 import { genAlias } from './gen/index.js';
 import { mastV, mastInfo } from './gen/ship-dims.js';
 import { planToScene, themeFromPlan } from './mb-plan.js';
@@ -20,6 +21,7 @@ import { floorLabel } from './floors.js';
 import { THEMES, PLACE, furnish } from './mb-themes.js';
 import { regionPlayData, regionOps, placeFromObject } from './region-play.js';
 import { placeControls } from './places-ui.js';
+import { infoTip, keyForOverlay } from './topbar.js';
 
 const HALF = CELL / 2;
 const snap = (v) => Math.round(v / HALF) * HALF;
@@ -39,7 +41,7 @@ const BORDER_LABEL = { none: tr('Kein Rand'), hedge: tr('Hecke'), stone: tr('Fel
 /** Maßstab: auf Übersichtskarten sind Bäume, Büsche und Felsen entsprechend kleiner. */
 const SCALES = { battle: 1, overview: 0.32 };
 const FLOOR_LABEL = { wood: tr('Dielen'), woodDark: tr('Dielen dunkel'), woodLight: tr('Dielen hell'), stone: tr('Steinplatten'), cobble: tr('Kopfstein'), earth: tr('Erde') };
-const THEME_LABEL = { tavern: tr('Schankraum'), kitchen: tr('Küche'), bedroom: tr('Schlafkammer'), storage: tr('Lager'), smithy: tr('Schmiede'), library: tr('Bibliothek'), chapel: tr('Kapelle'), barracks: tr('Wachstube'), crypt: tr('Gruft'), cell: tr('Kerkerzelle') };
+const THEME_LABEL = { tavern: tr('Schankraum'), kitchen: tr('Küche'), bedroom: tr('Schlafkammer'), storage: tr('Lagerraum'), smithy: tr('Schmiede'), library: tr('Bibliothek'), chapel: tr('Kapelle'), barracks: tr('Wachstube'), crypt: tr('Gruft'), cell: tr('Kerkerzelle') };
 /** Schiffsarten, Bug- und Heckformen (SHIP_TYPES, HULL_BOWS, HULL_STERNS in mb-geom.js). */
 const SHIP_LABEL = { boat: tr('Ruderboot'), barge: tr('Flusskahn'), longship: tr('Langschiff'), cog: tr('Kogge'), caravel: tr('Karavelle'), carrack: tr('Karacke'), galleon: tr('Galeone'), galley: tr('Galeere'), airship: tr('Luftschiff') };
 const BOW_LABEL = { pointed: tr('Spitz (Doppelender)'), cog: tr('Gerader Steven (Kogge)'), fine: tr('Schlank (Karavelle)'), bluff: tr('Völlig (Karacke)'), galleon: tr('Galeone'), full: tr('Stumpf (Linienschiff)'), ram: tr('Mit Sporn (Galeere)'), pram: tr('Eckig (Prahm)'), barge: tr('Flusskahn'), airship: tr('Luftschiff'), boat: tr('Boot') };
@@ -65,8 +67,17 @@ const TOOLS = [
 export function createBuilderView({ sync, cid, go, play }) {
   const S = () => sync.state;
 
-  return (mapId) => {
+  /**
+   * opts.auto(ok): ohne Anzeige arbeiten (Stegreif › Karte erzeugen beim Spielen) – die vorgemerkte Vorlage übernehmen,
+   * einrichten, gleich das Kartenbild übernehmen und danach auto(true|false) melden. Das Element wird dabei nie
+   * eingehängt; Tasten und Neuzeichnen greifen nur bei eingehängtem Element.
+   */
+  return (mapId, opts = {}) => {
     const el = h('div.mb');
+    if (opts.auto && (!mapId || !S().maps[mapId])) {
+      setTimeout(() => opts.auto(false));
+      return { el, refresh() {} };
+    }
     if (!mapId || !S().maps[mapId]) {
       setTimeout(() => go('maps'));
       return { el, refresh() {} };
@@ -88,6 +99,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     let hover = null; // Mausposition in Kartenkoordinaten
     let noSnap = false; // Alt gedrückt: Burgteile rasten nicht ein
     let baked = true; // entspricht das Kartenbild dem Stand der Szene?
+    let edited = false; // in dieser Sitzung im Kartenbauer etwas geändert (nicht nur geöffnet)?
     const opt = { terrain: 'water', r: TERRAIN.water.r, erase: false, lvl: 1, room: 'rect', open: false, ruin: false, timber: false, rail: false, shipType: 'caravel', shipSize: 'M', search: '', floor: 'wood', wall: 'wood', wallShape: 'straight', crop: 'mixed', fieldBorder: 'none', opening: 'door', obj: 'tableRound', rot: 0, vary: true, rotMode: 'off', flipRand: false, fill: 'trees', density: 1, fillShape: 'ellipse', labelSize: 'm', labelKind: 'place', thickRoom: 0, thickWall: 0 };
     // Setz-Optionen des Gegenstand-Werkzeugs: je Gerät gemerkt
     const PLACE = 'mb:place';
@@ -116,7 +128,8 @@ export function createBuilderView({ sync, cid, go, play }) {
     const side = h('div.mb-side');
     const toolbar = h('div.mb-tools');
     // Statuszeile darf die Knöpfe nicht in die nächste Zeile drängen
-    const status = h('span.small.muted', { style: { width: '130px', flex: 'none', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } });
+    // (180 px: „Kartenbild übernommen“ und „Kartenbild wird erzeugt …“ passen ganz hinein)
+    const status = h('span.small.muted.mb-status', { style: { width: '180px', flex: 'none', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } });
     const name = h('input', { value: S().maps[mapId].name, style: { width: '120px' }, title: tr('Name der Karte') });
     name.addEventListener('change', () => name.value.trim() && sync.set(['maps', mapId, 'name'], name.value.trim()));
     const cols = h('input', { type: 'number', min: 6, max: 80, style: { width: '62px' }, title: tr('Breite in Feldern') });
@@ -174,16 +187,21 @@ export function createBuilderView({ sync, cid, go, play }) {
     alive.addEventListener('change', () => {
       scene.still = alive.checked ? undefined : true;
       commit();
+      // dasselbe Feld wie in den Karteneinstellungen (map-settings.js): ausschalten wirkt auf den Anzeigen sofort,
+      // einschalten, sobald die Bewegung beim Übernehmen berechnet ist
+      sync.set(['maps', mapId, 'still'], !alive.checked);
     });
     // Tischrahmen: zeigt am Mauszeiger, wie viel der Karte der Spieltisch auf einmal zeigt (ein Feld = ein Zoll)
     let showTv = false;
     const tvBox = h('input', { type: 'checkbox' });
     tvBox.addEventListener('change', () => ((showTv = tvBox.checked), draw()));
     const bakeBtn = h('button.primary', { onclick: () => bake() }, icon('check'), tr(' Karte übernehmen'));
+    const backTo = builderReturn(mapId);
     el.append(
       h(
         'div.mb-top',
-        h('button.small', { onclick: () => leave(`maps/${mapId}`) }, icon('chevronLeft'), tr(' Karten')),
+        // Aus einer Szene heraus entstanden: zurück in die Session bzw. ins Spiel (mb-templates.js setBuilderReturn)
+        backTo ? h('button.small', { onclick: () => leave(backTo.route), title: backTo.label }, icon('chevronLeft'), ` ${backTo.label}`) : h('button.small', { onclick: () => leave(`maps/${mapId}`) }, icon('chevronLeft'), tr(' Karten')),
         name,
         h('span.chip', cols, '×', rows, tr('Felder')),
         grow,
@@ -193,7 +211,10 @@ export function createBuilderView({ sync, cid, go, play }) {
         redoBtn,
         h('button.small', { title: tr('Ganze Karte zeigen'), onclick: () => (fit(), draw()) }, icon('maximize')),
         h('label.inline.small', { title: tr('Auf starken Anzeigen wiegen sich die Bäume, das Wasser bewegt sich und Vögel ziehen vorbei. Schwache Geräte zeigen die Karte unbewegt.') }, alive, tr('Belebt')),
+        // (i): Erklärung zum Antippen (am Tablet gibt es kein Überfahren mit der Maus)
+        infoTip(tr('Auf starken Anzeigen wiegen sich die Bäume, das Wasser bewegt sich und Vögel ziehen vorbei. Schwache Geräte zeigen die Karte unbewegt.'), { label: tr('Belebt') }),
         h('label.inline.small', { title: tr('Zeigt am Mauszeiger einen Rahmen in der Größe des Spieltischs – so siehst du, was auf einmal aufs Bild passt. Auf Übersichtskarten zeigt der Tisch je nach Vergrößerung mehr.') }, tvBox, tr('Tisch')),
+        infoTip(tr('Zeigt am Mauszeiger einen Rahmen in der Größe des Spieltischs – so siehst du, was auf einmal aufs Bild passt. Auf Übersichtskarten zeigt der Tisch je nach Vergrößerung mehr.'), { label: tr('Tisch') }),
         h('span.grow'),
         status,
         h('button.small', { title: tr('Karte übernehmen und im Spiel öffnen'), onclick: async () => (await bake()) && play({ mapId }) }, icon('play'), tr(' Spielen')),
@@ -224,6 +245,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     }
     function touched() {
       baked = false;
+      edited = true;
       status.textContent = tr('Wird gespeichert …');
       save();
       undoBtn.disabled = hIndex <= 0;
@@ -530,7 +552,9 @@ export function createBuilderView({ sync, cid, go, play }) {
         }
       }
       // Namen: stehen nicht im Kartenbild, das Spiel schreibt sie darüber (und kann sie verbergen)
-      for (const l of scene.labels || []) drawLabel(c, l, { dm: true });
+      for (const l of scene.labels || []) drawLabel(c, l, { dm: true, style: root.style });
+      // Spruchbänder: nach dem Laden ihrer Schrift einmal neu zeichnen
+      if (!bannerFontReady() && (scene.labels || []).some((l) => l.font === 'banner')) loadBannerFont().then(draw);
       // Auswahl (einzeln oder mehrere)
       for (const one of multi.length ? multi : sel ? [sel] : []) {
         const it = find(one);
@@ -1424,6 +1448,8 @@ export function createBuilderView({ sync, cid, go, play }) {
     const onKey = (e) => {
       if (!el.isConnected) return window.removeEventListener('keydown', onKey), window.removeEventListener('keyup', onKeyUp);
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      // Offenes Einstellungen-Blatt, Menü oder Dialog: die Taste gilt dort, nicht dem Bauplan dahinter
+      if (keyForOverlay(e)) return;
       if (e.code === 'Space') {
         spaceDown = true;
         e.preventDefault();
@@ -1679,7 +1705,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         };
       }
       if (tool === 'label') {
-        prompt2(tr('Name auf der Karte'), '').then((text) => {
+        prompt2(tr('Name auf der Karte'), '', { ok: tr('Beschriften') }).then((text) => {
           if (!text) return;
           const id = uid();
           scene.labels.push({ id, x: Math.round(x), y: Math.round(y), text, size: opt.labelSize, kind: opt.labelKind });
@@ -2014,7 +2040,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     }
     /** Einen Raum nach einer Beschreibung von der KI einrichten lassen. */
     async function aiFurnish(room) {
-      const wish = await prompt2(tr('Was ist das für ein Raum? (z. B. „Alchemistenlabor nach einer Explosion“)'), room.themeName || '');
+      const wish = await prompt2(tr('Was ist das für ein Raum? (z. B. „Alchemistenlabor nach einer Explosion“)'), room.themeName || '', { ok: tr('Raum einrichten') });
       if (!wish) return;
       await withAi(tr('Die KI richtet den Raum ein …'), async ({ aiFurniture }) => {
         const size = room.k === 'circle' ? [Math.round((2 * room.r) / CELL), Math.round((2 * room.r) / CELL)] : [Math.round(room.w / CELL), Math.round(room.h / CELL)];
@@ -2456,13 +2482,13 @@ export function createBuilderView({ sync, cid, go, play }) {
           const many = h('input', { type: 'checkbox', checked: !!opt.multiSel });
           many.addEventListener('change', () => (opt.multiSel = many.checked));
           out.push(
-            h('div.row', { style: { flexWrap: 'wrap', gap: '6px', marginBottom: '6px' } }, h('label.inline.small', { title: tr('Jeder Klick nimmt ein Stück zur Auswahl dazu – für Geräte ohne Umschalt-Taste') }, many, tr('Mehrfach')), h('button.small', { title: tr('Aus der Zwischenablage einfügen (Strg+V)'), onclick: paste }, icon('clipboard'), tr(' Einfügen'))),
+            h('div.row', { style: { flexWrap: 'wrap', gap: '6px', marginBottom: '6px' } }, h('label.inline.small', { title: tr('Jeder Klick nimmt ein Stück zur Auswahl dazu – für Geräte ohne Umschalt-Taste') }, many, tr('Mehrfach')), infoTip(tr('Jeder Klick nimmt ein Stück zur Auswahl dazu – für Geräte ohne Umschalt-Taste')), h('button.small', { title: tr('Aus der Zwischenablage einfügen (Strg+V)'), onclick: paste }, icon('clipboard'), tr(' Einfügen'))),
           );
           out.push(
             h('div.row', { style: { flexWrap: 'wrap', gap: '6px', marginBottom: '10px' } },
-              h('button.small', { title: tr('Die Szene als Datei sichern – zum Aufbewahren oder für eine andere Kampagne'), onclick: () => downloadScene(root, S().maps[mapId]?.name) }, icon('download'), tr(' Szene sichern')),
+              h('button.small', { title: tr('Den Bauplan als Datei sichern – zum Aufbewahren oder für eine andere Kampagne'), onclick: () => downloadScene(root, S().maps[mapId]?.name) }, icon('download'), tr(' Bauplan sichern')),
               h('button.small', {
-                title: tr('Eine gesicherte Szene laden – sie ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig)'),
+                title: tr('Einen gesicherten Bauplan laden – er ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig)'),
                 onclick: async () => {
                   try {
                     const loaded = await uploadScene();
@@ -2479,7 +2505,7 @@ export function createBuilderView({ sync, cid, go, play }) {
                     toast(err.message, 4000);
                   }
                 },
-              }, icon('upload'), tr(' Szene laden')),
+              }, icon('upload'), tr(' Bauplan laden')),
               !floor ? h('button.small', { title: tr('Reisekarte, Stadt, Dorf, Stadtviertel, Burg, Turm, Taverne, Schiff, Dungeon, Gruft, Höhle, Ruine oder Begegnung im Freien aus wenigen Eckdaten erzeugen – nach Regeln echter Vorbilder und guter Spielkarten. Ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig); erneut erzeugen ergibt eine andere Variante.'), onclick: () => generateMap() }, icon('home'), tr(' Karte erzeugen …')) : null,
               ai.text && !floor ? h('button.small', { title: tr('Beschreibe, was die Karte zeigen soll – das Sprachmodell entwirft Räume, Einrichtung und Gelände. Der Entwurf ersetzt den Inhalt dieser Karte (mit Strg+Z rückgängig).'), onclick: () => aiMap() }, icon('sparkles'), tr(' Karte mit KI entwerfen …')) : null,
             ),
@@ -2665,7 +2691,7 @@ export function createBuilderView({ sync, cid, go, play }) {
           def.lasso ? null : size,
           choice([[false, tr('Malen')], [true, tr('Radieren')]], () => opt.erase, (v) => (opt.erase = v)),
           hint(opt.terrain === 'field' ? tr('Feld: Umriss mit gedrückter Maus oder dem Finger frei umfahren – beim Loslassen schließt er sich. Die Fläche wird zu Ackerstreifen (Gewann) mit Furchen und weichem Rand; die Streifen laufen längs der Form. Angeklickt lassen sich Feldart, Richtung, Streifenbreite und Rand ändern. Radieren entfernt ein Feld.') : opt.terrain === 'ground' ? tr('Untergrund legt eine andere Bodenart über die Fläche, die weich in die Umgebung übergeht: Waldboden, Geröll, zerbrochene Bodenplatten einer Ruine, Morast, Laub, Asche oder Schnee. „Düster“ dunkelt alles darin ab, auch Bäume und Gegenstände. Radieren nimmt jede Bodenart weg.') : opt.terrain === 'cave' ? tr('Höhlenboden: In den Umgebungen „Dungeon“ und „Höhle“ ist die Karte massiver Fels – hiermit malst du Gänge und Kavernen hinein. Die Felswand hält Licht auf. Anderswo entsteht eine Senke.') : opt.terrain === 'high' ? tr('Erhöhungen werden zu Felsplateaus mit Kante und Schatten. Stufe 2 und 3 legen Terrassen darauf.') : opt.terrain === 'road' ? tr('Straßen und Plätze sind gepflastert, mit sauberem Rand – für Städte und Burghöfe. Mit großem Pinsel entsteht ein Platz. Häuser aus dem Füllbereich halten Abstand.') : opt.terrain === 'path' ? tr('Wege sind schmale Trampelpfade mit ausgefranstem Rand; „Erde“ ergibt weiche, festgetretene Flächen.') : tr('Mit gedrückter Maustaste malen. Alt radiert.')),
-          scene[def.key].length ? h('button.small', { onclick: () => confirm(tr('Alles von „{label}“ entfernen?', { label: def.label })) && ((scene[def.key] = []), commit(), renderSide()) }, icon('trash'), tr(' {label} leeren', { label: def.label })) : null,
+          scene[def.key].length ? h('button.small', { onclick: async () => (await confirm2(tr('Alles von „{label}“ entfernen?', { label: def.label }), { ok: tr('Entfernen'), danger: true })) && ((scene[def.key] = []), commit(), renderSide()) }, icon('trash'), tr(' {label} leeren', { label: def.label })) : null,
         );
       } else if (tool === 'room') {
         const open = h('input', { type: 'checkbox', checked: opt.open });
@@ -2727,11 +2753,11 @@ export function createBuilderView({ sync, cid, go, play }) {
           title(tr('Gegenstand setzen')),
           hint(tr('Auswählen und auf die Karte klicken. R dreht vor dem Setzen.')),
           SHIP_SNAP.has(CATALOG[opt.obj]?.snap) ? hint(tr('Schiffs-Baukasten: Masten, Luken, Gangspill und Pumpen rasten auf der Mittellinie des nächsten Rumpfs ein, Kanonen, Drehbassen und Wanten an der Reling (nach außen gedreht), Bugspriet und Galionsfigur am Bug, Ruder und Hecklaterne am Heck, Leitern an der Kante von Back und Achterdeck. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : CATALOG[opt.obj]?.snap ? hint(tr('Burg-Baukasten: Türme und Bastionen rasten auf Mauerenden ein und ersetzen dort den Standardturm, Torhaus und Pforte setzen sich mittig in die Mauer und öffnen sie, Schalenturm, Pechnase und Treppe sitzen an der richtigen Mauerseite, Zugbrücke und Barbakane vor einem Tor. Burggebäude lehnen innen an der Mauer und reihen sich bündig aneinander. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : null,
-          h('label.inline.small', { title: tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.') }, vary, tr('Ausführung nach jedem Setzen wechseln')),
+          h('div.row', { style: { gap: '4px', flexWrap: 'nowrap' } }, h('label.inline.small', { title: tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.') }, vary, tr('Ausführung nach jedem Setzen wechseln')), infoTip(tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.'))),
           variants,
           h('div.small.muted', tr('Drehung beim Setzen')),
           choice([['off', tr('Fest')], ['slight', tr('Leicht schief')], ['quarter', tr('In 90°-Schritten')], ['free', tr('Beliebig')]], () => opt.rotMode, (v) => ((opt.rotMode = v), savePlace(), nextGhost())),
-          h('label.inline.small', { title: tr('Jedes zweite Stück wird gespiegelt gesetzt (nicht bei Dächern und Türmen)') }, flipR, tr('Zufällig spiegeln')),
+          h('div.row', { style: { gap: '4px', flexWrap: 'nowrap' } }, h('label.inline.small', { title: tr('Jedes zweite Stück wird gespiegelt gesetzt (nicht bei Dächern und Türmen)') }, flipR, tr('Zufällig spiegeln')), infoTip(tr('Jedes zweite Stück wird gespiegelt gesetzt (nicht bei Dächern und Türmen)'))),
           search,
           list,
         );
@@ -2981,7 +3007,8 @@ export function createBuilderView({ sync, cid, go, play }) {
             windows.push([Math.round(o.x + nx * (24 + k(sg)) * sg), Math.round(o.y + ny * (24 + k(sg)) * sg), Math.round(o.a * 1000) / 1000, Math.round(o.w), side[0] || side[1]]);
           }
           // Namen: ob die Spieler sie sehen, bleibt über das erneute Übernehmen hinweg erhalten
-          const labels = Object.fromEntries((sc.labels || []).filter((l) => l.text).map((l) => [l.id, { id: l.id, x: l.x, y: l.y, text: l.text, size: l.size || 'm', kind: l.kind || 'place', rot: l.rot || 0, ...(l.tone ? { tone: l.tone } : {}), shown: map.labels?.[l.id]?.shown !== false }]));
+          // Bemalte Reisekarte: die Namen tragen den Stil, damit das Spiel sie ebenso schreibt (drawLabel)
+          const labels = Object.fromEntries((sc.labels || []).filter((l) => l.text).map((l) => [l.id, { id: l.id, x: l.x, y: l.y, text: l.text, size: l.size || 'm', kind: l.kind || 'place', rot: l.rot || 0, ...(l.tone ? { tone: l.tone } : {}), ...(typeof l.nat === 'boolean' ? { nat: l.nat } : {}), ...(l.font ? { font: l.font } : {}), ...(root.style === 'illustrated' ? { style: 'illustrated' } : {}), shown: map.labels?.[l.id]?.shown !== false }]));
           return { lights, walls, zones, doors, windows, labels };
     }
     /**
@@ -3075,9 +3102,13 @@ export function createBuilderView({ sync, cid, go, play }) {
         const upper = await bakeFloors(map, W, H, want, lighting || map.lighting);
         // Regionalkarte: Sechseckraster in Meilen, Gelände fürs Reisewerkzeug, Orte (region-play.js); sonst null
         const region = await regionPlayData(root, map);
+        // Kartenart passend zum Maßstab (Regionalkarte → Reise-/Weltkarte, Übersicht → Ortskarte), solange nicht von Hand geändert
+        const kind = autoMapKind(map, root.scale, !map.assetId);
+        // Belebt: zuletzt gewählter Wert (Kartenbauer oder Karteneinstellungen); die Bewegung nur für belebte Karten berechnen
+        const still = typeof map.still === 'boolean' ? map.still : !!root.still;
         sync.do([
           lighting && { t: 'set', p: ['maps', mapId, 'lighting'], v: lighting },
-          { t: 'merge', p: ['maps', mapId], v: { assetId: asset.id, width: W, height: H, built: true, doors, labels, zones, walls, windows, anim: root.still ? null : renderer.animData(root), lights } },
+          { t: 'merge', p: ['maps', mapId], v: { assetId: asset.id, width: W, height: H, built: true, doors, labels, zones, walls, windows, anim: still ? null : renderer.animData(root), still, lights, ...(kind || {}) } },
           // Übersichtskarten zeigen beim ersten Übernehmen kein Raster – es stört auf Stadt- und Landkarten
           { t: 'merge', p: ['maps', mapId, 'grid'], v: { size: CELL, offsetX: 0, offsetY: 0, cols: 0, rows: 0, ...(!map.assetId && root.scale === 'overview' ? { show: false } : {}) } },
           ...regionOps(mapId, map, region),
@@ -3098,7 +3129,13 @@ export function createBuilderView({ sync, cid, go, play }) {
       }
     }
     async function leave(route) {
-      if (!baked && confirm(tr('Die Karte wurde geändert. Kartenbild jetzt übernehmen?'))) await bake();
+      // Wie bisher: „Nicht übernehmen“ (auch Esc) verlässt den Kartenbauer ohne neues Kartenbild. Gefragt wird nur, wenn
+      // es etwas zu übernehmen gibt: nach echten Änderungen – oder wenn die Karte noch gar kein Kartenbild hat (sonst
+      // bliebe der Spieltisch mit ihr schwarz).
+      const map = S().maps[mapId];
+      if (!baked && map && !map.assetId) {
+        if (await confirm2(tr('Die Karte hat noch kein Kartenbild. Ohne Kartenbild bleibt der Spieltisch mit ihr schwarz. Jetzt übernehmen?'), { ok: tr('Übernehmen'), cancel: tr('Ohne Kartenbild verlassen') })) await bake();
+      } else if (!baked && edited && (await confirm2(tr('Die Karte wurde geändert. Kartenbild jetzt übernehmen?'), { ok: tr('Übernehmen'), cancel: tr('Nicht übernehmen') }))) await bake();
       go(route);
     }
 
@@ -3119,6 +3156,9 @@ export function createBuilderView({ sync, cid, go, play }) {
       }
       // fehlende Listen älterer Stände ergänzen, Obergeschoss anbinden
       link();
+      // „Belebt“ lässt sich auch in den Karteneinstellungen umstellen (map.still) – dann gilt das auch hier
+      const stillSet = S().maps[mapId]?.still;
+      if (typeof stillSet === 'boolean') root.still = stillSet ? true : undefined;
       // erzeugte Szenen (Generatoren) bringen leere Füllbereiche und einzurichtende Räume mit: jetzt füllen
       if (fresh && (root._furnish || root.fills.some((f) => !root.objects.some((o) => o.fill === f.id)))) {
         syncTop();
@@ -3132,6 +3172,8 @@ export function createBuilderView({ sync, cid, go, play }) {
       undoBtn.disabled = redoBtn.disabled = true;
       syncTop();
       setTool('select');
+      // Ohne Anzeige: gleich übernehmen (bake speichert die Szene vorher) und melden – kein Einpassen, kein Zeichnen
+      if (opts.auto) return opts.auto(await bake());
       await new Promise((r) => requestAnimationFrame(r));
       fit();
       status.textContent = '';

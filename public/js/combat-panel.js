@@ -1,12 +1,13 @@
 // Panel „Kampf“: Initiative mit Regelunterstützung (Züge, Schaden, Zustände, Konzentration, Todesrettungswürfe,
 // Aktionen aus dem Statblock würfeln). Die Regeln stecken in combat.js / rules5e.js.
-import { h, toast } from './util.js';
+import { h, toast, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import * as C from './combat.js';
 import { tokenSelection } from './selection.js';
 import { CONDITIONS, DAMAGE_TYPES, ABILITY_NAMES, conditionRules, parseActions, roll, d20, fmtMod, saveBonuses, d, autoFailsSave } from './rules5e.js';
 import { tr } from './i18n.js';
 import { t } from './i18n.js';
+import { openSettings } from './settings-center.js';
 
 const KIND_LABEL = { pc: tr('Spieler'), npc: tr('NSC'), enemy: tr('Gegner') };
 const DURATIONS = [
@@ -78,7 +79,8 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     ...Object.entries(e.conditions || {}).map(([k, c]) =>
       h('span.cm-chip', { style: { background: CONDITIONS[k]?.color }, title: `${CONDITIONS[k]?.name}${c.rounds ? tr(' – noch {rounds} Rd.', { rounds: c.rounds }) : ''}\n${conditionRules(k, c.level).join('\n')}` }, CONDITIONS[k]?.short + (c.level ? c.level : '')),
     ),
-    e.concentration ? h('span.cm-chip.conc', { title: tr('Konzentration: {concentration}', { concentration: e.concentration }) }, 'K') : null,
+    // Kürzel: erster Buchstabe von „Konzentration“ in der Sprache der Ansicht (deutsch K, englisch C)
+    e.concentration ? h('span.cm-chip.conc', { title: tr('Konzentration: {concentration}', { concentration: e.concentration }) }, tr('Konzentration').charAt(0)) : null,
     e.reactionUsed ? h('span.cm-chip.used', { title: tr('Reaktion verbraucht') }, 'R') : null,
   ];
 
@@ -88,7 +90,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     const btn = (label, outcome, cls = '') => h(`button.small${cls}`, { onclick: () => act((tx) => C.resolvePrompt(tx, p.id, outcome)) }, label);
     return h(
       'div.cm-prompt',
-      h('div', p.text),
+      h('div', C.logText(p)),
       h(
         'div.row',
         { style: { marginTop: '6px', gap: '4px' } },
@@ -109,8 +111,10 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
   const rollAttack = (e, a) => {
     const r = d20(a.toHit);
     const crit = r.nat === 20;
-    const text = tr('{name} – {name2}: Angriff W20 {nat} {mod} = {total}{x}', { name: e.name, name2: a.name, nat: r.nat, mod: fmtMod(a.toHit), total: r.total, x: crit ? tr(' – KRITISCH!') : r.nat === 1 ? tr(' – Patzer') : '' });
-    sync.push(['initiative', 'log'], { at: Date.now(), round: S().initiative.round, text });
+    // Protokoll: als Meldung gespeichert, damit jede Ansicht es in ihrer Sprache zeigt (combat.js, msg)
+    const entry = C.logEntry(S().initiative.round, C.msg('{name} – {name2}: Angriff W20 {nat} {mod} = {total}{x}', { name: e.name, name2: a.name, nat: r.nat, mod: fmtMod(a.toHit), total: r.total, x: crit ? C.msg(' – KRITISCH!') : r.nat === 1 ? C.msg(' – Patzer') : '' }));
+    const { text } = entry;
+    sync.push(['initiative', 'log'], entry);
     lastRoll = { text, attack: r.total, nat: r.nat, crit, action: a, from: e.id };
     content.run();
   };
@@ -123,10 +127,11 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
       if (!r) continue;
       total += r.total;
       type ||= dmg.type;
-      parts.push(`${r.total} ${dmg.type ? DAMAGE_TYPES[dmg.type].name : ''} ${r.text}`.trim());
+      parts.push(C.msgList([r.total, dmg.type && DAMAGE_TYPES[dmg.type] ? { dmg: dmg.type } : '', r.text]));
     }
-    const text = tr('{name} – {name2}: {total} Schaden{x} = {join}', { name: e.name, name2: a.name, total, x: crit ? tr(' (kritisch)') : '', join: parts.join(' + ') });
-    sync.push(['initiative', 'log'], { at: Date.now(), round: S().initiative.round, text });
+    const entry = C.logEntry(S().initiative.round, C.msg('{name} – {name2}: {total} Schaden{x} = {join}', { name: e.name, name2: a.name, total, x: crit ? C.msg(' (kritisch)') : '', join: C.msgList(parts, ' + ') }));
+    const { text } = entry;
+    sync.push(['initiative', 'log'], entry);
     const attack = lastRoll?.action === a && lastRoll?.attack != null ? { attack: lastRoll.attack, nat: lastRoll.nat } : {};
     lastRoll = { text, damage: total, type, parts: a.damage.length > 1 ? a.damage : null, from: e.id, action: a, ...attack };
     content.run();
@@ -167,7 +172,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     nat?.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Enter' || !nat.value) return;
       const n = Number(nat.value);
-      sync.push(['initiative', 'log'], { at: Date.now(), round: S().initiative.round, text: tr('{name} – {name2} gegen {x}: W20 {n} {mod} = {x2}{x3}', { name: e.name, name2: a.name, x: t?.name || '?', n, mod: fmtMod(a.toHit), x2: n + a.toHit, x3: n === 20 ? tr(' – KRITISCH') : n === 1 ? tr(' – Patzer') : '' }) });
+      sync.push(['initiative', 'log'], C.logEntry(S().initiative.round, C.msg('{name} – {name2} gegen {x}: W20 {n} {mod} = {x2}{x3}', { name: e.name, name2: a.name, x: t?.name || '?', n, mod: fmtMod(a.toHit), x2: n + a.toHit, x3: n === 20 ? C.msg(' – KRITISCH') : n === 1 ? C.msg(' – Patzer') : '' })));
       if (dmg) dmg.focus();
     });
     const apply = (half = false) => {
@@ -176,7 +181,8 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
       const amount = half ? Math.floor(v / 2) : v;
       targetId = t.id;
       act((tx) => {
-        C.log(tx, `${e.name} – ${a.name}: ${amount} Schaden an ${t.name}${half ? ' (halb)' : ''}`);
+        const v = { name: e.name, action: a.name, amount, target: t.name };
+        C.log(tx, half ? C.msg('{name} – {action}: {amount} Schaden an {target} (halb)', v) : C.msg('{name} – {action}: {amount} Schaden an {target}', v));
         C.damage(tx, t.id, amount, a.damage[0]?.type || null, { crit });
       });
     };
@@ -318,8 +324,9 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
                 onclick: () => {
                   const auto = autoFailsSave(e.conditions, k);
                   const r = d20(b);
-                  const text = tr('{name}: {x}-Rettungswurf {x2}', { name: e.name, x: ABILITY_NAMES[k], x2: auto ? tr('scheitert automatisch (Zustand)') : `W20 ${r.nat} ${fmtMod(b)} = ${r.total}` });
-                  sync.push(['initiative', 'log'], { at: Date.now(), round: st.initiative.round, text });
+                  const entry = C.logEntry(st.initiative.round, C.msg('{name}: {x}-Rettungswurf {x2}', { name: e.name, x: { ab: k }, x2: auto ? C.msg('scheitert automatisch (Zustand)') : C.msg('W20 {nat} {mod} = {total}', { nat: r.nat, mod: fmtMod(b), total: r.total }) }));
+                  const { text } = entry;
+                  sync.push(['initiative', 'log'], entry);
                   lastRoll = { text, from: e.id };
                   content.run();
                 },
@@ -412,7 +419,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
         : null,
       h('div.section-title.small', tr('Konzentration')),
       e.concentration
-        ? h('div.row', h('span.grow', `„${e.concentration}“`), h('button.small', { onclick: () => act((tx) => C.setConcentration(tx, e.id, null)) }, tr('Beenden')))
+        ? h('div.row', h('span.grow', tr('„{name}“', { name: e.concentration })), h('button.small', { onclick: () => act((tx) => C.setConcentration(tx, e.id, null)) }, tr('Beenden')))
         : h('div.row', { style: { gap: '4px' } }, conc, h('button.small', { onclick: () => conc.value.trim() && act((tx) => C.setConcentration(tx, e.id, conc.value.trim())) }, tr('Beginnen'))),
       h(
         'div.row.small',
@@ -537,48 +544,32 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     );
   };
 
-  const rollEnemies = () => {
-    const ops = C.entries(S())
-      .filter((e) => e.kind !== 'pc')
-      .map((e) => ({ t: 'set', p: ['initiative', 'entries', e.id, 'init'], v: d(20) + (e.mod || 0) }));
-    sync.do(ops);
-    content.run();
-  };
+  const rollEnemies = () => act((tx) => C.rollEnemyInitiative(tx), { quiet: true });
 
   const addSection = () => [
     h('div.cm-add', name, ini, hpNew, acNew, h('button', { onclick: addPc, title: tr('Spieler hinzufügen') }, icon('plus'))),
     h('div.row', { style: { marginTop: '8px', gap: '4px' } }, h('button.small', { onclick: addMapTokens }, icon('token'), tr(' Tokens der Karte'))),
   ];
 
-  const settingsSection = (st) => {
-    const opts = st.display?.combat || {};
-    const setOpt = (k, v) => sync.set(['display', 'combat'], { hpPlayers: 'bloodied', bloodied: 0.25, conditionsPlayers: false, ...opts, [k]: v });
+  /**
+   * Kurzzeile: was Spieler im Kampf sehen und wer für die Gegner würfelt. Eingestellt wird unter Einstellungen ›
+   * Kampagne › Regeln & Kampf (öffnet sich als Blatt über dem Spiel, Schließen führt hierher zurück).
+   */
+  const settingsLine = (st) => {
+    const o = { hpPlayers: 'bloodied', bloodied: 0.25, conditionsPlayers: false, ...(st.display?.combat || {}) };
+    const hp = o.hpPlayers === 'bloodied' ? tr('Blutend ab {pct} %', { pct: Math.round((o.bloodied ?? 0.25) * 100) }) : PLAYER_HP_MODES[o.hpPlayers] || PLAYER_HP_MODES.bloodied;
+    const text = [hp, o.conditionsPlayers ? tr('Zustände sichtbar') : tr('Zustände verborgen'), (o.dice || 'table') === 'table' ? tr('Würfel am Tisch') : tr('Würfel digital')].join(' · ');
     return h(
-      'div.row',
-      { style: { gap: '6px' } },
-      h('select', { onchange: (ev) => setOpt('hpPlayers', ev.target.value) }, ...Object.entries(PLAYER_HP_MODES).map(([k, l]) => h('option', { value: k, selected: (opts.hpPlayers || 'bloodied') === k }, l))),
-      h('select', { title: tr('Ab wann ein Token als „blutend“ gilt'), onchange: (ev) => setOpt('bloodied', Number(ev.target.value)) }, ...[[0.25, tr('Blutend ab 25 %')], [0.5, tr('Blutend ab 50 %')]].map(([v, l]) => h('option', { value: v, selected: (opts.bloodied ?? 0.25) === v }, l))),
-      h('label.inline', h('input', { type: 'checkbox', checked: !!opts.conditionsPlayers, onchange: (ev) => setOpt('conditionsPlayers', ev.target.checked) }), tr('Zustände zeigen')),
+      'div.row.cm-settings-line',
+      h('span.small.muted.grow', text),
+      h('button.small', { title: tr('Anzeige für Spieler und Würfel – Einstellungen › Kampagne › Regeln & Kampf'), onclick: () => openSettings('campaign', { sub: 'rules' }) }, icon('settings'), tr(' Einstellen …')),
     );
   };
 
   const logSection = (cs) => [
     h('div.section-title', { style: { cursor: 'pointer' }, onclick: () => ((showLog = !showLog), content.run()) }, icon(showLog ? 'chevronDown' : 'chevronRight'), tr(' Protokoll')),
-    showLog ? h('div.cm-log', (cs.log || []).slice(-40).reverse().map((l) => h('div', h('span.muted', `R${l.round} `), l.text))) : null,
+    showLog ? h('div.cm-log', (cs.log || []).slice(-40).reverse().map((l) => h('div', h('span.muted', `R${l.round} `), C.logText(l)))) : null,
   ];
-
-  /** Umschalter: echte Würfel am Tisch oder digital würfeln. */
-  const diceToggle = (st) => {
-    const opts = st.display?.combat || {};
-    const cur = opts.dice || 'table';
-    const set = (v) => sync.set(['display', 'combat'], { hpPlayers: 'bloodied', bloodied: 0.25, conditionsPlayers: false, ...opts, dice: v });
-    return h(
-      'div.seg.small',
-      { title: tr('Wer würfelt für die Gegner?') },
-      h('button.small', { class: cur === 'table' ? 'active' : '', onclick: () => set('table') }, icon('d20'), tr(' am Tisch')),
-      h('button.small', { class: cur === 'digital' ? 'active' : '', onclick: () => set('digital') }, tr('digital')),
-    );
-  };
 
   const content = live(() => {
     const st = S();
@@ -591,7 +582,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     if (!cs.started) {
       const missing = list.filter((e) => e.init == null && e.kind === 'pc');
       return [
-        h('div.row', h('h3.grow', tr('Kampf vorbereiten')), diceToggle(st)),
+        h('h3', tr('Kampf vorbereiten')),
         list.length
           ? [
               h('p.small.muted', tr('Initiative eintragen – Enter springt zum Nächsten. Gegner ohne Zahl würfelt der Manager beim Start.')),
@@ -608,9 +599,9 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
           : h('p.small.muted', tr('Noch niemand im Kampf. Spieler unten eintragen und die Tokens der Karte hinzufügen – Monster aus der Kartei bringen ihren Statblock mit.')),
         h('div.section-title', tr('Hinzufügen')),
         addSection(),
-        list.length ? h('div.row', { style: { marginTop: '8px' } }, h('button.small.danger', { onclick: () => confirm(tr('Kampf leeren? Alle Teilnehmer werden entfernt.')) && (sync.set(['initiative'], C.emptyCombat()), (selectedId = null), (lastRoll = null)) }, tr('Leeren'))) : null,
+        list.length ? h('div.row', { style: { marginTop: '8px' } }, h('button.small.danger', { onclick: async () => (await confirm2(tr('Kampf leeren? Alle Teilnehmer werden entfernt.'), { ok: tr('Leeren'), danger: true })) && (sync.set(['initiative'], C.emptyCombat()), (selectedId = null), (lastRoll = null)) }, tr('Leeren'))) : null,
         h('div.section-title', tr('Anzeige für Spieler')),
-        settingsSection(st),
+        settingsLine(st),
       ];
     }
 
@@ -635,13 +626,12 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
       showMore
         ? [
             addSection(),
-            h('div.row', { style: { marginTop: '10px', gap: '6px' } }, h('span.small.muted', tr('Würfel für Gegner')), diceToggle(st)),
-            h('div', { style: { marginTop: '10px' } }, settingsSection(st)),
+            h('div', { style: { marginTop: '10px' } }, settingsLine(st)),
             h(
               'div.row',
               { style: { marginTop: '10px', gap: '4px' } },
               h('button.small', { onclick: () => act((tx) => C.endCombat(tx)) }, tr('Kampf beenden')),
-              h('button.small.danger', { onclick: () => confirm(tr('Kampf leeren? Alle Teilnehmer und das Protokoll werden entfernt.')) && (sync.set(['initiative'], C.emptyCombat()), (selectedId = null), (lastRoll = null)) }, tr('Leeren')),
+              h('button.small.danger', { onclick: async () => (await confirm2(tr('Kampf leeren? Alle Teilnehmer und das Protokoll werden entfernt.'), { ok: tr('Leeren'), danger: true })) && (sync.set(['initiative'], C.emptyCombat()), (selectedId = null), (lastRoll = null)) }, tr('Leeren')),
             ),
             logSection(cs),
           ]

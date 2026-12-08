@@ -3,6 +3,8 @@ import { h, param, api, goToLogin, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { FUN_FACTS, PAUSE_QUOTES } from './funfacts.js';
 import { tr } from './i18n.js';
+import { getRender } from './device-prefs.js';
+import { renderFromQuery, resolveRender } from '../../shared/devices.js';
 
 /** Zieladresse für eine Kiosk-Zuweisung oder null, wenn noch nichts zugewiesen ist. */
 export function kioskTargetUrl(kioskId, info) {
@@ -15,6 +17,54 @@ export function kioskTargetUrl(kioskId, info) {
   if (!info?.display?.campaignId) return null;
   return `/${page}?c=${encodeURIComponent(info.display.campaignId)}${device}`;
 }
+
+// --- Einrichtung dieses Anzeigegeräts -------------------------------------------------------------------------------
+// Kiosk (?kiosk=…): Monitordaten, Hardware-Profil, Hitzeschutz und Darstellung aus /api/kiosks/<id>/display.
+// Freigegebene Anzeige (angemeldetes Gerät): Darstellung und Monitordaten aus /api/devices/me. Sonst (Person, offener
+// Betrieb) nichts – dann gilt, was unter Einstellungen › Dieses Gerät für diesen Browser eingestellt ist.
+
+/** Stand einer Kiosk-Zuweisung, bei dessen Änderung die Anzeige neu lädt (Neuladen-Befehl, Monitordaten, Darstellung). */
+const kioskStamp = (info) => `${info.reloadToken}|${JSON.stringify(info.calibration)}|${JSON.stringify(info.render ?? null)}`;
+// Stand, mit dem die Seite gestartet ist (loadDeviceSetup) – sonst ginge eine Änderung kurz nach dem Laden verloren
+let kioskBaseline = null;
+
+/** { kind: 'kiosk'|'device'|null, calibration, hardware, hot, render } – nie ein Fehler (Server weg: nichts). */
+export async function loadDeviceSetup() {
+  const none = { kind: null, calibration: null, hardware: null, hot: false, render: null };
+  const kiosk = param('kiosk');
+  if (kiosk) {
+    try {
+      const res = await fetch(`/api/kiosks/${encodeURIComponent(kiosk)}/display`, { cache: 'no-store' });
+      if (res.ok) {
+        const info = await res.json();
+        kioskBaseline = kioskStamp(info);
+        return { kind: 'kiosk', calibration: info.calibration || null, hardware: info.performance || null, hot: !!info.hot, render: info.render || null };
+      }
+    } catch {
+      return none; // Server nicht erreichbar – Spieltisch-Maße und Vorgaben
+    }
+  }
+  try {
+    // fetch statt api(): ohne Anmeldung (401) nicht zur Anmeldeseite springen – die Seite selbst regelt das
+    const res = await fetch('/api/devices/me', { cache: 'no-store' });
+    const d = res.ok ? await res.json() : null;
+    if (d?.id) return { kind: 'device', calibration: d.calibration || null, hardware: null, hot: false, render: d.render || null };
+  } catch {
+    /* nicht erreichbar */
+  }
+  return none;
+}
+
+/**
+ * Wirksame Darstellung dieser Anzeige (shared/devices.js): Adresse › Gerät (Server) › dieser Browser › Kampagne (nur
+ * Spieltisch, älterer Wert) › Hardware des Kiosks › Vorgabe. page: 'table' | 'player'.
+ */
+export function displayRender(setup, { page = 'table', campaignPerf = null } = {}) {
+  return resolveRender({ url: renderFromQuery(param), device: setup?.render, browser: getRender(), campaign: campaignPerf, hardware: setup?.hardware, page, kiosk: !!param('kiosk') });
+}
+
+/** Neu laden, wenn ein Admin Darstellung oder Monitordaten dieser freigegebenen Anzeige ändert (oder „Neu laden“). */
+export const reloadOnDeviceChange = (socket) => socket?.on?.('device-reload', () => location.reload());
 
 // --- „Folgt mir“ --------------------------------------------------------------------------------------------------
 // Mit ?follow=<Kennung> statt ?c=<Kampagne> zeigt die Anzeige die Kampagne, die das Konto hinter dem Link gerade in der
@@ -53,13 +103,14 @@ function waitForCampaign(token, first) {
   const paint = (r) =>
     show(
       tr('Warte auf die Spielleitung …'),
-      !r ? tr('Server nicht erreichbar – neuer Versuch …') : r.state === 'unknown' ? tr('Dieser Link gilt nicht mehr – den aktuellen gibt es in der Spielleitung unter „Bildschirme“.') : r.account ? tr('folgt {name}', { name: r.account }) : '',
+      !r ? tr('Server nicht erreichbar – neuer Versuch …') : r.state === 'unknown' ? tr('Dieser Link gilt nicht mehr – den aktuellen gibt es unter Einstellungen › Mein Konto oder „Anzeigen“ der Kampagne.') : r.account ? tr('folgt {name}', { name: r.account }) : '',
     );
   if (kioskRelink(first)) return;
   paint(first);
   const check = (r) => (r?.campaignId ? location.reload() : kioskRelink(r) || paint(r));
   // eslint-disable-next-line no-undef
   const socket = io({ transports: ['websocket', 'polling'] });
+  reloadOnDeviceChange(socket);
   socket.on('connect', () => socket.emit('follow', token, check));
   socket.on('follow-target', check);
   socket.on('connect_error', (err) => err?.message === 'unauthorized' && goToLogin());
@@ -92,6 +143,7 @@ function waitingScreen() {
  * Spielleitung eine andere Kampagne öffnet; wird die gezeigte gelöscht, wartet die Anzeige auf die nächste.
  */
 export async function connectDisplay(sync) {
+  reloadOnDeviceChange(sync.socket);
   const token = param('follow');
   if (!token) return sync.connect();
   const check = (r) => r && r.campaignId !== sync.campaignId && !kioskRelink(r) && location.reload();
@@ -127,9 +179,9 @@ function watchKiosk() {
       const info = await res.json();
       // Für die Seite selbst (z.B. Hitzeschutz der Tischanzeige)
       window.dispatchEvent(new CustomEvent('kiosk-info', { detail: info }));
-      // Neu laden bei geänderter Zuweisung, Neuladen-Befehl oder geänderten Monitordaten
-      const stamp = `${info.reloadToken}|${JSON.stringify(info.calibration)}`;
-      if (token === null) token = stamp;
+      // Neu laden bei geänderter Zuweisung, Neuladen-Befehl, geänderten Monitordaten oder geänderter Darstellung
+      const stamp = kioskStamp(info);
+      if (token === null) token = kioskBaseline ?? stamp;
       const target = kioskTargetUrl(kioskId, info);
       if (target !== here || stamp !== token) location.replace(`/kiosk.html?id=${encodeURIComponent(kioskId)}`);
     } catch {
