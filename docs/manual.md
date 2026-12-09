@@ -981,7 +981,11 @@ the services or the campaign with the same name); linked characters remember the
 empty – then every campaign picks its own vault, and a campaign without one says so. If no character in the vault
 carries the chosen campaign (e.g. one vault per group with uploaded character sheets and no campaign assignment), the
 picker offers the vault's characters without a campaign. Uploaded sheets appear without the file suffix
-(“Mira_Charakterbogen_komplett” → “Mira”); the link to the original file opens it through the server. The token is stored in `data/basalt.json` and never reaches the
+(“Mira_Charakterbogen_komplett” → “Mira”); the link to the original file opens it through the server.
+Character sheets from BasaltNotes (0.33 and later, template with sections such as “Kampfwerte”) also provide **armor
+class, hit points (maximum) and passive Perception** – when taking characters over from BasaltNotes and via “Use
+details”; values the sheet does not state clearly stay empty. Background, alignment and status of the sheet appear above
+the note's text. The token is stored in `data/basalt.json` and never reaches the
 interface; images are passed through the server. As with the AI services, the token only applies to the stored
 address: after changing the address, enter it again.
 

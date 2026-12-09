@@ -1002,7 +1002,11 @@ aus den Diensten bzw. die gleichnamige Kampagne); verknüpfte Charaktere merken 
 leer bleiben – dann wählt jede Kampagne ihren Vault selbst, und eine Kampagne ohne Auswahl weist darauf hin. Trägt kein
 Charakter des Vaults die gewählte Kampagne (z. B. ein Vault je Gruppe mit hochgeladenen Charakterbögen ohne
 Kampagnen-Zuordnung), bietet die Auswahl die Charaktere des Vaults ohne Kampagne an. Hochgeladene Bögen erscheinen
-ohne Dateizusatz („Mira_Charakterbogen_komplett“ → „Mira“); der Link zur Originaldatei öffnet sie über den Server. Das Token liegt in `data/basalt.json` und erreicht
+ohne Dateizusatz („Mira_Charakterbogen_komplett“ → „Mira“); der Link zur Originaldatei öffnet sie über den Server.
+Charakter-Steckbriefe von BasaltNotes (ab 0.33, Vorlage mit Abschnitten wie „Kampfwerte“) liefern zusätzlich
+**Rüstungsklasse, Trefferpunkte (Maximum) und passive Wahrnehmung** – beim Übernehmen aus BasaltNotes und über
+„Angaben übernehmen“; Werte, die nicht eindeutig im Steckbrief stehen, bleiben leer. Hintergrund, Gesinnung und Status
+des Steckbriefs stehen über dem Text der Notiz. Das Token liegt in `data/basalt.json` und erreicht
 die Oberfläche nie; Bilder laufen über den Server. Wie bei den KI-Diensten gilt das Token nur für die gespeicherte
 Adresse: Nach einer Adressänderung muss es neu eingegeben werden.
 

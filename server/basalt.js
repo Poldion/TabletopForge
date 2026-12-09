@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './store.js';
 import { cleanUrl } from './ai.js';
+import { characterStats } from './basalt-sheet.js';
 
 const FILE = path.join(DATA_DIR, 'basalt.json');
 // vault: Standard-Vault für Kampagnen ohne eigenen; leer = kein Standard (jede Kampagne wählt ihren Vault selbst)
@@ -191,7 +192,8 @@ export async function note(id, v) {
     html = '';
   }
   html = proxyAttachments(html, v);
-  return { id: n.id, title: n.title, frontmatter: props(n.frontmatter), html, images: embeddedImages(n.body), url: `${base()}/${vault(v)}/note/${n.id}` };
+  // stats: Kampfwerte eines Charakter-Steckbriefs (RK, TP, passive Wahrnehmung), soweit eindeutig erkennbar
+  return { id: n.id, title: n.title, frontmatter: props(n.frontmatter), html, images: embeddedImages(n.body), stats: characterStats(n.body), url: `${base()}/${vault(v)}/note/${n.id}` };
 }
 
 /** Ausschnitt als Fließtext: ohne Markdown-Zeichen und Kommentare (auch abgeschnittene), <mark> bleibt. */

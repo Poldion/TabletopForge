@@ -17,8 +17,12 @@ const fromBasalt = (c) => {
   const out = { name: basaltCharName(c), basaltId: c.id, basaltVault: c.vault || null };
   for (const k of ['player', 'class', 'race']) if (fm[k]) out[k] = String(fm[k]);
   if (Number(fm.level) > 0) out.level = Math.min(20, Number(fm.level));
+  // Kampfwerte aus dem Steckbrief (BasaltNotes ab 0.33, Abschnitt „Kampfwerte“) – nur, was dort eindeutig steht
+  for (const k of ['ac', 'hp', 'passive']) if (Number(c.stats?.[k]) > 0) out[k] = Number(c.stats[k]);
   return out;
 };
+/** Felder, die „Angaben übernehmen“ aus der Notiz abgleicht. */
+const BASALT_FIELDS = ['name', 'player', 'class', 'race', 'level', 'ac', 'hp', 'passive'];
 
 export function createPartyView({ sync, cid, go }) {
   const S = () => sync.state;
@@ -27,6 +31,16 @@ export function createPartyView({ sync, cid, go }) {
   const patch = (id, v) => setMembers(members().map((m) => (m.id === id ? { ...m, ...v } : m)));
   const portraitOf = (m) => (m?.portraitAssetId && S().assets[m.portraitAssetId] ? fileUrl(cid, S().assets[m.portraitAssetId]) : '');
   const summary = (m) => [m.race, m.class, tr('Stufe {level}', { level: m.level || 1 })].filter(Boolean).join(' · ');
+
+  /** Charakter aus der Auswahl samt Kampfwerten (die stehen nur in der Notiz selbst, nicht in der Liste). */
+  const withStats = async (c) => {
+    try {
+      const n = await api('GET', `/api/basalt/notes/${encodeURIComponent(c.id)}?vault=${encodeURIComponent(c.vault || basaltVault(S()))}`);
+      return { ...c, stats: n.stats || {} };
+    } catch {
+      return c;
+    }
+  };
 
   return function view(selectedId) {
     const listBox = h('div.list');
@@ -90,17 +104,20 @@ export function createPartyView({ sync, cid, go }) {
         api('GET', `/api/basalt/notes/${encodeURIComponent(m.basaltId)}?vault=${encodeURIComponent(vault)}`)
           .then((n) => {
             const fm = n.frontmatter || {};
-            const wants = fromBasalt({ title: n.title, id: n.id, frontmatter: fm, vault });
-            const differs = ['name', 'player', 'class', 'race', 'level'].some((k) => wants[k] !== undefined && String(wants[k]) !== String(m[k] ?? ''));
+            const wants = fromBasalt({ title: n.title, id: n.id, frontmatter: fm, stats: n.stats, vault });
+            const differs = BASALT_FIELDS.some((k) => wants[k] !== undefined && String(wants[k]) !== String(m[k] ?? ''));
+            // Weitere Angaben des Steckbriefs, die Tabletop Forge nicht speichert
+            const extra = [fm.background && tr('Hintergrund: {x}', { x: fm.background }), fm.alignment && tr('Gesinnung: {x}', { x: fm.alignment }), fm.status && String(fm.status)].filter(Boolean);
             fill(
               box,
               h(
                 'div.row',
                 h('b.grow', icon('book'), ` ${n.title}`),
-                differs ? h('button.small', { title: tr('Name, Spieler:in, Volk, Klasse aus der Notiz übernehmen'), onclick: () => patch(m.id, wants) }, icon('download'), tr(' Angaben übernehmen')) : null,
+                differs ? h('button.small', { title: tr('Name, Spieler:in, Volk, Klasse, Stufe und Kampfwerte (RK, TP, passive Wahrnehmung) aus der Notiz übernehmen'), onclick: () => patch(m.id, wants) }, icon('download'), tr(' Angaben übernehmen')) : null,
                 h('a.btn.small', { href: n.url, target: '_blank', rel: 'noopener', title: tr('In BasaltNotes bearbeiten') }, icon('external'), tr(' In BasaltNotes öffnen')),
                 h('button.small', { title: tr('Verknüpfung lösen (die Notiz bleibt in BasaltNotes)'), onclick: async () => (await confirm2(tr('Verknüpfung mit „{title}“ lösen?', { title: n.title }), { ok: tr('Lösen') })) && patch(m.id, { basaltId: null, basaltVault: null }) }, icon('x')),
               ),
+              extra.length ? h('p.small.muted', { style: { margin: '4px 0' } }, extra.join(' · ')) : null,
               n.images?.length
                 ? h(
                     'div.row',
@@ -134,7 +151,7 @@ export function createPartyView({ sync, cid, go }) {
           basalt.enabled
             ? h('button.small', {
                 title: tr('Den Hintergrund aus der Charakter-Notiz in BasaltNotes anzeigen'),
-                onclick: () => pickBasaltCharacter(sync, { exclude: members().map((x) => x.basaltId).filter(Boolean), onPick: ([c]) => c && patch(m.id, fromBasalt(c)) }),
+                onclick: () => pickBasaltCharacter(sync, { exclude: members().map((x) => x.basaltId).filter(Boolean), onPick: async ([c]) => c && patch(m.id, fromBasalt(await withStats(c))) }),
               }, icon('book'), tr(' Mit BasaltNotes verknüpfen'))
             : null,
           aiTextButton(() => ({
@@ -231,9 +248,10 @@ export function createPartyView({ sync, cid, go }) {
                 pickBasaltCharacter(sync, {
                   multi: true,
                   exclude: members().map((x) => x.basaltId).filter(Boolean),
-                  onPick: (list) => {
+                  onPick: async (list) => {
                     const lvl = members().at(-1)?.level || 1;
-                    setMembers([...members(), ...list.map((c) => ({ id: uid(), level: lvl, ...fromBasalt(c) }))]);
+                    const full = await Promise.all(list.map(withStats));
+                    setMembers([...members(), ...full.map((c) => ({ id: uid(), level: lvl, ...fromBasalt(c) }))]);
                     toast(tr('{n} Charaktere übernommen', { n: list.length }));
                   },
                 }),

@@ -3,6 +3,15 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.64.3] – 2026-12-09
+
+### Added
+
+- **Character sheets from BasaltNotes 0.33+:** taking characters over from BasaltNotes (and “Use details”) now also
+  fills armor class, hit points (maximum) and passive Perception from the sheet's combat values, whatever table form
+  the sheet uses; unclear values stay empty. Background, alignment and status of the sheet are shown above the note.
+  Campaigns linked as `[[Campaign]]` (the new campaign property) work as before.
+
 ## [0.64.2] – 2026-12-09
 
 ### Added

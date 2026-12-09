@@ -3908,4 +3908,7 @@ export default {
   "Für diese Kampagne ist noch kein Vault gewählt.": "No vault has been chosen for this campaign yet.",
   "– Vault wählen –": "– choose a vault –",
   "Für diese Kampagne ist kein BasaltNotes-Vault gewählt (Einstellungen › Kampagne › BasaltNotes).": "No BasaltNotes vault has been chosen for this campaign (Settings › Campaign › BasaltNotes).",
+  "Name, Spieler:in, Volk, Klasse, Stufe und Kampfwerte (RK, TP, passive Wahrnehmung) aus der Notiz übernehmen": "Take over name, player, race, class, level and combat values (AC, HP, passive Perception) from the note",
+  "Hintergrund: {x}": "Background: {x}",
+  "Gesinnung: {x}": "Alignment: {x}",
 };
