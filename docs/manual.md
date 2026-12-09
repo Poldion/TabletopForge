@@ -977,7 +977,11 @@ difficulty of encounters and random encounters, HP and AC for combat.
 taken over from the BasaltNotes campaign or linked one by one. The background is then shown from the character note
 (links open BasaltNotes, editing happens there), images of the note can be used as a portrait. Each campaign chooses
 its vault and BasaltNotes campaign under Settings › Campaign › BasaltNotes (without a choice, the default vault from
-the services or the campaign with the same name); linked characters remember their vault. The token is stored in `data/basalt.json` and never reaches the
+the services or the campaign with the same name); linked characters remember their vault. The default vault may stay
+empty – then every campaign picks its own vault, and a campaign without one says so. If no character in the vault
+carries the chosen campaign (e.g. one vault per group with uploaded character sheets and no campaign assignment), the
+picker offers the vault's characters without a campaign. Uploaded sheets appear without the file suffix
+(“Mira_Charakterbogen_komplett” → “Mira”); the link to the original file opens it through the server. The token is stored in `data/basalt.json` and never reaches the
 interface; images are passed through the server. As with the AI services, the token only applies to the stored
 address: after changing the address, enter it again.
 

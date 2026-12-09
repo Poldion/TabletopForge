@@ -6,7 +6,7 @@ import { figureImages } from './components.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
 import { aiTextButton, aiImageButton, mergeText } from './ai.js';
-import { basalt, basaltHtml, basaltVault, pickBasaltCharacter, importBasaltImage } from './basalt.js';
+import { basalt, basaltHtml, basaltVault, pickBasaltCharacter, importBasaltImage, basaltCharName } from './basalt.js';
 import { ai } from './ai.js';
 import { openAiCreator } from './creature-ai.js';
 
@@ -14,7 +14,7 @@ import { openAiCreator } from './creature-ai.js';
 const fromBasalt = (c) => {
   const fm = c.frontmatter || {};
   // Vault mitmerken: die Verknüpfung bleibt gültig, auch wenn die Kampagne später einen anderen Vault nutzt
-  const out = { name: c.title, basaltId: c.id, basaltVault: c.vault || null };
+  const out = { name: basaltCharName(c), basaltId: c.id, basaltVault: c.vault || null };
   for (const k of ['player', 'class', 'race']) if (fm[k]) out[k] = String(fm[k]);
   if (Number(fm.level) > 0) out.level = Math.min(20, Number(fm.level));
   return out;

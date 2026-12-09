@@ -998,7 +998,11 @@ die Schwierigkeit von Begegnungen und Zufallsbegegnungen, TP und RK für den Kam
 sich aus der Basalt-Kampagne übernehmen oder einzeln verknüpfen. Der Hintergrund wird dann aus der Charakter-Notiz
 angezeigt (Links öffnen BasaltNotes, bearbeitet wird dort), Bilder der Notiz lassen sich als Porträt übernehmen. Vault
 und Basalt-Kampagne wählt jede Kampagne unter Einstellungen › Kampagne › BasaltNotes (ohne Auswahl der Standard-Vault
-aus den Diensten bzw. die gleichnamige Kampagne); verknüpfte Charaktere merken sich ihren Vault. Das Token liegt in `data/basalt.json` und erreicht
+aus den Diensten bzw. die gleichnamige Kampagne); verknüpfte Charaktere merken sich ihren Vault. Der Standard-Vault darf
+leer bleiben – dann wählt jede Kampagne ihren Vault selbst, und eine Kampagne ohne Auswahl weist darauf hin. Trägt kein
+Charakter des Vaults die gewählte Kampagne (z. B. ein Vault je Gruppe mit hochgeladenen Charakterbögen ohne
+Kampagnen-Zuordnung), bietet die Auswahl die Charaktere des Vaults ohne Kampagne an. Hochgeladene Bögen erscheinen
+ohne Dateizusatz („Mira_Charakterbogen_komplett“ → „Mira“); der Link zur Originaldatei öffnet sie über den Server. Das Token liegt in `data/basalt.json` und erreicht
 die Oberfläche nie; Bilder laufen über den Server. Wie bei den KI-Diensten gilt das Token nur für die gespeicherte
 Adresse: Nach einer Adressänderung muss es neu eingegeben werden.
 

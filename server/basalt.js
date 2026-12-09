@@ -7,7 +7,10 @@ import { DATA_DIR } from './store.js';
 import { cleanUrl } from './ai.js';
 
 const FILE = path.join(DATA_DIR, 'basalt.json');
-const EMPTY = { enabled: false, url: '', token: '', vault: 'dnd', rulesVault: '' };
+// vault: Standard-Vault für Kampagnen ohne eigenen; leer = kein Standard (jede Kampagne wählt ihren Vault selbst)
+const EMPTY = { enabled: false, url: '', token: '', vault: '', rulesVault: '' };
+const VAULT_ID = /^[\w.-]{1,80}$/;
+export const NO_VAULT = 'Für diese Kampagne ist kein BasaltNotes-Vault gewählt (Einstellungen › Kampagne › BasaltNotes).';
 
 let config = load();
 let features = null; // eingeschaltete Funktionen von BasaltNotes (siehe chatEnabled)
@@ -44,7 +47,7 @@ export function saveConfig(next = {}) {
     enabled: !!next.enabled,
     url,
     token: next.token === undefined ? (url === config.url ? config.token : '') : String(next.token || '').trim().replace(/^Bearer\s+/i, '').slice(0, 500),
-    vault: String(next.vault || 'dnd').trim().slice(0, 80) || 'dnd',
+    vault: VAULT_ID.test(String(next.vault ?? '').trim()) ? String(next.vault).trim() : '',
     rulesVault: next.rulesVault === undefined ? config.rulesVault : /^[\w.-]{1,80}$/.test(String(next.rulesVault).trim()) ? String(next.rulesVault).trim() : '',
   };
   features = null;
@@ -94,8 +97,13 @@ export async function chatEnabled() {
 }
 
 /** Vault einer Anfrage (je Kampagne wählbar); ohne Angabe der Standard-Vault aus den Einstellungen. */
-export const vaultId = (v) => (/^[\w.-]{1,80}$/.test(String(v || '')) ? String(v) : config.vault);
-const vault = (v) => encodeURIComponent(vaultId(v));
+export const vaultId = (v) => (VAULT_ID.test(String(v || '')) ? String(v) : config.vault || '');
+/** Vault für die Adresse; ohne eigenen und ohne Standard → Fehler mit Hinweis, wo man ihn wählt. */
+const vault = (v) => {
+  const id = vaultId(v);
+  if (!id) throw Object.assign(new Error(NO_VAULT), { noVault: true });
+  return encodeURIComponent(id);
+};
 const items = (j) => (Array.isArray(j) ? j : j.items || j.notes || j.data || j.results || []);
 
 /**
@@ -105,9 +113,12 @@ const items = (j) => (Array.isArray(j) ? j : j.items || j.notes || j.data || j.r
 export async function test({ url, token, vault: v } = {}) {
   const u = url ? cleanUrl(url, ['/api/v1']) : base();
   const opts = { url: u, token: token || (u === base() ? config.token : '') };
-  const j = await call(`/vaults/${encodeURIComponent(v || config.vault)}/campaigns`, opts);
-  // Vaults zur Auswahl des Regelwerks (darf fehlen, z.B. bei einem Token für nur einen Vault)
-  const vs = await call('/vaults', opts).catch(() => []);
+  // Ohne Standard-Vault nur die Verbindung (Vault-Liste) prüfen
+  const id = VAULT_ID.test(String(v ?? '').trim()) ? String(v).trim() : '';
+  const j = id ? await call(`/vaults/${encodeURIComponent(id)}/campaigns`, opts) : [];
+  // Vaults zur Auswahl (darf fehlen, z.B. bei einem Token für nur einen Vault)
+  // – ohne Standard-Vault ist sie die eigentliche Verbindungsprüfung, ein Fehler kommt dann durch
+  const vs = id ? await call('/vaults', opts).catch(() => []) : await call('/vaults', opts);
   return { campaigns: items(j).map((c) => c.title || c.name).filter(Boolean), vaults: items(vs).map((x) => x.id).filter(Boolean) };
 }
 
@@ -130,12 +141,31 @@ function props(fm) {
   }
 }
 
-/** Charaktere (Typ „character“) einer Kampagne mit ihren Eigenschaften (Spieler:in, Klasse, Volk …). */
+/** Charaktere ohne Kampagnen-Zuordnung, markiert (für Vaults, die je eine Kampagne enthalten). */
+export const unassignedCharacters = (all) => all.filter((c) => !c.frontmatter?.campaign).map((c) => ({ ...c, unassigned: true }));
+
+/**
+ * Charaktere (Typ „character“) einer Kampagne mit ihren Eigenschaften (Spieler:in, Klasse, Volk …). Gibt es keinen mit
+ * diesem Kampagnennamen, die Charaktere des Vaults ohne Kampagne – z.B. hochgeladene Charakterbögen in einem Vault, der
+ * nur eine Kampagne enthält und darum keine Kampagnen-Zuordnung braucht.
+ */
 export async function characters(campaign, v) {
-  const q = new URLSearchParams({ type: 'character', limit: '200' });
-  if (campaign) q.set('campaign', campaign);
-  return items(await call(`/vaults/${vault(v)}/notes?${q}`)).map((n) => ({ id: n.id, title: n.title, frontmatter: props(n.frontmatter) }));
+  const list = async (c) => {
+    const q = new URLSearchParams({ type: 'character', limit: '200' });
+    if (c) q.set('campaign', c);
+    return items(await call(`/vaults/${vault(v)}/notes?${q}`)).map((n) => ({ id: n.id, title: n.title, frontmatter: props(n.frontmatter) }));
+  };
+  const found = await list(campaign);
+  if (found.length || !campaign) return found;
+  return unassignedCharacters(await list(''));
 }
+
+/**
+ * Bilder und Links auf Anhänge (z.B. das Original-PDF eines hochgeladenen Charakterbogens) brauchen das Token und
+ * zeigen auf BasaltNotes → über unseren Server ausliefern.
+ */
+export const proxyAttachments = (html, v) =>
+  String(html || '').replace(/(<(?:img|a)\b[^>]*\s(?:src|href)=")([^"]*\/attachments\/)([^"?#]+)([^"]*")/gi, (_, a, _b, name) => `${a}/api/basalt/attachments/${name}?vault=${vault(v)}"`);
 
 /** Bilder, die eine Notiz einbettet (![[bild.png]] oder ![](…/attachments/bild.png)). */
 function embeddedImages(body) {
@@ -160,8 +190,7 @@ export async function note(id, v) {
   } catch {
     html = '';
   }
-  // Bilder aus den Anhängen brauchen das Token → über unseren Server ausliefern
-  html = html.replace(/(<img[^>]*\ssrc=")([^"]*\/attachments\/)([^"?]+)([^"]*")/gi, (_, a, _b, name) => `${a}/api/basalt/attachments/${name}?vault=${vault(v)}"`);
+  html = proxyAttachments(html, v);
   return { id: n.id, title: n.title, frontmatter: props(n.frontmatter), html, images: embeddedImages(n.body), url: `${base()}/${vault(v)}/note/${n.id}` };
 }
 

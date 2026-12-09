@@ -67,8 +67,9 @@ fi
 
 # Konfiguration aus dem Repo in ein Linux-Dateisystem spiegeln (saubere Rechte, keine Windows-Pfade)
 echo ">> Übernehme Kiosk-Dateien aus $KIOSK"
-rsync -a --delete --chmod=D755,F644 "$HERE/" "$EXT/" --exclude build.sh --exclude armbian-debs
-rsync -a --delete --chmod=D755,F644 "$KIOSK/files/rootfs/" "$EXT/rootfs-common/"
+rsync -a --delete --chmod=D755,F644 "$HERE/" "$EXT/" --exclude build.sh --exclude armbian-debs --exclude __pycache__
+# __pycache__ von Testläufen auf dem Bau-Rechner gehört nicht ins Image
+rsync -a --delete --chmod=D755,F644 "$KIOSK/files/rootfs/" "$EXT/rootfs-common/" --exclude __pycache__
 mkdir -p "$EXT/kiosk-files/boot"
 cp "$KIOSK/files/boot/kiosk.json" "$EXT/kiosk-files/boot/kiosk.json"
 rm -f "$EXT/kiosk-files/kiosk.local.json"
@@ -79,7 +80,7 @@ if [ "$BOARD" = opizero2w ]; then
   # Kernel aus Armbian (HDMI, Panfrost, WLAN-Treiber): Pakete aus Armbians compile.sh, gebaut als root in
   # dieser WSL (festgelegter Armbian-Stand, siehe README):
   #   cd ~/dnd-kiosk/armbian && sudo ./compile.sh kernel BOARD=orangepizero2w BRANCH=current \
-  #     KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes
+  #     KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes KERNELBRANCH=tag:v6.18.64
   DEBS="${KIOSK_ARMBIAN_DEBS:-$WORK/armbian/output/debs}"
   if ! ls "$DEBS"/linux-image-current-sunxi64_*.deb "$DEBS"/linux-dtb-current-sunxi64_*.deb >/dev/null 2>&1; then
     echo "!! Armbian-Kernelpakete fehlen in $DEBS – erst Armbians compile.sh ausführen (siehe Kommentar)"

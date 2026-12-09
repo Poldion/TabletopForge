@@ -124,7 +124,8 @@ function basaltCard(cfg) {
   const enabled = h('input', { type: 'checkbox', checked: cfg.enabled });
   const url = h('input', { value: cfg.url, placeholder: 'http://<host>:4400' });
   const key = keyField(cfg.hasToken, 'bn_…', tr('API-Token'), url);
-  const vault = h('input', { value: cfg.vault || 'dnd', placeholder: 'dnd' });
+  // Leer = kein Standard-Vault: jede Kampagne wählt ihren Vault selbst
+  const vault = h('input', { value: cfg.vault || '', placeholder: tr('kein Standard'), list: 'basaltVaults' });
   const rulesVault = h('input', { value: cfg.rulesVault || '', placeholder: tr('z.B. regeln'), list: 'basaltVaults' });
   const vaultList = h('datalist', { id: 'basaltVaults' });
   const result = h('div.small.muted');
@@ -134,7 +135,7 @@ function basaltCard(cfg) {
       result.textContent = tr('Prüfe …');
       try {
         const r = await api('POST', '/api/basalt/test', { url: url.value, token: key.typed(), vault: vault.value });
-        result.textContent = tr('Verbunden – {n} Kampagnen: {list}', { n: r.campaigns.length, list: r.campaigns.join(', ') });
+        result.textContent = vault.value.trim() ? tr('Verbunden – {n} Kampagnen: {list}', { n: r.campaigns.length, list: r.campaigns.join(', ') }) : tr('Verbunden – Vaults: {list}', { list: (r.vaults || []).join(', ') || '–' });
         fill(vaultList, ...(r.vaults || []).map((v) => h('option', { value: v })));
       } catch (err) {
         result.textContent = err.message;
@@ -146,7 +147,7 @@ function basaltCard(cfg) {
     h('p.small.muted', tr('Notizen zu Charakteren, NSCs und Lore. Charaktere der Gruppe lassen sich mit ihrer Notiz verknüpfen; der Hintergrund wird dann von dort angezeigt. Das Token erzeugst du in BasaltNotes unter Einstellungen → API-Tokens (Lesen genügt).')),
     h('label.inline', enabled, tr('Aktiv')),
     h('div.row', field(tr('Adresse'), url), key.el),
-    h('div.row', field(tr('Standard-Vault'), vault, tr('Gilt für Kampagnen ohne eigenen Vault (Auswahl unter Einstellungen › Kampagne)')), h('div', { style: { alignSelf: 'end' } }, test)),
+    h('div.row', field(tr('Standard-Vault'), vault, tr('Gilt für Kampagnen ohne eigenen Vault. Leer lassen = kein Standard: Jede Kampagne wählt ihren Vault unter Einstellungen › Kampagne › BasaltNotes.')), h('div', { style: { alignSelf: 'end' } }, test)),
     field(tr('Regelwerk-Vault'), rulesVault, tr('Optional: Vault mit den Spielregeln (Zauber, Zustände, Regeln …). Dann gibt es einen Tab „Regeln“ mit Suche; ist in BasaltNotes unter Einstellungen → Funktionen der KI-Chat an, beantwortet dort auch die KI Fragen zu den Regeln.')),
     vaultList,
     result,

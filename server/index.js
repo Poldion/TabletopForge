@@ -1096,7 +1096,7 @@ app.post('/api/campaigns/:id/ai/image', async (req, res) => {
 
 // --- BasaltNotes (optional: Hintergründe der Charaktere und Lore) ------------------------
 
-const basaltError = (res, err) => res.status(502).json({ error: `BasaltNotes: ${err.message}` });
+const basaltError = (res, err) => (err.noVault ? res.status(400).json({ error: err.message }) : res.status(502).json({ error: `BasaltNotes: ${err.message}` }));
 
 app.get('/api/basalt', (req, res) => res.json(basalt.status()));
 

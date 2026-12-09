@@ -188,6 +188,8 @@ export async function campaignSection(ctx) {
     const hint = h('p.small.muted', tr('Lädt aus BasaltNotes …'));
     const loadCampaigns = () => {
       fill(sel, h('option', { value: '' }, tr('gleichnamig („{name}“)', { name: S().name })));
+      // Ohne eigenen Vault und ohne Standard-Vault in den Diensten gibt es nichts abzufragen
+      if (!basaltVault(S())) return (hint.textContent = tr('Für diese Kampagne ist noch kein Vault gewählt.'));
       api('GET', `/api/basalt/campaigns?vault=${encodeURIComponent(basaltVault(S()))}`)
         .then((list) => {
           const cur = S().basalt?.campaign;
@@ -198,7 +200,7 @@ export async function campaignSection(ctx) {
         .catch((err) => (hint.textContent = err.message));
     };
     // Vault wechseln: Kampagnenauswahl zurücksetzen (die alte gibt es dort meist nicht)
-    const vaultSel = h('select', { onchange: (e) => (setB({ vault: e.target.value || null, campaign: null }), loadCampaigns()) }, h('option', { value: '' }, tr('Standard („{vault}“)', { vault: basalt.vault })));
+    const vaultSel = h('select', { onchange: (e) => (setB({ vault: e.target.value || null, campaign: null }), loadCampaigns()) }, h('option', { value: '' }, basalt.vault ? tr('Standard („{vault}“)', { vault: basalt.vault }) : tr('– Vault wählen –')));
     api('GET', '/api/basalt/vaults')
       .then((list) => {
         const cur = S().basalt?.vault;

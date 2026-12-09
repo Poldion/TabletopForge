@@ -3,6 +3,9 @@
 import { h, fill, api, toast } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
+import { basaltCharName } from './basalt-name.js';
+
+export { basaltCharName };
 
 export const basalt = { enabled: false, url: '', vault: '', rulesVault: '' };
 
@@ -73,8 +76,11 @@ export async function pickBasaltCharacter(sync, { exclude = [], multi = false, o
   }
   const free = chars.filter((c) => !exclude.includes(c.id));
   if (!free.length) return fill(listEl, h('p.muted', chars.length ? tr('Alle Charaktere dieser Kampagne sind schon in der Gruppe.') : tr('In BasaltNotes gibt es für diese Kampagne noch keine Charaktere (Typ „Charakter“).')));
+  // Kein Charakter trägt diese Kampagne: der Server bietet dann die Charaktere des Vaults ohne Kampagne an
+  const unassigned = free.some((c) => c.unassigned);
   fill(
     listEl,
+    unassigned ? h('p.small.muted', tr('Keine Charaktere mit der Kampagne „{campaign}“ – angezeigt werden die Charaktere dieses Vaults ohne Kampagne.', { campaign })) : null,
     free.map((c) => {
       const fm = c.frontmatter || {};
       const item = h(
@@ -89,7 +95,7 @@ export async function pickBasaltCharacter(sync, { exclude = [], multi = false, o
           dataset: { id: c.id },
         },
         icon('user', { size: 24 }),
-        h('span.title', c.title, h('div.small.muted', [fm.race, fm.class, fm.player && tr('gespielt von {player}', { player: fm.player })].filter(Boolean).join(' · '))),
+        h('span.title', basaltCharName(c), h('div.small.muted', [fm.race, fm.class, fm.player && tr('gespielt von {player}', { player: fm.player }), fm.document && tr('Charakterbogen ({kind})', { kind: fm.document_kind || 'PDF' })].filter(Boolean).join(' · '))),
       );
       return item;
     }),

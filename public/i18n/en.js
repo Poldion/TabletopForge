@@ -3900,4 +3900,12 @@ export default {
   "Größe und Auflösung des Fernsehers gelten für alle Kampagnen – unter Anzeigen & Geräte.": "The TV's size and resolution apply to all campaigns – under Displays & devices.",
   "Verbinde mit dem Server …": "Connecting to the server …",
   "Das dauert ungewöhnlich lange.": "This is taking unusually long.",
+  "Keine Charaktere mit der Kampagne „{campaign}“ – angezeigt werden die Charaktere dieses Vaults ohne Kampagne.": "No characters with the campaign “{campaign}” – showing the characters of this vault without a campaign.",
+  "Charakterbogen ({kind})": "Character sheet ({kind})",
+  "kein Standard": "no default",
+  "Verbunden – Vaults: {list}": "Connected – vaults: {list}",
+  "Gilt für Kampagnen ohne eigenen Vault. Leer lassen = kein Standard: Jede Kampagne wählt ihren Vault unter Einstellungen › Kampagne › BasaltNotes.": "Applies to campaigns without a vault of their own. Leave empty for no default: each campaign then picks its vault under Settings › Campaign › BasaltNotes.",
+  "Für diese Kampagne ist noch kein Vault gewählt.": "No vault has been chosen for this campaign yet.",
+  "– Vault wählen –": "– choose a vault –",
+  "Für diese Kampagne ist kein BasaltNotes-Vault gewählt (Einstellungen › Kampagne › BasaltNotes).": "No BasaltNotes vault has been chosen for this campaign (Settings › Campaign › BasaltNotes).",
 };

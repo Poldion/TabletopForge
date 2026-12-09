@@ -353,8 +353,11 @@ Build-Distribution (Armbian installiert dafür Werkzeuge und hängt Dateisysteme
 Armbian-Stand:
 
 ```bash
-wsl -d dnd-buildroot -u root -- bash -c "cd /home/br/dnd-kiosk && git clone https://github.com/armbian/build.git armbian && cd armbian && git checkout 45fdf1c7fa68 && ./compile.sh kernel BOARD=orangepizero2w BRANCH=current KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes"
+wsl -d dnd-buildroot -u root -- bash -c "cd /home/br/dnd-kiosk && git clone https://github.com/armbian/build.git armbian && cd armbian && git checkout 45fdf1c7fa68 && ./compile.sh kernel BOARD=orangepizero2w BRANCH=current KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes KERNELBRANCH=tag:v6.18.64"
 ```
+
+Der Kernel ist auf `v6.18.64` festgelegt (`KERNELBRANCH=tag:v6.18.64`): Ohne Vorgabe holt Armbian die neueste 6.18.y,
+in der einige Patches dieses Armbian-Stands schon enthalten sind – dann bricht der Bau ab.
 
 Die Pakete landen in `~/dnd-kiosk/armbian/output/debs` (anderer Ort: `KIOSK_ARMBIAN_DEBS`). Danach wie gewohnt:
 
@@ -362,6 +365,12 @@ Die Pakete landen in `~/dnd-kiosk/armbian/output/debs` (anderer Ort: `KIOSK_ARMB
 cd kiosk
 powershell -ExecutionPolicy Bypass -File .\build-buildroot.ps1 opizero2w
 ```
+
+**Auf einem Linux-Rechner statt in der WSL** (z. B. einer Build-VM mit Debian 13) gehen dieselben Schritte ohne
+`wsl …`: Armbian mit `sudo` im Arbeitsordner bauen, danach `KIOSK_WORK=<arbeitsordner> bash kiosk/buildroot/build.sh opizero2w`.
+Dafür werden u. a. `gawk`, `bc`, `mtools` und die Pakete aus `build-buildroot.ps1` gebraucht. WebKit braucht je Job bis zu
+gut 4 GB Arbeitsspeicher; `build.sh` wählt die Zahl der Jobs selbst (Arbeitsspeicher/3, mit `KIOSK_JOBS` änderbar), etwas
+Swap (z. B. zram) schadet nicht. Der erste Bau dauert auf 16 Kernen mit 16 GB rund 7 Stunden, spätere wenige Minuten.
 
 Der erste Lauf dauert mehrere Stunden: Mesas Panfrost-Treiber braucht beim Bauen LLVM/clang (die nur zur Laufzeit
 unnötigen Teile entfernt `post-build.sh` wieder). Spätere Läufe dauern wenige Minuten.

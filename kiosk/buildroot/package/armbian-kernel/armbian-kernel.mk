@@ -11,13 +11,14 @@ ARMBIAN_KERNEL_LICENSE = GPL-2.0
 ARMBIAN_KERNEL_INSTALL_IMAGES = YES
 ARMBIAN_KERNEL_DTB = sun50i-h618-orangepi-zero2w.dtb
 
-# .deb ohne dpkg entpacken: ar-Archiv mit data.tar.*
+# .deb ohne dpkg entpacken: ar-Archiv mit data.tar.xz/.zst (Armbian-Cache) oder unkomprimiertem data.tar
+# (lokal gebaut, Armbians Vorgabe DEB_COMPRESS=none)
 define ARMBIAN_KERNEL_BUILD_CMDS
 	rm -rf $(@D)/root $(@D)/x
 	mkdir -p $(@D)/root
 	for deb in $(@D)/linux-image-*.deb $(@D)/linux-dtb-*.deb; do \
 		test -f "$$deb" || { echo "armbian-kernel: Paket fehlt in armbian-debs/"; exit 1; }; \
-		mkdir -p $(@D)/x && (cd $(@D)/x && $(TARGET_AR) x "$$deb" && tar -C $(@D)/root -xf data.tar.*) || exit 1; \
+		mkdir -p $(@D)/x && (cd $(@D)/x && $(TARGET_AR) x "$$deb" && tar -C $(@D)/root -xf data.tar*) || exit 1; \
 		rm -rf $(@D)/x; \
 	done
 endef

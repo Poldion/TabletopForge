@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.64.2] – 2026-12-09
+
+### Added
+
+- **BasaltNotes without a default vault:** the default vault under Settings › Services may stay empty (“no default”).
+  Every campaign then picks its own vault under Settings › Campaign › BasaltNotes; a campaign without one says so
+  instead of showing an error.
+
+### Fixed
+
+- **BasaltNotes characters from uploaded character sheets** (e.g. PDF) that are not assigned to a campaign: if no
+  character in the vault carries the campaign, the character picker offers the vault's characters without a campaign
+  (useful with one vault per group). Uploaded sheets are named without their file suffix
+  (“Mira_Charakterbogen_komplett” → “Mira”), and links to attachments in a note – such as the original PDF – now open
+  through the server instead of leading nowhere.
+- Kiosk image build: the Armbian kernel is pinned to 6.18.64 (newer 6.18 releases already contain some of the pinned
+  Armbian patches and stopped the build), locally built kernel packages are accepted, Python caches no longer end up
+  in the image, and building on a Linux machine instead of WSL is documented.
+
 ## [0.64.1] – 2026-12-09
 
 ### Changed

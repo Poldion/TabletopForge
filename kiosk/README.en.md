@@ -341,8 +341,11 @@ in Armbian's kernel patches. It is built once with Armbian's own build system �
 (Armbian installs tools for it and mounts file systems), at a fixed Armbian revision:
 
 ```bash
-wsl -d dnd-buildroot -u root -- bash -c "cd /home/br/dnd-kiosk && git clone https://github.com/armbian/build.git armbian && cd armbian && git checkout 45fdf1c7fa68 && ./compile.sh kernel BOARD=orangepizero2w BRANCH=current KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes"
+wsl -d dnd-buildroot -u root -- bash -c "cd /home/br/dnd-kiosk && git clone https://github.com/armbian/build.git armbian && cd armbian && git checkout 45fdf1c7fa68 && ./compile.sh kernel BOARD=orangepizero2w BRANCH=current KERNEL_CONFIGURE=no NO_HOST_RELEASE_CHECK=yes KERNELBRANCH=tag:v6.18.64"
 ```
+
+The kernel is pinned to `v6.18.64` (`KERNELBRANCH=tag:v6.18.64`): without it Armbian fetches the newest 6.18.y, which
+already contains some of this Armbian revision's patches – the build then stops.
 
 The packages end up in `~/dnd-kiosk/armbian/output/debs` (other location: `KIOSK_ARMBIAN_DEBS`). Then as usual:
 
@@ -350,6 +353,12 @@ The packages end up in `~/dnd-kiosk/armbian/output/debs` (other location: `KIOSK
 cd kiosk
 powershell -ExecutionPolicy Bypass -File .\build-buildroot.ps1 opizero2w
 ```
+
+**On a Linux machine instead of WSL** (e.g. a build VM with Debian 13) the same steps work without `wsl …`: build
+Armbian with `sudo` in the work folder, then run `KIOSK_WORK=<work folder> bash kiosk/buildroot/build.sh opizero2w`.
+You need `gawk`, `bc`, `mtools` and the packages listed in `build-buildroot.ps1`, among others. WebKit needs up to a
+good 4 GB of memory per job; `build.sh` picks the number of jobs itself (memory/3, override with `KIOSK_JOBS`), and
+some swap (e.g. zram) does no harm. The first build takes about 7 hours on 16 cores with 16 GB, later ones a few minutes.
 
 The first run takes several hours: Mesa's Panfrost driver needs LLVM/clang while building (`post-build.sh` removes
 the parts that aren't needed at runtime). Later runs take a few minutes.
