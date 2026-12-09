@@ -3,6 +3,23 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.64.1] – 2026-12-09
+
+### Changed
+
+- **“Play” is the main button of a session** (gold); “Ready?” stays next to it for the check before the evening.
+- All server log messages are in English, including the start message and the setup code for the first account.
+- The TrueNAS template (`deploy/truenas/docker-compose.yml`) is in English, follows `latest` and explains that a
+  reverse proxy running as another app usually arrives as the gateway of the app's Docker network (e.g.
+  `172.16.15.1`) – that is the address for `TRUST_PROXY`. The manual says the same.
+
+### Fixed
+
+- The game master view no longer shows an empty page while it connects: after a moment it says “Connecting to the
+  server …”, after 10 seconds it offers “Reload”. If the WebSocket connection hangs instead of failing (e.g. because
+  of security software or a proxy on the computer), the page reconnects over HTTP after 4 seconds instead of waiting
+  up to 20 seconds.
+
 ## [0.64.0] – 2026-12-08
 
 > **Before you update**

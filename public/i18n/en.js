@@ -3898,4 +3898,6 @@ export default {
   "Suchen in": "Search in",
   "Suchen in:": "Search in:",
   "Größe und Auflösung des Fernsehers gelten für alle Kampagnen – unter Anzeigen & Geräte.": "The TV's size and resolution apply to all campaigns – under Displays & devices.",
+  "Verbinde mit dem Server …": "Connecting to the server …",
+  "Das dauert ungewöhnlich lange.": "This is taking unusually long.",
 };

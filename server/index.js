@@ -449,7 +449,7 @@ app.get('/files/:id/:file', async (req, res) => {
     try {
       file = await imageVariant(req.params.id, name, w);
     } catch (err) {
-      console.warn('Bildvariante fehlgeschlagen:', name, w, err.message); // dann eben das Original
+      console.warn('Image variant failed:', name, w, err.message); // dann eben das Original
     }
   }
   res.sendFile(file, { maxAge: '7d', immutable: true }, (err) => {
@@ -1503,12 +1503,12 @@ auth.setActivateListener(() => {
 });
 
 try {
-  if (createDemoCampaign(store)) console.log('Beispielkampagne angelegt (abschaltbar mit DEMO_CAMPAIGN=0)');
+  if (createDemoCampaign(store)) console.log('Example campaign created (turn off with DEMO_CAMPAIGN=0)');
 } catch (err) {
-  console.error('Beispielkampagne konnte nicht angelegt werden:', err.message);
+  console.error('Example campaign could not be created:', err.message);
 }
 
 server.listen(PORT, () => {
-  console.log(`Tabletop Forge läuft auf http://0.0.0.0:${PORT} (Daten: ${store.DATA_DIR})`);
+  console.log(`Tabletop Forge is running on http://0.0.0.0:${PORT} (data: ${store.DATA_DIR})`);
   auth.announceSetup();
 });

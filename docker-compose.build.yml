@@ -1,4 +1,4 @@
-# Lokal aus dem Quellcode bauen statt das veröffentlichte Image zu ziehen:
+# Build locally from the source code instead of pulling the published image:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
   tabletop-forge:

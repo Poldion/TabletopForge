@@ -1,10 +1,11 @@
-# TrueNAS SCALE (24.10+): Apps → Discover Apps → ⋮ → „Install via YAML“
-# Das Volume „dnd-data“ wird von TrueNAS automatisch im App-Dataset (ix-apps) angelegt –
-# kein eigenes Dataset und keine Rechtevergabe nötig. (Der Name stammt aus der Zeit vor der Umbenennung in
-# Tabletop Forge und bleibt so, damit bestehende Installationen ihre Daten behalten.)
+# TrueNAS SCALE (24.10+): Apps → Discover Apps → ⋮ → "Install via YAML"
+# TrueNAS creates the volume "dnd-data" automatically in the app dataset (ix-apps) – no dataset of your own and no
+# permissions needed. (The name dates from before the project was renamed to Tabletop Forge and stays, so existing
+# installations keep their data.)
 services:
   tabletop-forge:
-    image: docker.io/poldion/tabletop-forge:0.52.0
+    # "latest" follows every release; pin a version (e.g. :0.64.0) if you prefer to update by hand.
+    image: docker.io/poldion/tabletop-forge:latest
     container_name: tabletop-forge
     restart: unless-stopped
     ports:
@@ -12,19 +13,21 @@ services:
     environment:
       TZ: Europe/Berlin
       MAX_UPLOAD_MB: "200"
-      # Anmeldung: Der Einrichtungscode fürs erste Konto steht beim Start im Log. Hinter einem Reverse-Proxy
-      # mit HTTPS (Zugriff aus dem Internet) ggf. die öffentliche Adresse für die QR-Codes angeben:
+      # Login: the setup code for the first account is printed to the log at start. Behind a reverse proxy with HTTPS
+      # (access from the internet) set the public address used in QR codes if needed:
       # PUBLIC_URL: "https://forge.example.org"
-      # Läuft der Reverse-Proxy auf einem anderen Rechner oder in einem anderen Container, dessen Adresse eintragen
-      # (sonst gelten seine X-Forwarded-For/-Proto-Angaben nicht; das Log nennt die Adresse). Keine Zahl wie "1":
-      # dann glaubt der Server jedem, der den Port direkt erreicht.
-      # TRUST_PROXY: "192.168.1.20"
-      # Ohne Konto nimmt der Server nur lokale Namen an (IP, .lan, .local, Namen ohne Punkt …); weitere eigene Namen:
+      # Behind a reverse proxy: enter the address the proxy's requests come from, otherwise its X-Forwarded-For/-Proto
+      # headers are ignored (the log names the address). A proxy running as another TrueNAS app usually arrives as the
+      # gateway of this app's Docker network (e.g. 172.16.x.1), not as the proxy's own IP. Never a number such as "1":
+      # then the server would believe anyone who reaches the port directly.
+      # TRUST_PROXY: "172.16.15.1"
+      # Without an account the server only answers to local names (IP, .lan, .local, names without a dot …);
+      # add your own names here:
       # ALLOWED_HOSTS: "forge.example.org"
     volumes:
       - dnd-data:/data
-      # Alternative mit eigenem Dataset (Eigentümer apps 568:568), dann zusätzlich
-      # „user: "568:568"“ beim Service setzen und die Zeile oben ersetzen durch:
+      # Alternative with a dataset of your own (owner apps 568:568): also set `user: "568:568"` on the service and
+      # replace the line above with:
       # - /mnt/tank/apps/tabletop-forge:/data
 
 volumes:

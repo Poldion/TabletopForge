@@ -419,8 +419,9 @@ export function createScenesView({ sync, cid, go, play }) {
                 },
               }, icon('chevronRight'), tr(' Offene Szenen weiterschieben'))
             : null,
-          h('button.primary', { onclick: () => go(`ready/${sid}`) }, icon('check'), tr(' Bereit?')),
-          h('button', { title: tr('Diese Session spielen (wird für alle Geräte die aktive Session)'), onclick: () => play({ sessionId: sid }) }, icon('play'), tr(' Spielen')),
+          h('button', { onclick: () => go(`ready/${sid}`) }, icon('check'), tr(' Bereit?')),
+          // „Spielen“ ist die Hauptaktion einer vorbereiteten Session (Wunsch des Besitzers), „Bereit?“ prüft vorher
+          h('button.primary', { title: tr('Diese Session spielen (wird für alle Geräte die aktive Session)'), onclick: () => play({ sessionId: sid }) }, icon('play'), tr(' Spielen')),
         ),
         h('p.small.muted', list.length ? (moved ? tr('{n} Szenen · {open} offen · {moved} weitergeschoben. Beim Spielen stehen Karte, Handouts, Begegnung und Vorlesetext jeder Szene mit einem Tipp bereit.', { n: list.length, open, moved }) : tr('{n} Szenen · {open} offen. Beim Spielen stehen Karte, Handouts, Begegnung und Vorlesetext jeder Szene mit einem Tipp bereit.', { n: list.length, open })) : tr('Plane den Abend als Folge von Szenen – jede mit Vorlesetext, Karte, Handouts, Begegnung und NSCs. Aus dem Stegreif geht es beim Spielen trotzdem.')),
         list.map((sc, i) => sceneCard(sc, i, list)),

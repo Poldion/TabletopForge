@@ -57,11 +57,30 @@ const store = {
 };
 
 const sync = new Sync(cid, 'dm');
+// Bis die Kampagne über die Live-Verbindung da ist, keine leere Fläche: nach kurzer Zeit ein Hinweis, nach längerer
+// ein Knopf zum Neuladen. Hängt der WebSocket-Aufbau (statt sofort zu scheitern, z.B. durch Virenscanner oder
+// Proxy-Software am Rechner), wartete Socket.IO bis zu 20 s – deshalb nach 4 s mit HTTP zuerst neu verbinden.
+const bootMain = document.getElementById('main');
+let bootHint = null;
+const bootTimers = [
+  setTimeout(() => bootMain?.append((bootHint = h('div.boot-wait', h('p.muted', tr('Verbinde mit dem Server …'))))), 1500),
+  setTimeout(() => {
+    const manager = sync.socket.io;
+    if (sync.connected || !manager?.opts || manager.opts.transports?.[0] === 'polling') return;
+    manager.opts.transports = ['polling', 'websocket'];
+    sync.socket.disconnect();
+    sync.socket.connect();
+  }, 4000),
+  setTimeout(() => bootHint?.append(h('p.muted', tr('Das dauert ungewöhnlich lange.')), h('button', { onclick: () => location.reload() }, tr('Neu laden'))), 10000),
+];
 try {
   await sync.connect();
 } catch (err) {
   await alert2(err.message);
   location.href = '/';
+} finally {
+  bootTimers.forEach(clearTimeout);
+  bootHint?.remove();
 }
 // Einstellungen öffnen sich hier als Blatt über der aktuellen Ansicht – mit dieser Kampagne (settings-center.js)
 useSettingsSheet({ campaignId: cid, sync });

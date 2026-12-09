@@ -3776,3 +3776,7 @@ dialog.mb-settle-dialog {
   gap: 8px;
   margin-top: 10px;
 }
+
+/* Ladehinweis der Spielleitung, bis die Kampagne über die Live-Verbindung da ist */
+.boot-wait { padding: 40px 20px; text-align: center; }
+.boot-wait button { margin-top: 8px; }

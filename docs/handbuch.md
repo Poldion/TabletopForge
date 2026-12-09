@@ -857,7 +857,9 @@ durch Komma getrennt; Netze wie `10.0.0.0/24` und `loopback` gehen auch). Ohne p
   sperren diesen Namen für alle, die über den Proxy kommen.
 - HTTPS wird nicht erkannt: kein Secure-Cookie, QR-Codes mit `http://` (dagegen hilft auch `PUBLIC_URL`).
 - Der Server meldet das einmal im Protokoll: „Ignoring X-Forwarded-For/-Proto headers from <Adresse> … Set
-  TRUST_PROXY=<Adresse> …“ – die genannte Adresse ist die des Proxys.
+  TRUST_PROXY=<Adresse> …“ – die genannte Adresse ist die des Proxys. Ein Proxy, der als anderer Container auf
+  demselben Rechner läuft (z. B. eine andere TrueNAS-App), kommt oft als Gateway des Docker-Netzes dieser App an
+  (etwa `172.16.15.1`), nicht mit seiner eigenen IP – die Adresse aus dem Protokoll eintragen.
 
 Keine Zahl (wie `1`) und kein `true` eintragen: Das zählt nur Proxys davor und vertraut damit jedem, der den Server-Port
 direkt erreicht – er könnte eine andere Absenderadresse (an der Bremse vorbei) und HTTPS vortäuschen. Der Server warnt

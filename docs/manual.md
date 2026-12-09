@@ -839,7 +839,9 @@ If the proxy runs on another machine or in another container, **enter its addres
   that name for everyone coming through the proxy.
 - HTTPS is not detected: no secure cookie, QR codes with `http://` (`PUBLIC_URL` helps with that as well).
 - The server reports this once in its log: “Ignoring X-Forwarded-For/-Proto headers from <address> … Set
-  TRUST_PROXY=<address> …” – the address named there is the proxy's.
+  TRUST_PROXY=<address> …” – the address named there is the proxy's. A proxy that runs as another container on the
+  same host (e.g. another TrueNAS app) often arrives as the gateway of this app's Docker network (like `172.16.15.1`),
+  not with its own IP – enter the address from the log.
 
 Do not enter a number (like `1`) or `true`: that only counts proxy hops and therefore trusts anyone who reaches the
 server port directly – they could fake a different sender address (getting around the limit) and HTTPS. In that case

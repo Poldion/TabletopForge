@@ -105,7 +105,7 @@ export function getCampaign(id) {
     if (migrateRulesVersion(st)) scheduleSave(id);
     return st;
   } catch (err) {
-    console.error(`Kampagne ${id} konnte nicht gelesen werden:`, err.message);
+    console.error(`Campaign ${id} could not be read:`, err.message);
     return null;
   }
 }

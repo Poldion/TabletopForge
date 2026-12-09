@@ -58,8 +58,8 @@ const SETUP_CODE = String(process.env.SETUP_CODE || `${randomCode(4)}-${randomCo
 export function announceSetup() {
   if (active()) return;
   console.log('──────────────────────────────────────────────────────────────');
-  console.log(' Anmeldung ist noch nicht eingerichtet – die App ist offen für alle im Netz.');
-  console.log(` Erstes Konto anlegen unter /login.html mit dem Einrichtungscode:  ${SETUP_CODE}`);
+  console.log(' Login is not set up yet – the app is open to everyone on the network.');
+  console.log(` Create the first account at /login.html with the setup code:  ${SETUP_CODE}`);
   console.log('──────────────────────────────────────────────────────────────');
 }
 
