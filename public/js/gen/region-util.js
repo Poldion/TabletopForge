@@ -309,6 +309,7 @@ export const RG_SIZE = {
   rgBridge: [42, 18], rgFord: [32, 16], rgPass: [36, 24], rgShip: [86, 74], rgSeaMonster: [146, 74],
   rgCompass: [260, 260], rgScale: [860, 100], rgCartouche: [780, 230],
   rgTree: [34, 46], rgElfCity: [150, 120], rgDwarfHold: [150, 120], rgOrcCamp: [110, 80], rgCrater: [80, 56], rgWreck: [90, 60], rgDragon: [140, 110], rgBanner: [880, 110], rgMill: [40, 50], rgElfHome: [70, 60], rgFog: [1000, 260],
+  rgFir: [34, 46], rgTreeDead: [34, 46], rgTreeSnow: [34, 46], rgField: [44, 30], rgCliff: [150, 64],
 };
 
 /**

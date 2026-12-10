@@ -648,7 +648,7 @@ export function regionAssets(hlp) {
     rgCompass: item(tr('Kompassrose'), compass),
     rgScale: item(tr('Maßstab'), scaleBar),
     rgCartouche: item(tr('Kartusche'), cartouche),
-    rgTree: item(tr('Einzelner Baum'), ill(singleTree, art.tree)),
+    rgTree: item(tr('Einzelner Baum'), ill(singleTree, art.tree), { vary: (v, n) => (v % 16) + 16 * (n % 6) }),
     rgElfCity: item(tr('Elfenstadt'), art.elfCity),
     rgDwarfHold: item(tr('Zwergenstadt'), art.dwarfHold),
     rgOrcCamp: item(tr('Orklager'), art.orcCamp),
@@ -659,5 +659,10 @@ export function regionAssets(hlp) {
     rgMill: item(tr('Mühle'), art.mill),
     rgElfHome: item(tr('Elfenbau'), art.elfHome),
     rgFog: item(tr('Nebelschleier'), art.fog),
+    rgFir: item(tr('Tanne'), art.fir, { vary: (v, n) => (v % 8) + 8 * (n % 6) }),
+    rgTreeDead: item(tr('Kahler Baum'), art.treeDead, { vary: (v, n) => (v % 8) + 8 * (n % 6) }),
+    rgTreeSnow: item(tr('Verschneiter Baum'), art.treeSnow, { vary: (v, n) => (v % 2) + 2 * (n % 6) }),
+    rgCliff: item(tr('Klippe'), art.cliff),
+    rgField: item(tr('Feld-Parzelle'), art.field),
   };
 }

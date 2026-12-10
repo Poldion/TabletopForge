@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.65.0] – 2026-12-10
+
+### Changed
+
+- **Illustrated travel maps are drawn in finer detail.** Every symbol now has the same dark outline, light from the
+  upper left and two or three tones: angular mountains with ridges and hatched flanks, the castle and towns in an
+  oblique view, a dwarven gate cut into the rock, elven buildings, craters, ruins, arched bridges, banners as parchment
+  scrolls with a torn end. Meadow, wasteland, heath and snow are painted with soft transitions; rivers and lakes are
+  grey-blue with light bank lines, the sea has a light shelf along the shore and the mist in the north drifts out over
+  the land. The “Regarion” template benefits from the new drawings.
+
+### Added
+
+- New symbols for illustrated travel maps in the map builder's “Map” catalogue: fir, bare tree and shrub, snowy tree,
+  cliff, field plot, high peak, and more variants of trees, mountains, castles, towns, camps, wrecks and bridges. Trees
+  can be placed one by one instead of as filled forests, so an existing painted map can be rebuilt piece by piece and
+  kept as a blueprint (“Save blueprint” / “Load blueprint”).
+- Names on travel maps can have an exact size (used by banners of different sizes).
+
 ## [0.64.3] – 2026-12-09
 
 ### Added

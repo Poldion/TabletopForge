@@ -3911,4 +3911,8 @@ export default {
   "Name, Spieler:in, Volk, Klasse, Stufe und Kampfwerte (RK, TP, passive Wahrnehmung) aus der Notiz übernehmen": "Take over name, player, race, class, level and combat values (AC, HP, passive Perception) from the note",
   "Hintergrund: {x}": "Background: {x}",
   "Gesinnung: {x}": "Alignment: {x}",
+  "Tanne": "Fir",
+  "Verschneiter Baum": "Snowy tree",
+  "Klippe": "Cliff",
+  "Feld-Parzelle": "Field plot",
 };

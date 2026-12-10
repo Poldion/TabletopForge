@@ -278,6 +278,14 @@ lying flat) and a player display, all from one browser.
       (mountain chains of large massifs, larger villages and hamlets, a veil of mist in the north). Illustrated maps
       applied with an older version show the new lettering and drawing in play only after “Apply map” again in the
       map builder.
+      Since 0.65 the style is drawn in finer detail: every symbol with the same dark outline, light from the upper
+      left and two or three tones – angular mountains with ridges, castle and towns in an oblique view, a dwarven gate
+      in the rock, elven buildings, craters, ruins, arched bridges, a cliff with wrecks, field plots, firs, bare and
+      snowy trees in several shapes; rivers and lakes grey-blue with light bank lines, the sea with a light shelf at
+      the shore, mist in drifts in the north, banners as parchment scrolls with a torn end. All symbols are in the
+      “Map” catalogue and can be placed by hand; with trees placed one by one instead of filled forests and
+      colour zones for wasteland, heath and snow, an existing painted map can be rebuilt piece by piece and saved as
+      a blueprint.
     - **Town or village** (overview map): size, site (plain, river, castle on a spur in a river bend), castle, grown
       or founded layout, number of long-distance roads, wealth and name. The generator follows how real medieval
       towns were laid out:

@@ -288,6 +288,14 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
       Vorlage **„Regarion“** ist in diesem Stil neu gezeichnet (Gebirge als Ketten großer Massive, größere Dörfer und
       Weiler, ein Nebelschleier im Norden). Bemalte Karten, die mit einer älteren Version übernommen wurden, zeigen
       Beschriftung und Zeichnung im Spiel erst nach erneutem „Karte übernehmen“ im Kartenbauer.
+      Seit 0.65 ist der Stil noch feiner gezeichnet: alle Symbole mit derselben dunklen Kontur, Licht von links oben
+      und zwei bis drei Tonstufen – kantige Gebirge mit Graten, Burg und Städte in Schrägansicht, Zwergentor im Fels,
+      Elfenbauten, Krater, Ruinen, Bogenbrücken, Klippe mit Wracks, Feld-Parzellen, Tannen, kahle und verschneite
+      Bäume in mehreren Formen; Flüsse und Seen graublau mit hellen Uferlinien, das Meer mit hellem Schelf am Ufer,
+      der Nebel im Norden in Schwaden, Spruchbänder als Pergamentrolle mit zerrissenem Ende. Alle Symbole stehen im
+      Katalog „Landkarte“ und lassen sich von Hand setzen; mit einzeln gesetzten Bäumen statt gefüllter Wälder und
+      Farbzonen für Ödnis, Heide und Schnee lässt sich so auch eine vorhandene gemalte Karte Stück für Stück
+      nachbauen und als Bauplan sichern.
     - **Stadt oder Dorf** (Übersichtskarte): Größe, Lage (Ebene, am Fluss, Burg auf dem Sporn über der
       Flussschleife), Burg, gewachsen oder gegründet, Zahl der Fernstraßen, Wohlstand und Name. Der Generator folgt
       dem Aufbau echter Städte:

@@ -5,6 +5,7 @@
 // mit Toren im Fels, Orklager mit Zelten und Palisade, Leuchtturm, Krater, Wrack, Drache, Seeschlange und Spruchband.
 // Alle Zeichnungen sind eigene SVG-Zeichnungen im Stil des Katalogs (svgF aus mb-assets.js).
 import { RG_SIZE, fogEdge } from './region-util.js';
+import { fineArt } from './region-art2.js';
 
 /** h: { svgF, f1, mulberry, smoothPath } – liefert die Zeichenfunktionen (v, B) → SVG-Text. */
 export function illustratedArt(h) {
@@ -579,22 +580,22 @@ export function illustratedArt(h) {
   };
   /**
    * Kogge unter Segeln, schräg von vorn: lange Bordwand mit gebogenen Planken, schmale dunklere Bugseite, Achter- und
-   * Vorderkastell, gebauchtes Rahsegel mit roten Streifen, Wimpel, Bugwelle.
+   * Vorderkastell, gebauchtes Rahsegel mit senkrechten roten Streifen, Wimpel, dunkle Wellenstriche.
    */
   const cog = () => {
     const [w, hh] = RG_SIZE.rgShip;
     const wl = hh - 12;
-    const wood = grad('#a0744a', '#5a3a20');
+    const wood = grad('#8a6250', '#4e3226');
     const sail = grad('#f6eed6', '#d4c49e', 'h');
     let b = `<defs>${wood.def}${sail.def}</defs>${shadow(w * 0.5, wl + 3, w * 0.4, 4, 0.2)}`;
     // Rumpf: Bordwand (hell) und Bugseite (dunkel)
     const side = `M${P2(10, wl - 20)} Q${P2(38, wl - 11)} ${P2(66, wl - 19)} L${P2(62, wl - 5)} Q${P2(54, wl + 3)} ${P2(38, wl + 3)} Q${P2(20, wl + 3)} ${P2(14, wl - 6)}Z`;
     const bow = `M${P2(66, wl - 19)} L${P2(76, wl - 23)} Q${P2(75, wl - 6)} ${P2(62, wl + 1)} L${P2(62, wl - 5)}Z`;
-    b += F(bow, '#5e3c22', 1.2) + F(side, wood.url, 1.2);
+    b += F(bow, '#47291c', 1.2) + F(side, wood.url, 1.2);
     b += L(`M${P2(12, wl - 14)} Q${P2(38, wl - 5)} ${P2(64, wl - 13)} M${P2(14, wl - 8)} Q${P2(38, wl + 0)} ${P2(62, wl - 7)} M${P2(68, wl - 17)} Q${P2(71, wl - 9)} ${P2(65, wl - 2)}`, '#3a2414', 0.8, ' opacity=".8"');
     // Kastelle mit Reling
-    b += F(`M${P2(8, wl - 20)} L${P2(8, wl - 29)} L${P2(24, wl - 27)} L${P2(24, wl - 16)}Z`, '#b08458', 1);
-    b += F(`M${P2(60, wl - 18)} L${P2(60, wl - 25)} L${P2(73, wl - 28)} L${P2(73, wl - 21)}Z`, '#b08458', 1);
+    b += F(`M${P2(8, wl - 20)} L${P2(8, wl - 29)} L${P2(24, wl - 27)} L${P2(24, wl - 16)}Z`, '#96705a', 1);
+    b += F(`M${P2(60, wl - 18)} L${P2(60, wl - 25)} L${P2(73, wl - 28)} L${P2(73, wl - 21)}Z`, '#96705a', 1);
     b += L(`M${P2(12, wl - 28.5)} v4 M${P2(16, wl - 28)} v4 M${P2(20, wl - 27.5)} v4 M${P2(64, wl - 25.5)} v4 M${P2(68, wl - 26.5)} v4`, '#4a3020', 0.8);
     // Mast, Rah, gebauchtes Segel mit Streifen
     b += L(`M${P2(40, wl - 13)} L${P2(40, 5)}`, INKD, 1.6);
@@ -602,11 +603,11 @@ export function illustratedArt(h) {
     const sp = `M${P2(22, 12)} Q${P2(40, 8)} ${P2(58, 11)} Q${P2(64, 25)} ${P2(58, 40)} Q${P2(40, 44)} ${P2(22, 41)} Q${P2(27, 26)} ${P2(22, 12)}Z`;
     const id = clipId();
     b += `<defs><clipPath id="${id}"><path d="${sp}"/></clipPath></defs>${F(sp, sail.url, 1.2)}`;
-    b += `<g clip-path="url(#${id})">${L(`M${P2(18, 20)} Q${P2(42, 17)} ${P2(64, 20)} M${P2(18, 31)} Q${P2(42, 30)} ${P2(64, 31)}`, '#b0402e', 4.2)}${L(`M${P2(50, 12)} Q${P2(56, 26)} ${P2(51, 41)}`, '#a89470', 1, ' opacity=".7"')}</g>`;
+    b += `<g clip-path="url(#${id})">${L(`M${P2(30.5, 8)} Q${P2(34, 26)} ${P2(30.5, 44)} M${P2(40.5, 7)} Q${P2(44.5, 26)} ${P2(40.5, 45)} M${P2(50.5, 8)} Q${P2(55.5, 26)} ${P2(50.5, 44)}`, '#bf6a5e', 3.6)}${L(`M${P2(50, 12)} Q${P2(56, 26)} ${P2(51, 41)}`, '#a89470', 1, ' opacity=".7"')}</g>`;
     b += L(`M${P2(20, 11)} Q${P2(40, 7)} ${P2(60, 10)}`, '#4a3020', 1.6);
     b += F(`M${P2(40, 5)} Q${P2(46, 2)} ${P2(52, 4)} Q${P2(47, 5)} ${P2(52, 8)} Q${P2(46, 7)} ${P2(40, 9)}Z`, '#b0402e', 0.8);
     // Bugwelle und Wellen
-    b += L(`M${P2(60, wl + 2)} q8 -1 14 -6 M${P2(56, wl + 4)} q10 1 18 -3 M${P2(4, wl + 3)} q6 -3 12 0 t12 0 M${P2(w - 14, wl + 6)} q4 -2 8 0`, '#eef6f6', 1.3, ' opacity=".9"');
+    b += L(`M${P2(60, wl + 2)} q8 -1 14 -6 M${P2(56, wl + 4)} q10 1 18 -3 M${P2(4, wl + 3)} q6 -3 12 0 t12 0 M${P2(w - 14, wl + 6)} q4 -2 8 0`, '#22303a', 1.1, ' opacity=".75"');
     return b;
   };
   const ship = () => wrap('rgShip', cog(), 0.5);
@@ -791,9 +792,9 @@ export function illustratedArt(h) {
     let crown = '';
     clusters.forEach(([x, y, rr], i) => {
       const d = shapes[i];
-      crown += F(d, '#4e4a1c', 2, TINK);
-      crown += `<path d="${blob(x - rr * 0.08, y - rr * 0.14, rr * 0.84, rr * 0.62, 8)}" fill="#8c8236"/>`;
-      crown += `<path d="${blob(x - rr * 0.22, y - rr * 0.3, rr * 0.46, rr * 0.3, 7)}" fill="#b2a652" opacity=".85"/>`;
+      crown += F(d, '#5a4e1a', 2, '#2a2410');
+      crown += `<path d="${blob(x - rr * 0.08, y - rr * 0.14, rr * 0.84, rr * 0.62, 8)}" fill="#96862e"/>`;
+      crown += `<path d="${blob(x - rr * 0.22, y - rr * 0.3, rr * 0.46, rr * 0.3, 7)}" fill="#c0aa48" opacity=".85"/>`;
       crown += L(`M${P2(x - rr * 0.55, y + rr * 0.05)} q${f1(rr * 0.25)} ${f1(-rr * 0.3)} ${f1(rr * 0.5)} 0 M${P2(x + rr * 0.05, y + rr * 0.2)} q${f1(rr * 0.22)} ${f1(-rr * 0.26)} ${f1(rr * 0.44)} 0`, '#4a441a', 1.1, ' opacity=".7"');
     });
     body += `<defs><clipPath id="${id}">${shapes.map((d) => `<path d="${d}"/>`).join('')}</clipPath></defs>${crown}`;
@@ -1092,7 +1093,7 @@ export function illustratedArt(h) {
     b += `<circle cx="112" cy="20.6" r="1.4" fill="#f0d24a" stroke="${INKD}" stroke-width=".4"/><circle cx="124.6" cy="18.4" r=".6" fill="${INKD}"/>`;
     // vordere Schwinge (nach rechts unten) über dem Leib
     b += wing([84, 46], [110, 42], [[136, 50], [132, 74], [114, 92]], [72, 64], gN.url);
-    return wrap('rgDragon', b);
+    return wrap('rgDragon', `<g transform="translate(70 53) scale(.92 1.16) translate(-70 -51)">${b}</g>`);
   };
   /**
    * Spruchband wie gemalt: Band mit gerissenen Rändern und Pergamentverlauf, an beiden Enden eine Rolle, dahinter je ein
@@ -1377,5 +1378,6 @@ export function illustratedArt(h) {
       return fn(...args);
     };
   }
-  return api;
+  // die fein gezeichneten Symbole (region-art2.js) ersetzen die gleichnamigen älteren und bringen neue mit
+  return { ...api, ...fineArt(h) };
 }

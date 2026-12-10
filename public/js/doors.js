@@ -284,8 +284,8 @@ export function drawDoor(c, d, { dm = false } = {}) {
 
 const LABEL_PX = { s: 26, m: 40, l: 62, xl: 96 };
 const AREA_PX = { s: 24, m: 34, l: 50, xl: 80 };
-/** Schriftgröße eines Namens in Karten-Pixeln. */
-export const labelSize = (l) => (l.kind === 'area' ? AREA_PX : LABEL_PX)[l.size] || (l.kind === 'area' ? AREA_PX.m : LABEL_PX.m);
+/** Schriftgröße eines Namens in Karten-Pixeln: die Stufe (s, m, l, xl) oder – wenn gesetzt – genau l.px (6 … 400). */
+export const labelSize = (l) => (Number.isFinite(l.px) && l.px > 0 ? Math.max(6, Math.min(400, l.px)) : (l.kind === 'area' ? AREA_PX : LABEL_PX)[l.size] || (l.kind === 'area' ? AREA_PX.m : LABEL_PX.m));
 /** Ungefähre halbe Breite und Höhe eines Namens (für Treffer und Auswahlrahmen). */
 export function labelBox(l) {
   const px = labelSize(l);
@@ -345,12 +345,20 @@ export function drawLabel(c, l, { dm = false, style = null } = {}) {
   if (l.font === 'banner') {
     // Spruchband (bemalte Reisekarte): IM Fell English SC (Kleinbuchstaben als Kapitälchen) in dunkler Tinte, ohne Hof –
     // das Band ist hell. Die Schrift lädt beim ersten Band; bis dahin springt Georgia ein (die Ansicht zeichnet danach neu)
+    // Mit l.px steht die Schriftgröße genau fest (Versalhöhe ≈ 0,68 × px), sonst die Stufe × 1,25. Wie mit breiter
+    // Feder geschrieben: kräftiger Strich in dunkler Tinte, darunter ein Hauch verlaufener Tinte
     loadBannerFont();
-    const fp = px * 1.25;
+    const fp = Number.isFinite(l.px) && l.px > 0 ? px : px * 1.25;
     c.font = bannerFont(fp);
-    if ('letterSpacing' in c) c.letterSpacing = '1px';
+    if ('letterSpacing' in c) c.letterSpacing = `${(fp * 0.02).toFixed(1)}px`;
+    const a0 = l.shown === false ? 0.45 : 1;
     c.fillStyle = c.strokeStyle = BANNER_INK;
-    c.lineWidth = fp * 0.03;
+    c.globalAlpha = a0 * 0.26;
+    c.lineWidth = fp * 0.1;
+    c.strokeText(l.text, 0, fp * 0.06);
+    c.globalAlpha = a0;
+    c.lineWidth = fp * 0.076;
+    c.lineJoin = 'round';
     c.strokeText(l.text, 0, fp * 0.06);
     c.fillText(l.text, 0, fp * 0.06);
   } else if (painted && (!area || l.tone === 'ink')) {

@@ -6,7 +6,7 @@
 export const BANNER_FONT_FAMILY = 'IM Fell English SC';
 export const BANNER_FONT_URL = new URL('../../fonts/IMFeENsc28P.ttf', import.meta.url).href;
 /** Tinte der Bandschrift (dunkles Braun). */
-export const BANNER_INK = '#2a1a0c';
+export const BANNER_INK = '#2b2516';
 
 /** Schriftangabe für Canvas: ohne geladene Schrift springt Georgia bzw. eine andere Serifenschrift ein. */
 export const bannerFont = (px) => `${Math.round(px)}px '${BANNER_FONT_FAMILY}', Georgia, 'Times New Roman', serif`;

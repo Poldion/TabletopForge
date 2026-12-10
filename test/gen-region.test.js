@@ -297,6 +297,33 @@ test('Regionalkarte: alle Symbole in beiden Stilen, Füllarten registriert', () 
   for (const t of ['rgMountain', 'rgTown', 'rgCastle', 'rgBridge', 'rgTree']) assert.notEqual(CATALOG[t].make(0, BIOMES.region, 0, 0), CATALOG[t].make(0, BIOMES.regionArt, 0, 0), `${t}: bemalt wie farbig`);
 });
 
+test('Regionalkarte bemalt: Symbole sind eigene Zeichnungen (kein Rasterbild), gleichbleibend, mit Varianten', () => {
+  const B = BIOMES.regionArt;
+  for (const t of Object.keys(RG_SIZE)) {
+    for (const v of [0, 1, 2, 5, 17, 38]) {
+      const svg = CATALOG[t].make(v, B, 0, 0);
+      assert.ok(!/<image|data:image|xlink:href/.test(svg), `${t}/${v}: eingebettetes Bild`);
+      assert.equal(svg, CATALOG[t].make(v, B, 0, 0), `${t}/${v}: nicht gleichbleibend`);
+      assert.ok(svg.length < 60000, `${t}/${v}: Zeichnung zu groß (${svg.length} Zeichen)`);
+    }
+  }
+  // Bäume: jede Art in mehreren Formen (v = Art + 16 · Form), damit ein Wald nicht gestempelt wirkt
+  for (const art of [0, 4, 6, 8, 12]) {
+    const forms = new Set([0, 1, 2, 3].map((f) => CATALOG.rgTree.make(art + 16 * f, B, 0, 0)));
+    assert.equal(forms.size, 4, `rgTree Art ${art}: Formen gleich`);
+  }
+  for (const [t, n] of [['rgFir', 8], ['rgTreeDead', 8], ['rgTreeSnow', 2]]) assert.notEqual(CATALOG[t].make(0, B, 0, 0), CATALOG[t].make(n, B, 0, 0), `${t}: zweite Form gleich`);
+  // Varianten der Orte und Felsen unterscheiden sich
+  for (const [t, a, b] of [['rgCastle', 0, 1], ['rgMountain', 0, 6], ['rgMountain', 0, 2], ['rgBanner', 14 + 5, 28 + 5], ['rgField', 0, 1], ['rgBridge', 0, 2], ['rgCamp', 1, 2], ['rgTower', 0, 2]]) {
+    assert.notEqual(CATALOG[t].make(a, B, 0, 0), CATALOG[t].make(b, B, 0, 0), `${t}: Variante ${a} wie ${b}`);
+  }
+  // der weiche Schatten (Verlauf am Boden bzw. Weichzeichner) und die Körnung kommen aus dem eigenen Rahmen des Stils
+  // (Pergament bleibt beim Katalog-Rahmen)
+  assert.match(CATALOG.rgCastle.make(0, B, 0, 0), /radialGradient|feGaussianBlur/);
+  assert.doesNotMatch(CATALOG.rgCastle.make(0, BIOMES.parchment, 0, 0), /radialGradient|feGaussianBlur/);
+  assert.notEqual(CATALOG.rgCastle.make(0, B, 0, 0), CATALOG.rgCastle.make(0, BIOMES.parchment, 0, 0));
+});
+
 test('Regionalkarte: Namen in der Sprache der Oberfläche, gleichbleibend, ohne Doppelte', () => {
   const de = makeNamer(5, 'de');
   const de2 = makeNamer(5, 'de');
@@ -544,6 +571,8 @@ test('Bandnamen: normale Schreibweise mit font „banner“, gezeichnet in IM Fe
   const c = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => log.push(k)), set: (t, k, v) => ((t[k] = v), log.push(`${k}=${v}`), true) });
   drawLabel(c, { id: 'x', x: 10, y: 10, text: 'Oblecks Fleck', size: 'm', kind: 'place', font: 'banner', style: 'illustrated' });
   assert.ok(log.includes("font=50px 'IM Fell English SC', Georgia, 'Times New Roman', serif"), log.join(' '));
-  assert.ok(log.includes('fillStyle=#2a1a0c'));
+  const { BANNER_INK } = await import('../public/js/gen/region-font.js');
+  assert.match(BANNER_INK, /^#[0-3][0-9a-f][0-3][0-9a-f][0-2][0-9a-f]$/, 'Bandtinte ist nicht dunkel');
+  assert.ok(log.includes(`fillStyle=${BANNER_INK}`));
   assert.ok(!log.some((e) => e.startsWith('shadowBlur=') || e.startsWith('strokeStyle=rgba')), 'heller Hof um den Bandnamen');
 });
