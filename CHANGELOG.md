@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.65.1] – 2026-12-11
+
+### Fixed
+
+- Map builder: picking an object in the catalogue no longer scrolls the list back to the top. The list stays where it
+  is, and “Recently used” is updated right away.
+
 ## [0.65.0] – 2026-12-10
 
 ### Changed

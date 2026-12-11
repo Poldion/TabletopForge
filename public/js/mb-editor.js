@@ -2719,18 +2719,33 @@ export function createBuilderView({ sync, cid, go, play }) {
         const list = h('div.mb-cats');
         const search = h('input', { type: 'search', placeholder: tr('Katalog durchsuchen …'), value: opt.search });
         // Nur die Liste neu aufbauen – das Suchfeld behält so beim Tippen den Fokus
+        // Auswahl: „Zuletzt benutzt“ gleich nachführen, die Liste aber nicht springen lassen – das angeklickte Feld
+        // bleibt an derselben Stelle auf dem Bildschirm, auch wenn die Gruppe darüber wächst.
+        const pick = (t, btn) => {
+          const sec = btn.closest('.mb-palette')?.dataset.sec;
+          const top = btn.getBoundingClientRect().top;
+          let box = list;
+          while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+          opt.obj = t;
+          used(t);
+          renderList();
+          const again = list.querySelector(`.mb-palette[data-sec="${sec}"] button[data-obj="${CSS.escape(t)}"]`);
+          if (box && again) box.scrollTop += again.getBoundingClientRect().top - top;
+          renderVariants();
+          draw();
+        };
         const renderList = () => {
           const q = opt.search.trim().toLowerCase();
           const groups = [];
-          const button = ([t, d]) => h('button', { class: opt.obj === t ? 'active' : '', title: d.label, onclick: () => ((opt.obj = t), renderList(), renderVariants(), draw()) }, h('img', { src: previewUrl(t, B), alt: '', loading: 'lazy' }), h('span', d.label));
-          if (!q && recent.length) groups.push(h('div.small.muted', tr('Zuletzt benutzt')), h('div.mb-palette', recent.map((t) => button([t, CATALOG[t]]))));
+          const button = ([t, d]) => h('button', { class: opt.obj === t ? 'active' : '', title: d.label, 'data-obj': t, onclick: (e) => pick(t, e.currentTarget) }, h('img', { src: previewUrl(t, B), alt: '', loading: 'lazy' }), h('span', d.label));
+          if (!q && recent.length) groups.push(h('div.small.muted', tr('Zuletzt benutzt')), h('div.mb-palette', { 'data-sec': 'recent' }, recent.map((t) => button([t, CATALOG[t]]))));
           // Auf Übersichtskarten stehen die Gebäude vorn
           const front = (c) => (c === 'building' ? 2 : c === 'fortress' ? 1 : 0);
           const cats = Object.entries(CATEGORIES).sort(([a], [b]) => (scene.scale ? front(b) - front(a) : 0));
           for (const [cat, label] of cats) {
             const items = Object.entries(CATALOG).filter(([, d]) => d.cat === cat && (!q || d.label.toLowerCase().includes(q) || label.toLowerCase().includes(q)));
             if (!items.length) continue;
-            groups.push(h('div.small.muted', `${label} (${items.length})`), h('div.mb-palette', items.map(button)));
+            groups.push(h('div.small.muted', `${label} (${items.length})`), h('div.mb-palette', { 'data-sec': cat }, items.map(button)));
           }
           fill(list, groups.length ? groups : h('p.small.muted', tr('Nichts gefunden.')));
         };
