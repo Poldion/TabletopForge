@@ -18,6 +18,7 @@ import { gridOf, FOG_STYLES, fogStyleOf } from './maprender.js';
 import { isHex, hexCount } from './hexgrid.js';
 import { floorMap, floorPath, hasFloors, shownFloor, floorLabel, upperCount, lowerCount } from './floors.js';
 import { moodOptions } from './wled-admin.js';
+import { dropSceneLightOps } from './scene-setup.js';
 import { distIn, distFrom, unitLabel, dist } from './units-ui.js';
 import { usesMiles, travelRecord, PACE, fmtPerDay, fmtMiles } from './travel.js';
 import { RULES_VERSIONS, rulesVersionOf } from '../../shared/rules-version.js';
@@ -142,7 +143,8 @@ export function mapSettings({ sync, mapId, context = 'prep' }) {
   const setGrid = (patch) => sync.do([patchOp(P('grid'), raw()?.grid, patch)]);
   const setFog = (patch) => sync.do([patchOp(P('fog'), valueAt(S(), P('fog')), patch, { enabled: false, ops: [] })]);
   // Ein Stockwerk ohne eigene Beleuchtung übernimmt die des Erdgeschosses (floors.js) – beim ersten Ändern als Grundlage
-  const setLight = (patch) => sync.do([patchOp(P('lighting'), valueAt(S(), P('lighting')), patch, { ambient: 0.15, ...(M()?.lighting || {}) })]);
+  // Von Hand umgestellt: gilt auch gegen das Licht der aktiven Szene (scene-setup.js dropSceneLightOps)
+  const setLight = (patch) => sync.do([patchOp(P('lighting'), valueAt(S(), P('lighting')), patch, { ambient: 0.15, ...(M()?.lighting || {}) }), ...dropSceneLightOps(S(), mapId)]);
 
   // --- Raster ---
   const g = (k) => () => gridOf(M())[k];

@@ -1,6 +1,7 @@
 // Encounter-Planer im Bereich „Kreaturen“: Gegner aus der Kartei zusammenstellen, Schwierigkeit für die Gruppe
 // berechnen (5e-Regeln, encounter.js) und den Encounter mit einem Klick auf die Karte und in den Kampf bringen.
-import { shownFloor } from './floors.js';
+import { shownFloor, hasFloors, tokenFloor, upperCount, lowerCount } from './floors.js';
+import { combatSceneOps } from './scene-combat.js';
 import { h, uid, bindInput, sortBy, toast, TOKEN_COLORS, confirm2 } from './util.js';
 import { icon } from './icons.js';
 import { evaluate, crToXp, parseCr, DIFFICULTIES } from './encounter.js';
@@ -41,9 +42,11 @@ export function newEncounter(sync) {
 
 /**
  * Encounter starten: Gegner verdeckt auf die Karte des Spieltischs setzen (um die Mitte des TV-Bilds) und
- * zusammen mit der Gruppe in den Kampf nehmen. onlyCombat: ohne Tokens.
+ * zusammen mit der Gruppe in den Kampf nehmen. onlyCombat: ohne Tokens. floor: Stockwerk der Begegnung (Karten mit
+ * Stockwerken) – die Karte zeigt es dann, und die Gegner stehen dort. scene: { sessionId, sceneId } – der Kampf gehört
+ * zu dieser Szene (scene-combat.js); ohne Angabe die aktuelle Szene der aktiven Session.
  */
-export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
+export function startEncounter(sync, enc, { onlyCombat = false, floor = null, scene = null } = {}) {
   const st = sync.state;
   const list = items(st, enc);
   if (!list.length) return toast(tr('Die Begegnung hat noch keine Gegner'));
@@ -55,12 +58,15 @@ export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
   const tx = Combat.begin(st);
   const tokenOps = [];
   if (!onlyCombat) {
+    // Stockwerk der Begegnung zeigen (auch auf dem Spieltisch), sonst das gerade gezeigte
+    const f = hasFloors(map) ? (floor == null ? shownFloor(map) : Math.max(-lowerCount(map), Math.min(upperCount(map), Math.trunc(floor)))) : 0;
+    if (hasFloors(map) && f !== shownFloor(map)) tokenOps.push({ t: 'set', p: ['maps', mapId, 'floor'], v: f });
     const g = gridOf(map);
     const t = st.display.table;
     const cx = t.mapId === mapId && t.cx ? t.cx : (map.width || g.size * 20) / 2;
     const cy = t.mapId === mapId && t.cy ? t.cy : (map.height || g.size * 15) / 2;
     // Belegte Flächen (große Tokens decken mehrere Felder ab)
-    const occupied = Object.values(map.tokens || {}).map((tk) => ({ x: tk.x, y: tk.y, s: tk.size || 1 }));
+    const occupied = Object.values(map.tokens || {}).filter((tk) => tokenFloor(map, tk) === f).map((tk) => ({ x: tk.x, y: tk.y, s: tk.size || 1 }));
     const names = new Set(Object.values(map.tokens || {}).map((tk) => tk.name));
     // Sechsecke: frei, wenn die Feldmitten weit genug auseinander liegen (Nachbarfelder liegen genau size entfernt)
     const free = (p, s) => occupied.every((o) => (g.type === 'hex' ? Math.hypot(p.x - o.x, p.y - o.y) >= ((o.s + s) * g.size) / 2 - 1 : Math.abs(p.x - o.x) >= ((o.s + s) * g.sizeX) / 2 - 1 || Math.abs(p.y - o.y) >= ((o.s + s) * g.sizeY) / 2 - 1));
@@ -90,7 +96,7 @@ export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
         tokenOps.push({
           t: 'set',
           p: ['maps', mapId, 'tokens', id],
-          v: { ...preset, id, name, color: preset.kind === 'npc' ? TOKEN_COLORS[4] : TOKEN_COLORS[0], hidden: true, x: p.x, y: p.y, showName: false, dead: false, ...(shownFloor(map) ? { f: shownFloor(map) } : {}) },
+          v: { ...preset, id, name, color: preset.kind === 'npc' ? TOKEN_COLORS[4] : TOKEN_COLORS[0], hidden: true, x: p.x, y: p.y, showName: false, dead: false, ...(f ? { f } : {}) },
         });
         // Token gibt es erst nach den Ops – der Kampf-Eintrag verweist schon darauf
         Combat.addCombatant(tx, { name, kind: preset.kind, tokenId: id, creatureId: it.creature.id, hp: preset.hp, maxHp: preset.maxHp });
@@ -108,7 +114,9 @@ export function startEncounter(sync, enc, { onlyCombat = false } = {}) {
   for (const m of members(st)) {
     if (m.name && !inCombat.has(m.name)) Combat.addCombatant(tx, { name: m.name, kind: 'pc', hp: m.hp || null, maxHp: m.hp || null, ac: m.ac || null });
   }
-  sync.do(tokenOps, tx.ops);
+  const ses = st.sessions?.[st.display?.sessionId];
+  const where = scene || (ses?.currentSceneId ? { sessionId: ses.id, sceneId: ses.currentSceneId } : {});
+  sync.do(tokenOps, tx.ops, combatSceneOps(st, { ...where, encounterId: enc.id }));
   const count = list.reduce((s, it) => s + it.count, 0);
   toast(onlyCombat ? tr('{count} Gegner im Kampf', { count }) : tr('{count} Gegner verdeckt auf „{x}“ gesetzt und im Kampf – aufdecken, wenn es losgeht', { count, x: map.name || tr('Karte') }), 4500);
 }

@@ -2,8 +2,9 @@
 // Was beim Spielen griffbereit ist (Kartenleiste, Vorladen auf den Anzeigen), ergibt sich aus den Szenen; dazu kommt
 // ein Fach „ohne Szene“ für Karten, Handouts und Lore, die zur Session gehören, aber zu keiner Szene.
 // Gespeichert wird wie bisher: session.mapIds/assetIds/loreIds (die Karten und Handouts der Szenen stehen dort mit
-// drin, siehe linkMaterial in session-views.js); scene.mapId/assetIds/loreIds/creatureIds/encounterId.
-import { scenesOf } from '../../shared/sessions.js';
+// drin, siehe linkMaterial in session-views.js); scene.mapId/assetIds/loreIds/creatureIds/encounterIds
+// (ältere Szenen: encounterId, siehe sceneEncounterIds).
+import { scenesOf, sceneEncounterIds } from '../../shared/sessions.js';
 
 /** Fächer des Materials und ihre Felder an Session bzw. Szene. */
 export const MATERIAL_KINDS = [
@@ -11,7 +12,7 @@ export const MATERIAL_KINDS = [
   { key: 'assets', session: 'assetIds', scene: (sc) => sc.assetIds || [] },
   { key: 'lore', session: 'loreIds', scene: (sc) => sc.loreIds || [] },
   { key: 'creatures', session: null, scene: (sc) => sc.creatureIds || [] },
-  { key: 'encounters', session: null, scene: (sc) => (sc.encounterId ? [sc.encounterId] : []) },
+  { key: 'encounters', session: null, scene: sceneEncounterIds },
 ];
 
 /**

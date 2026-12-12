@@ -29,7 +29,7 @@ import { createBuilderView } from './mb-editor.js';
 import { createAdventuresView } from './adventure-view.js';
 import { createCampaignOverview, createAdventureOverview, newAdventure } from './overview-views.js';
 import { createScenesView, createReadyView } from './session-views.js';
-import { sceneBar, currentScene, mapToScene, mapToSession, playActions } from './play-scenes.js';
+import { sceneBar, currentScene, mapToScene, playActions } from './play-scenes.js';
 import { authState } from './account.js';
 import { ENC_PREFIX } from './encounter-view.js';
 import { createWrapupView } from './wrapup-view.js';
@@ -662,7 +662,7 @@ function panelColumn(key, fallback) {
   let cur = store.get(key, fallback);
   const available = Object.keys(PANELS).filter((p) => p !== 'rules' || rules.enabled);
   if (!available.includes(cur)) cur = fallback;
-  const { extra } = splitPanels(available);
+  const { main, extra } = splitPanels(available);
   const body = h('div.panel-body');
   const tabs = h('div.tabs', { role: 'tablist' });
   const moreBtn = h('button.tab-more', { type: 'button', 'aria-haspopup': 'dialog', title: tr('Weitere Panels und Aufteilung') });
@@ -680,7 +680,7 @@ function panelColumn(key, fallback) {
     panel = createPanel(name, panelCtx);
     fill(body, panel.el);
   };
-  for (const name of available) {
+  for (const name of [...main, ...extra]) {
     const [iconName, label] = PANELS[name];
     // Am Handy: Reiter tippen klappt ein eingeklapptes Panel wieder auf
     tabs.append(h('button', { dataset: { p: name }, class: extra.includes(name) ? 'tab-extra' : '', role: 'tab', onclick: () => (panelFolded && foldPanel(false), show(name)), title: label }, h('span.tab-icon', icon(iconName)), h('span.tab-label', label)));
@@ -716,32 +716,35 @@ function panelColumn(key, fallback) {
 }
 
 /**
- * Kartenleiste: bei aktiver Session nur deren Karten (auf Wunsch alle), ohne Session alle – ein Tipp wechselt.
- * Die gerade offene Karte steht immer darin, auch wenn sie (noch) nicht zur Session gehört, z.B. frisch aus dem
- * Kartenbauer – mit „Zur Szene“ und „Zur Session“.
+ * Kartenleiste: bei aktiver Session nur die Karten der aktiven Szene (Szenenkarte und Übersichtskarte fürs
+ * Spieler-Display aus ihrer Einrichtung), ohne Session alle – ein Tipp wechselt. Andere Karten kommen im Spiel über
+ * eine Stegreif-Szene dazu. Die gerade offene Karte steht immer darin, auch wenn sie nicht zur Szene gehört, z.B. frisch
+ * aus dem Kartenbauer – mit „Zur Szene“.
  */
 function mapStrip() {
   // Links fest die Aktionen für die offene Karte (bleiben am Handy und Tablet sichtbar), rechts die Liste zum Wischen
   const actions = h('div.mapstrip-actions');
   const scroller = h('div.mapstrip-scroll');
   const el = h('div.mapstrip', actions, scroller);
-  let showAll = false;
   let sig = '';
   const render = () => {
     const st = S();
     const session = st.sessions[st.display.sessionId];
     const scene = session ? currentScene(st) : null;
+    const pl = scene?.setup?.player;
+    // Karten der aktiven Szene: ihre Karte und die Übersichtskarte fürs Spieler-Display (je nur einmal)
+    const sceneIds = [...new Set([scene?.mapId, pl?.mode === 'map' ? pl.mapId : null].filter((id) => id && st.maps[id]))];
     // Nur neu aufbauen, wenn sich Karten, Session, Szene oder Anzeigen geändert haben
-    const next = JSON.stringify([showAll, currentMapId(), st.display.sessionId, session?.mapIds, scene?.id, scene?.mapId, Object.values(st.maps).map((m) => [m.id, m.name, m.assetId, m.adventureIds]), st.display.table.mapId, st.display.table.blackout, st.display.player.mode, st.display.player.mapId]);
+    const next = JSON.stringify([currentMapId(), st.display.sessionId, session?.mapIds, scene?.id, sceneIds, Object.values(st.maps).map((m) => [m.id, m.name, m.assetId, m.adventureIds]), st.display.table.mapId, st.display.table.blackout, st.display.player.mode, st.display.player.mapId]);
     if (next === sig) return;
     sig = next;
-    const sessionMaps = (session?.mapIds || []).map((id) => st.maps[id]).filter(Boolean);
+    const sceneMaps = sceneIds.map((id) => st.maps[id]);
     const all = byOrder(st.maps).filter(inScope); // ohne Session: die Karten des Abenteuers
-    // Mit aktiver Session nur ihre Karten – auch wenn ihr noch keine zugeordnet sind (dann ein Hinweis statt aller)
-    const onlySession = !!session && !showAll;
+    // Mit aktiver Session nur die Karten der Szene – auch wenn sie keine hat (dann ein Hinweis statt aller)
+    const onlySession = !!session;
     const active = currentMapId();
     const open = st.maps[active] || null;
-    let list = onlySession ? sessionMaps : all;
+    let list = onlySession ? sceneMaps : all;
     // Offene Karte, die nicht in der Liste steht: vorn anzeigen (gestrichelt), damit man sieht, was offen ist
     const outside = !!open && !list.some((m) => m.id === open.id);
     if (outside) list = [open, ...list];
@@ -760,9 +763,8 @@ function mapStrip() {
         live.length ? h('span.live', live) : null,
       );
     });
-    // Offene Karte der aktuellen Szene bzw. der Session zuordnen
-    const toScene = session && open && scene?.mapId !== open.id;
-    const toSession = session && open && !(session.mapIds || []).includes(open.id);
+    // Offene Karte der aktuellen Szene zuordnen (bei geplanten Szenen als Stegreif-Szene)
+    const toScene = session && open && !sceneIds.includes(open.id);
     // Langer Text am Desktop, kurzer am Handy (CSS)
     const label = (long, short) => [h('span.lbl-long', long), h('span.lbl-short', short)];
     fill(
@@ -772,29 +774,24 @@ function mapStrip() {
             'button.small',
             {
               // Hat die Szene schon eine andere Karte, entsteht dahinter eine Stegreif-Szene (die Planung bleibt)
-              title: scene && !scene.mapId ? tr('Offene Karte „{name}“ der Szene „{scene}“ zuordnen', { name: open.name, scene: scene.title }) : tr('Offene Karte „{name}“ als neue Stegreif-Szene', { name: open.name }),
+              title: scene && !scene.mapId && scene.improvised ? tr('Offene Karte „{name}“ der Szene „{scene}“ zuordnen', { name: open.name, scene: scene.title }) : tr('Offene Karte „{name}“ als neue Stegreif-Szene', { name: open.name }),
               onclick: () => mapToScene(sync, open.id),
             },
             icon('calendar'),
             label(tr(' Zur Szene'), tr(' Szene')),
           )
         : null,
-      toSession ? h('button.small', { title: tr('Offene Karte „{name}“ zu den Karten der Session', { name: open.name }), onclick: () => mapToSession(sync, open.id) }, icon('plus'), label(tr(' Zur Session'), tr(' Session'))) : null,
     );
-    actions.hidden = !toScene && !toSession;
+    actions.hidden = !toScene;
     fill(
       scroller,
-      h('span.strip-label', onlySession ? tr('Karten der Session') : tr('Alle Karten')),
+      h('span.strip-label', onlySession ? tr('Karten der Szene') : tr('Alle Karten')),
       items.length
         ? items
         : onlySession
-          ? h('span.small.muted', tr('Dieser Session sind noch keine Karten zugeordnet – im Ablauf bei einer Szene oder unter „Ohne Szene“ zuordnen.'))
+          ? h('span.small.muted', tr('Diese Szene hat keine Karte – andere Karten über „Stegreif“ › „Stegreif-Szene“.'))
           : h('span.small.muted', tr('Noch keine Karten – unter „Karten“ hochladen.')),
-      session && all.length > sessionMaps.length
-        ? h('button.small', { onclick: () => ((showAll = !showAll), (sig = ''), render()) }, showAll ? tr('Nur Session') : tr('Alle Karten ({length})', { length: all.length }))
-        : null,
-      onlySession && !sessionMaps.length ? h('button.small', { title: tr('Karten der Session im Ablauf zuordnen (bei einer Szene oder unter „Ohne Szene“)'), onclick: () => go(`session/${session.id}/material`) }, icon('calendar'), tr(' Karten zuordnen')) : null,
-      h('button.small', { onclick: () => go('maps'), title: tr('Karte hochladen oder bearbeiten') }, icon('plus'), tr(' Karte')),
+      onlySession ? null : h('button.small', { onclick: () => go('maps'), title: tr('Karte hochladen oder bearbeiten') }, icon('plus'), tr(' Karte')),
     );
     // Die offene Karte in den sichtbaren Bereich der Liste holen
     requestAnimationFrame(() => {
@@ -889,9 +886,16 @@ function quickBar() {
         'span.quick-group',
         h('span.quick-label', icon('image'), h('span.ql-text', tr(' Spieler-Display'))),
         toPlayers
-          ? h('span.quick-state', icon('check'), h('span.qs-text', tr(' diese Karte')), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
+          ? h(
+              'span.quick-state',
+              icon('check'),
+              h('span.qs-text', d.player.rect ? tr(' Ausschnitt') : tr(' diese Karte')),
+              // Ausschnitt fürs Spieler-Display: Rahmen auf der Karte aufziehen (auch am Handy)
+              m.assetId ? h('button.small.icon-only', { class: d.player.rect ? 'active' : '', title: tr('Ausschnitt für das Spieler-Display wählen'), onclick: () => pickPlayerRect(id) }, icon('crosshair')) : null,
+              h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')),
+            )
           : [
-              h('button.small', { title: tr('Karte zeigen'), onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: id }) }, h('span.qs-icon', icon('eye')), h('span.qs-text', tr(' Karte zeigen'))),
+              h('button.small', { title: tr('Karte zeigen'), onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: id, rect: null }) }, h('span.qs-icon', icon('eye')), h('span.qs-text', tr(' Karte zeigen'))),
               d.player.mode !== 'blank'
                 ? h('span.quick-state.other', { title: `${tr('Das zeigt das Spieler-Display gerade')}: ${playerSummary(st)}` }, h('span.qs-text', playerSummary(st)), h('button.small.icon-only', { title: tr('Spieler-Display leeren'), onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x')))
                 : null,
@@ -904,6 +908,14 @@ function quickBar() {
   };
   render();
   return { el, render };
+}
+
+/** Ausschnitt des Spieler-Displays auf der gezeigten Karte wählen (ganze Karte: ohne Rahmen). */
+async function pickPlayerRect(mapId) {
+  const { pickRect } = await import('./scene-setup-ui.js');
+  const p = S().display.player;
+  const res = await pickRect({ cid, st: S(), mapId, rect: p.mapId === mapId ? p.rect : null, title: tr('Ausschnitt für das Spieler-Display'), hint: tr('Rahmen aufziehen: Das Spieler-Display zeigt nur diesen Teil der Karte (Nebel wie gewohnt).') });
+  if (res && S().display.player.mapId === mapId) sync.merge(['display', 'player'], { rect: res.rect });
 }
 
 /** Umschalter der Aufteilung in der Leiste unter der Karte (öffnet nach oben, rechtsbündig). */

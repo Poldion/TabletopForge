@@ -1506,6 +1506,44 @@ input.cm-ini-in {
   border: 1px solid var(--danger);
   border-radius: 8px;
 }
+/* Mehrere Begegnungen: die des gezeigten Stockwerks hervorgehoben, die übrigen zurückgenommen */
+.scene-enc.here {
+  border-width: 2px;
+  background: rgba(220, 70, 60, 0.08);
+}
+.scene-enc.elsewhere {
+  opacity: 0.7;
+  border-style: dashed;
+}
+.scene-enc .row {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* Vorbereitung: Begegnungen der Szene mit Stockwerk */
+.scene-enc-list {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.scene-enc-row {
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.scene-enc-row select.scene-enc-floor {
+  width: auto;
+  max-width: 11em;
+}
+/* Angebot beim Stockwerkwechsel (Toast mit Knöpfen) */
+.toast.toast-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: min(92vw, 560px);
+  pointer-events: auto; /* #toasts lässt Klicks sonst durch */
+  margin-bottom: 64px; /* über dem Stockwerk-Schalter und der Leiste unten */
+}
 .scene-panel textarea {
   width: 100%;
 }

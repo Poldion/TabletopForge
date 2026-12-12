@@ -262,7 +262,7 @@ export function createWledCard(sync) {
 }
 
 // Stimmungen für die Karten-Einstellung (wie server/wled.js – ohne Kampf/Pause, die schaltet die Automatik)
-const MAP_MOODS = { read: tr('Leselicht (hell, warmweiß)'), warm: tr('Taverne (warmes Licht)'), candle: tr('Kerzenschein'), fire: tr('Lagerfeuer'), forest: tr('Wald'), cave: tr('Höhle / Dungeon'), night: tr('Nacht'), storm: tr('Gewitter'), magic: tr('Magie'), water: tr('Unterwasser'), off: tr('Aus') };
+export const MAP_MOODS = { read: tr('Leselicht (hell, warmweiß)'), warm: tr('Taverne (warmes Licht)'), candle: tr('Kerzenschein'), fire: tr('Lagerfeuer'), forest: tr('Wald'), cave: tr('Höhle / Dungeon'), night: tr('Nacht'), storm: tr('Gewitter'), magic: tr('Magie'), water: tr('Unterwasser'), off: tr('Aus') };
 
 /** Stimmungs-Optionen für die Karten-Einstellung (LED-Stimmung je Karte). */
 export function moodOptions(selected) {

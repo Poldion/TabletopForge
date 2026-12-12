@@ -535,6 +535,7 @@ export function stripPlayState(st) {
   const d = st.display;
   d.sessionId = null;
   d.player = { ...base.display.player };
+  d.sceneSetup = null; // Überlagerung der zuletzt gespielten Szene
   d.table = { ...(isObj(d.table) ? d.table : {}), mapId: null, cx: 0, cy: 0, zoom: 1, fit: false, blackout: false, views: {} };
   // Weitergeschobene Szenen: In der Vorlage ist nichts gespielt, jede Szene gibt es genau einmal – dort, wohin sie
   // zuletzt geschoben wurde (die Fortsetzung trägt die neueste Planung). Fehlt die Fortsetzung dort (gelöscht),
@@ -569,6 +570,7 @@ export function stripPlayState(st) {
       if (!isObj(sc)) continue;
       if (sc.status && sc.status !== 'open') sc.status = 'open';
       delete sc.playNotes;
+      delete sc.fledEncounterIds;
     }
   }
   for (const m of Object.values(st.maps || {})) {

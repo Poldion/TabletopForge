@@ -3,6 +3,31 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.67.0] – 2026-12-12
+
+### Added
+
+- **Scene setup.** Every scene can now be set up completely while preparing: floor, time of day or brightness, LED
+  mood, table view and what the player display shows – an overview map such as the world map with a chosen section
+  and fog of war, a handout, a blank screen or no change. Light and time of day apply to that scene only; the same map
+  can be day in one scene and night in another. Fog of war stays shared per map.
+- **Preview.** “Preview” in the scene setup shows the table and the player display of a scene without touching the
+  running game.
+- **Player display section.** The player display can show a section of a map with fog of war, e.g. to show the party
+  where they are on the world map.
+- **Several encounters per scene, one per floor.** When the game master switches the floor, a prepared encounter for
+  that floor is offered (never started automatically).
+
+### Changed
+
+- **Activating a scene loads everything.** “Begin scene” and every scene change during play put the map and floor on
+  the table and apply light, LED mood and the player display.
+- **Changing scenes during a fight** asks first; confirming ends the fight as a flight (logged as such, enemies stay on
+  the map with their hit points). Encounters the party fled from give no XP in the wrap-up.
+- **Only the scene's maps during play.** The map strip shows the maps of the active scene; other maps are reached via an
+  improvised scene, also from the search.
+- The panel tabs during play are now Flow · Combat · Creatures · Map; Notes moved to “More”.
+
 ## [0.66.0] – 2026-12-12
 
 ### Changed

@@ -5,6 +5,7 @@ import { MapRenderer } from './maprender.js';
 import { setupDisplayChrome, connectionBadge, displayCampaign, connectDisplay, loadDeviceSetup, displayRender } from './display.js';
 import { followCampaignLanguage } from './i18n.js';
 import { useCampaignUnits } from './units-ui.js';
+import { validRect } from './scene-setup.js';
 
 setupDisplayChrome();
 // Feste Kampagne (?c=…) oder die, die die Spielleitung gerade offen hat (?follow=…, sonst Warteschirm)
@@ -33,6 +34,12 @@ function show(id) {
   for (const el of $$('.layer')) el.classList.toggle('on', el.id === id);
 }
 
+// Übersichtskarte ganz oder – mit display.player.rect – nur den gewählten Ausschnitt (Nebel wie gewohnt)
+const fitMap = (p) => {
+  const rect = validRect(p.rect);
+  return rect ? renderer.fitRect(rect) : renderer.fit();
+};
+
 function update() {
   const st = sync.state;
   const p = st.display.player;
@@ -58,7 +65,7 @@ function update() {
     }
   } else if (p.mode === 'map' && st.maps[p.mapId]) {
     renderer.setMap(p.mapId);
-    if (!renderer.fit()) setTimeout(update, 200);
+    if (!fitMap(p)) setTimeout(update, 200);
     show('mapLayer');
     lastKey = `map:${p.mapId}`;
   } else if (p.mode === 'lore' && st.lore[p.loreId]) {
@@ -101,7 +108,7 @@ sync.onFx((fx) => {
   if (fx.type === 'spell' && sync.state.display.player.mode === 'map') renderer.addSpell(fx);
 });
 window.addEventListener('resize', () => {
-  if (sync.state.display.player.mode === 'map') renderer.fit();
+  if (sync.state.display.player.mode === 'map') fitMap(sync.state.display.player);
 });
 update();
 preload();

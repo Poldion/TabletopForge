@@ -263,7 +263,7 @@ export function createScreensView({ sync, cid, centerTv }) {
               h('button', { class: p.mode === 'text' ? 'active' : '', onclick: () => sync.merge(['display', 'player'], { mode: 'text' }) }, tr('Text unten zeigen')),
             ),
             h('label', tr('Karte zeigen')),
-            h('select', { onchange: (e) => e.target.value && sync.merge(['display', 'player'], { mode: 'map', mapId: e.target.value }) }, mapOptions(p.mode === 'map' ? p.mapId : '')),
+            h('select', { onchange: (e) => e.target.value && sync.merge(['display', 'player'], { mode: 'map', mapId: e.target.value, rect: null }) }, mapOptions(p.mode === 'map' ? p.mapId : '')),
             h('label', tr('Text für das Spieler-Display')),
             text,
             h('div.small.muted', tr('Bilder und Lore zeigst du am schnellsten im Spiel über das Karten-Panel.')),

@@ -80,6 +80,8 @@ export function endSessionOps(st, sid, choice = {}, { newId = uid, now = Date.no
     Combat.endCombat(tx);
     ops.push(...tx.ops);
   }
+  // Licht und LED-Stimmung der letzten Szene gelten nach dem Abend nicht weiter
+  if (st.display?.sceneSetup) ops.push({ t: 'set', p: ['display', 'sceneSetup'], v: null });
   const next = choice.next ? target || laterSession(st, sid)?.id || null : null;
   if (next) {
     ops.push({ t: 'set', p: ['display', 'sessionId'], v: next });

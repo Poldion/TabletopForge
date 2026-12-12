@@ -3780,3 +3780,117 @@ dialog.mb-settle-dialog {
 /* Ladehinweis der Spielleitung, bis die Kampagne über die Live-Verbindung da ist */
 .boot-wait { padding: 40px 20px; text-align: center; }
 .boot-wait button { margin-top: 8px; }
+
+/* Szenen-Einrichtung (scene-setup-ui.js): aufklappbar unter der Szene, Rahmen-Wähler und Probe-Ansicht */
+details.scene-setup {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+details.scene-setup > summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+details.scene-setup .setup-sum {
+  font-weight: normal;
+}
+.setup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 14px;
+}
+.setup-field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+}
+.setup-field select {
+  width: 100%;
+}
+.setup-range,
+.setup-rect {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.setup-range input {
+  flex: 1;
+  min-width: 120px;
+}
+dialog.rect-pick-dialog {
+  width: min(1000px, 96vw);
+  max-height: 94vh;
+  overflow-y: auto;
+}
+dialog.rect-pick-dialog .app-dialog-buttons {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.rect-pick {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  text-align: center;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: crosshair;
+}
+.rect-pick-img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 68vh;
+  vertical-align: top;
+  pointer-events: none;
+}
+.rect-pick-frame {
+  position: absolute;
+  border: 2px dashed #ffd54a;
+  background: rgba(255, 213, 74, 0.12);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  cursor: move;
+  pointer-events: none;
+}
+dialog.scene-preview-dialog .preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.preview-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.preview-box canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+}
+.preview-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  background: #000a;
+  text-align: center;
+}

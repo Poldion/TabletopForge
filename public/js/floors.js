@@ -24,6 +24,12 @@ const floorData = (map, f) => (f > 0 ? map.uppers?.[f - 1] : f < 0 ? map.lowers?
 /** Stockwerk einer Figur, auf die vorhandenen Stockwerke begrenzt. */
 export const tokenFloor = (map, token) => Math.max(-lowerCount(map), Math.min(upperCount(map), Math.trunc(Number(token?.f) || 0)));
 
+/**
+ * Haken: onSwitch({ mapId, floor }) läuft, nachdem die Spielleitung das Stockwerk einer Karte umgeschaltet hat
+ * (Stockwerk-Schalter der Karte) – etwa um die Begegnung dieses Stockwerks anzubieten (play-scenes.js).
+ */
+export const floorHooks = { onSwitch: null };
+
 /** Name eines Stockwerks; nUp/nDown: wie viele es nach oben und unten gibt (bei nur einem entfällt die Nummer). */
 export function floorLabel(f, nUp, nDown, tr) {
   if (!f) return tr('Erdgeschoss');

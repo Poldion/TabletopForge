@@ -112,7 +112,7 @@ export function createDemoCampaign(store, setting = process.env.DEMO_CAMPAIGN) {
   const scenes = {};
   t.scenes.forEach(([title, readAloud, notes, withNpc, withEnc], i) => {
     const scId = id();
-    scenes[scId] = { id: scId, order: i + 1, title, status: 'open', readAloud, notes, mapId: map, assetIds: [], encounterId: withEnc ? enc : null, creatureIds: withNpc ? [hilde] : [], loreIds: i === 2 ? [lore] : [] };
+    scenes[scId] = { id: scId, order: i + 1, title, status: 'open', readAloud, notes, mapId: map, assetIds: [], encounterIds: withEnc ? [enc] : [], creatureIds: withNpc ? [hilde] : [], loreIds: i === 2 ? [lore] : [] };
   });
   ops.push({ t: 'set', p: ['sessions', sid], v: { id: sid, adventureId: adv, name: t.session, date: '', status: 'planned', order: now, notes: '', liveNotes: '', mapIds: [map], assetIds: [], loreIds: [lore], sketch: {}, scenes } });
   ops.push({ t: 'set', p: ['display', 'sessionId'], v: sid });

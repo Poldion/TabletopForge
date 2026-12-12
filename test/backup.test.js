@@ -197,7 +197,7 @@ test('Spielstand entfernen: Sessions ungespielt, Kampf leer, Nebel zu, Gruppe le
     sessions: { s1: { id: 's1', status: 'done', endedAt: 5, liveNotes: 'x', recap: 'r', sketch: { a: 1 }, currentSceneId: 'c', notes: 'Plan', scenes: { c: { id: 'c', status: 'done', playNotes: 'p', notes: 'n' } } } },
     maps: { m: { id: 'm', fog: { enabled: true, ops: [{ m: 'reveal' }] }, tokens: { t: { id: 't' } }, uppers: [{ fog: { ops: [1] } }] } },
     initiative: { round: 4, activeId: 'e', entries: { e: { hp: 3 } }, log: ['x'] },
-    display: { sessionId: 's1', lang: 'de', combat: { hp: 'bar' }, table: { mapId: 'm', zoom: 3, pauseText: 'Pause', views: { a: {} } }, player: { mode: 'image', assetId: 'a' } },
+    display: { sessionId: 's1', lang: 'de', combat: { hp: 'bar' }, table: { mapId: 'm', zoom: 3, pauseText: 'Pause', views: { a: {} } }, player: { mode: 'image', assetId: 'a' }, sceneSetup: { sessionId: 's1', sceneId: 'c', mapId: 'm', lighting: { enabled: true, ambient: 0.2 } } },
     party: { members: [{ id: 'p', portraitAssetId: 'a1', tokenAssetId: 'a2' }] },
     assets: { a1: { id: 'a1' }, a2: { id: 'a2', handout: true } },
     creatures: { c: { id: 'c' } },
@@ -213,6 +213,7 @@ test('Spielstand entfernen: Sessions ungespielt, Kampf leer, Nebel zu, Gruppe le
   assert.deepEqual(s.scenes.c, { id: 'c', status: 'open', notes: 'n' });
   assert.deepEqual(st.maps.m.fog, { enabled: true, ops: [] });
   assert.deepEqual(st.maps.m.uppers[0].fog.ops, []);
+  assert.equal(st.display.sceneSetup, null, 'Überlagerung der letzten Szene weg');
   assert.ok(st.maps.m.tokens.t);
   assert.deepEqual(st.initiative, { round: 1, activeId: null, entries: {} });
   assert.equal(st.display.sessionId, null);

@@ -264,6 +264,7 @@ test('Rückweg aus dem Kartenbauer und Optionen „+ Neu …“', () => {
   assert.match(mb, /if \(opts\.auto\) return opts\.auto\(await bake\(\)\)/);
   // Szenen-Auswahlen in der Vorbereitung bieten alle fünf Arten an
   const sv = fs.readFileSync('public/js/session-views.js', 'utf8');
-  for (const k of ['map', 'encounter']) assert.match(sv, new RegExp(`newOption\\('${k}'\\)`));
-  for (const k of ['handout', 'creature', 'lore']) assert.match(sv, new RegExp(`'${k}'\\);`));
+  for (const k of ['map']) assert.match(sv, new RegExp(`newOption\\('${k}'\\)`));
+  // Begegnungen: Liste mit „+ Begegnung …“ (mehrere je Szene) wie Handouts, NSCs und Lore
+  for (const k of ['encounter', 'handout', 'creature', 'lore']) assert.match(sv, new RegExp(`'${k}'\\);`));
 });

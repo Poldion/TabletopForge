@@ -46,12 +46,12 @@ test('untere Leiste am Handy: höchstens 5 Einträge (4 wichtigste + „Mehr“)
   assert.equal(navEntries('adventure').find((e) => e.route === 'creatures').short, 'Kreaturen');
 });
 
-test('Panel-Reiter beim Spielen: Ablauf · Kampf · Kreaturen · Notizen, der Rest unter „Mehr“', () => {
-  assert.deepEqual(PANEL_MAIN, ['scene', 'init', 'creatures', 'notes']);
+test('Panel-Reiter beim Spielen: Ablauf · Kampf · Kreaturen · Karte, der Rest unter „Mehr“', () => {
+  assert.deepEqual(PANEL_MAIN, ['scene', 'init', 'creatures', 'map']);
   const { main, extra } = splitPanels(['scene', 'map', 'init', 'creatures', 'notes', 'lore', 'rules']);
-  assert.deepEqual(main, ['scene', 'init', 'creatures', 'notes']);
-  assert.deepEqual(extra, ['map', 'lore', 'rules']);
-  assert.deepEqual(splitPanels(['scene', 'map', 'init', 'creatures', 'notes', 'lore']).extra, ['map', 'lore']);
+  assert.deepEqual(main, ['scene', 'init', 'creatures', 'map']);
+  assert.deepEqual(extra, ['notes', 'lore', 'rules']);
+  assert.deepEqual(splitPanels(['scene', 'map', 'init', 'creatures', 'notes', 'lore']).extra, ['notes', 'lore']);
 });
 
 test('alte Adressen: #material und #sessions führen in den Ablauf', () => {

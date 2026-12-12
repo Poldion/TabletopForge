@@ -6,6 +6,8 @@ import { dist } from './units-ui.js';
 import { spellEffect } from './spellfx.js';
 import { visibilityPolygon } from './visibility.js';
 import { floorMap } from './floors.js';
+import { sceneLitMap } from './scene-setup.js';
+import { activeSceneOverlay } from '../../shared/sessions.js';
 import { wallsWithDoors, doorState, drawDoor, drawLabel } from './doors.js';
 import { loadBannerFont, bannerFontReady } from './gen/region-font.js';
 import { isHex, hexGeom, snapHex, traceHexGrid, forHexesIn, hexCorners } from './hexgrid.js';
@@ -139,6 +141,7 @@ export class MapRenderer {
     this.mode = opts.mode;
     this.campaignId = opts.campaignId;
     this.getState = opts.getState;
+    this.sceneLight = !!opts.sceneLight; // DM-Ansicht: Licht der aktiven Szene wie auf dem Tisch zeigen
     // aspect: zusätzlicher Faktor für die Y-Achse (Kartenraum), damit Felder auf dem Tisch exakt quadratisch werden
     this.view = { cx: 0, cy: 0, scale: 1, rotation: 0, aspect: 1 };
     this.mapId = null;
@@ -226,7 +229,11 @@ export class MapRenderer {
 
   /** Die Karte, wie sie gerade gezeigt wird (im Obergeschoss mit dessen Bild, Wänden, Türen, Nebel …). */
   get map() {
-    return floorMap(this.getState()?.maps?.[this.mapId] || null);
+    const st = this.getState();
+    const map = floorMap(st?.maps?.[this.mapId] || null);
+    // Licht der aktiven Szene (display.sceneSetup) über die Karte legen – Tisch, Spieler-Display und das Spiel der
+    // Spielleitung (sceneLight); die Karte selbst bleibt unverändert
+    return this.mode !== 'dm' || this.sceneLight ? sceneLitMap(map, activeSceneOverlay(st)) : map;
   }
 
   get image() {
@@ -357,6 +364,16 @@ export class MapRenderer {
     if (vw - padding * 2 < 20 || vh - padding * 2 < 20) return false;
     const scale = Math.min((vw - padding * 2) / w, (vh - padding * 2) / h);
     this.setView({ cx: w / 2, cy: h / 2, scale, aspect: 1 });
+    return true;
+  }
+
+  /** Zeigt den Ausschnitt rect ({ x, y, w, h } in Kartenkoordinaten) möglichst groß und mittig. */
+  fitRect(rect, padding = 0) {
+    const rot = this.view.rotation === 90 || this.view.rotation === 270;
+    const [vw, vh] = rot ? [this.height, this.width] : [this.width, this.height];
+    if (!rect || vw - padding * 2 < 20 || vh - padding * 2 < 20) return false;
+    const scale = Math.min((vw - padding * 2) / rect.w, (vh - padding * 2) / rect.h);
+    this.setView({ cx: rect.x + rect.w / 2, cy: rect.y + rect.h / 2, scale, aspect: 1 });
     return true;
   }
 

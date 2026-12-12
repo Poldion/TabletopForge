@@ -8,7 +8,7 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
 ## Funktionen
 
 - **Übersichtliche Oberfläche:** zwei Modi, oben umschaltbar – **Vorbereiten** und **Spielen** (Karte mit
-  Kartenleiste, daneben die Panels Ablauf · Kampf · Kreaturen · Notizen, dazu Karte, Lore und Regeln). Startseite,
+  Kartenleiste, daneben die Panels Ablauf · Kampf · Kreaturen · Karte, dazu Notizen, Lore und Regeln). Startseite,
   Einstellungen und Spielleitung haben dieselbe Kopfzeile: Logo „Kampagnen“, Pfad, **Lupe** (Suche über Inhalte und
   Einstellungen, Strg+K), Chip **„Anzeigen“** (Schnellmenü für Spieltisch und Spieler-Display), Regel-Code,
   Verbindungspunkt und **Zahnrad** (Einstellungen, Mein Konto, Handbuch, Abmelden). Alle Einstellungen stehen an einer
@@ -20,7 +20,7 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     Loslassen ein, ein kurzer Tipp wählt den Reiter. Der Pfeil ⌄ klappt ein und aus. Ein Tipp auf einen Reiter oder
     eine Szene, ein Stegreif-NSC oder der Beginn eines Kampfes zieht das Blatt halb hoch (ein Stegreif-NSC öffnet dabei
     gleich den Reiter Kreaturen); gemerkt wird nur, was du selbst ziehst oder mit ⌄ wählst. Reiter: Ablauf · Kampf ·
-    Kreaturen · Notizen · **Mehr** (Karte, Lore, Regeln und die Aufteilung dieses Geräts). Ist das Blatt hochgezogen,
+    Kreaturen · Karte · **Mehr** (Notizen, Lore, Regeln und die Aufteilung dieses Geräts). Ist das Blatt hochgezogen,
     verschwindet die Kartenleiste und die Leiste unter der Karte zeigt nur Symbole – die Karte bleibt so etwa doppelt
     so groß; Karten wechselst du mit eingeklapptem Blatt oder unter Mehr › Karte. In der Szenenleiste stehen die Szenen
     in voller Breite (der Session-Name steht in der Kopfzeile), „Stegreif“ und „Beenden“ erscheinen als Symbole, ebenso
@@ -52,6 +52,13 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     Kampagne wählt, gehört danach auch zum Abenteuer. „Bereit?“ meldet jede Karte nur einmal, zusammen mit allen
     Szenen, die sie nutzen; im Kartenbauer gebaute Karten lösen keine Rasterwarnung aus. Eine Karte ohne Kartenbild
     (im Kartenbauer nie übernommen) meldet „Bereit?“ als fehlend, mit „Im Kartenbauer übernehmen“.
+  - **Einrichtung einer Szene** (aufklappbar unter jeder Szene): Stockwerk, Tageszeit/Licht (nur für diese Szene, die
+    Karte bleibt unverändert; der Nebel gehört zur Karte), LED-Stimmung, Tischausschnitt und was das Spieler-Display
+    zeigt (Übersichtskarte wie die Weltkarte mit Ausschnitt und Nebel, ein Handout, leer oder unverändert). Eine Szene
+    kann mehrere Begegnungen haben, jede auf einem Stockwerk. **„Probe ansehen“** zeigt Tisch und Spieler-Display der
+    Szene, ohne das Spiel zu verändern. Im Spiel lädt **„Szene beginnen“** bzw. jeder Szenenwechsel alles auf einmal;
+    läuft dabei ein Kampf, fragt die App und beendet ihn auf Wunsch als **Flucht**. Die Kartenleiste zeigt im Spiel nur
+    die Karten der Szene; andere Karten über eine **Stegreif-Szene**.
   - **„+ Neu …“ in jeder Szenen-Auswahl:** Jede Auswahl hat oben „+ Neue Karte anlegen …“, „+ Neue Begegnung anlegen …“,
     „+ Neues Handout anlegen …“, „+ Neuen NSC / neue Kreatur anlegen …“ bzw. „+ Neuen Lore-Eintrag anlegen …“ (die
     Auswahlen für Handouts, NSCs und Lore stehen auch da, wenn es noch nichts gibt). Ein kleiner Dialog öffnet sich; was
@@ -136,7 +143,7 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     **„Aufteilung“** (Karte + Seitenpanel, Nur Karte, Nur Panel, Begleit-Instanz – gilt für dieses Gerät, siehe
     „Kopfzeile, Navigation und Einstellungen“). Am Tablet zeigt „Aufteilung“ nur das Symbol, am Handy stehen auch
     „Spieltisch“ und „Spieler-Display“ nur als Symbol.
-  - **Panel-Reiter:** Ablauf · Kampf · Kreaturen · Notizen stehen immer da. Ist das Panel neben der Karte schmal (bis
+  - **Panel-Reiter:** Ablauf · Kampf · Kreaturen · Karte stehen immer da. Ist das Panel neben der Karte schmal (bis
     etwa 560 px), stehen Karte, Lore und Regeln unter „Mehr“, dort auch die Aufteilung; mit „Begleit-Instanz“ und „Nur
     Panel“ stehen alle Reiter einzeln da.
   - **Karte im Panel „Ablauf“:** Bei einer Szene ohne Karte steht dort eine Kartenauswahl, bei einer Szene mit Karte

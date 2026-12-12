@@ -9,8 +9,11 @@ import { scope, groupedOptions, adoptOp } from './scope-ui.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { evaluateEncounter, difficultyChip } from './encounter-view.js';
 import { gridReady } from './maprender.js';
-import { scenesOf, carryOverOps, isOpenScene } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, sceneEncountersOps } from '../../shared/sessions.js';
+import { hasFloors, floorList, floorLabel, upperCount, lowerCount } from './floors.js';
+import { encounterFloor } from './scene-setup.js';
 import { NEW, newOption, openNew } from './scene-new.js';
+import { sceneSetupSection } from './scene-setup-ui.js';
 
 export { scenesOf };
 
@@ -20,7 +23,7 @@ export function newScene(sync, sid, init = {}) {
   const last = scenesOf(sync.state.sessions[sid]).at(-1);
   // Ältere Sessions haben noch keine Szenen-Sammlung – erst anlegen (Ops in fehlende Knoten wirken nicht)
   if (!sync.state.sessions[sid]?.scenes) sync.set(['sessions', sid, 'scenes'], {});
-  sync.set(['sessions', sid, 'scenes', id], { id, order: (last?.order ?? 0) + 1, title: tr('Neue Szene'), status: 'open', readAloud: '', notes: '', mapId: null, assetIds: [], encounterId: null, creatureIds: [], loreIds: [], ...init });
+  sync.set(['sessions', sid, 'scenes', id], { id, order: (last?.order ?? 0) + 1, title: tr('Neue Szene'), status: 'open', readAloud: '', notes: '', mapId: null, assetIds: [], encounterIds: [], creatureIds: [], loreIds: [], ...init });
   return id;
 }
 
@@ -73,6 +76,7 @@ async function suggestScenes(st, s, wish) {
 export function createScenesView({ sync, cid, go, play }) {
   const S = () => sync.state;
   const collapsed = new Set(); // zugeklappte Szenen (je Ansicht)
+  const setupOpen = new Set(); // Szenen mit aufgeklappter „Einrichtung“ (bleibt beim Neuaufbau offen)
 
   return function view(sid) {
     const page = h('div.page.scenes-page');
@@ -163,18 +167,37 @@ export function createScenesView({ sync, cid, go, play }) {
       });
       const map = st.maps[sc.mapId];
 
-      // Encounter
+      // Begegnungen: mehrere je Szene, bei Karten mit Stockwerken je Begegnung das Stockwerk (scene.encounterFloors)
       const encs = sortBy(Object.values(st.encounters || {}), (e) => -(e.createdAt || 0));
-      const setEnc = (id) => {
-        sync.set(P('encounterId'), id || null);
-        if (id) adopt('encounters', id);
+      const encIds = sceneEncounterIds(sc);
+      const setEncs = (ids, floors) => sync.do(sceneEncountersOps(sid, C(), ids, floors));
+      const addEnc = (id) => {
+        const cur = C();
+        const ids = sceneEncounterIds(cur);
+        if (ids.includes(id)) return;
+        adopt('encounters', id);
+        // Neue Begegnung: auf dem Stockwerk der Einrichtung (sonst Erdgeschoss) – änderbar
+        const m = S().maps[cur.mapId];
+        const floors = { ...(cur.encounterFloors || {}) };
+        if (hasFloors(m)) floors[id] = encounterFloor(m, cur, id);
+        setEncs([...ids, id], floors);
       };
-      const encSel = h('select', h('option', { value: '' }, tr('– keine Begegnung –')), newOption('encounter'), groupedOptions(encs, advOf(), (e) => h('option', { value: e.id, selected: e.id === sc.encounterId }, e.name)));
-      encSel.addEventListener('change', () => {
-        if (encSel.value === NEW) return (encSel.value = C().encounterId || ''), createNew('encounter', (ids) => ids[0] && setEnc(ids[0]));
-        setEnc(encSel.value);
-      });
-      const enc = st.encounters?.[sc.encounterId];
+      const encFloorSel = (id) => {
+        if (!hasFloors(map)) return null;
+        const sel = h('select.scene-enc-floor', { title: tr('Stockwerk der Begegnung – wechselst du im Spiel dorthin, bietet die App den Kampf an') }, floorList(map).slice().reverse().map((f) => h('option', { value: String(f), selected: f === encounterFloor(map, sc, id) }, floorLabel(f, upperCount(map), lowerCount(map), tr))));
+        sel.addEventListener('change', () => setEncs(sceneEncounterIds(C()), { ...(C().encounterFloors || {}), [id]: Number(sel.value) }));
+        return sel;
+      };
+      const encRows = encIds.map((id) => st.encounters?.[id]).filter(Boolean).map((e) =>
+        h(
+          'div.row.scene-enc-row',
+          h('a.grow', { href: `#creatures/encounter:${e.id}` }, e.name),
+          difficultyChip(st, e),
+          encFloorSel(e.id),
+          h('button.small', { title: tr('Entfernen'), onclick: () => setEncs(sceneEncounterIds(C()).filter((x) => x !== e.id)) }, icon('x')),
+        ),
+      );
+      const addEncSel = pickSelect(tr('+ Begegnung …'), encs.filter((e) => !encIds.includes(e.id)), (e) => e.name, addEnc, 'encounter');
 
       // Handouts, NSCs, Lore als Listen mit „hinzufügen“ – auch aus Mediathek, Bestiarium und Welt
       const mapAssets = mapImageIds(st); // auch Stockwerkbilder gebauter Karten
@@ -208,9 +231,10 @@ export function createScenesView({ sync, cid, go, play }) {
             h('label', icon('map'), tr(' Karte')),
             mapSel,
             map ? h('div.scene-map', thumb(cid, st.assets[map.assetId], { caption: map.name, onclick: () => go(`maps/${map.id}`) })) : null,
-            h('label', icon('swords'), tr(' Begegnung')),
-            h('div.row', h('div.grow', encSel), enc ? difficultyChip(st, enc) : null),
-            enc ? h('a.small', { href: `#creatures/encounter:${enc.id}` }, tr('Begegnung öffnen')) : h('a.small', { href: '#creatures/encounters' }, tr('Begegnung planen / würfeln')),
+            h('label', icon('swords'), encRows.length > 1 ? tr(' Begegnungen') : tr(' Begegnung')),
+            encRows.length ? h('div.scene-enc-list', encRows) : null,
+            addEncSel,
+            encRows.length ? null : h('a.small', { href: '#creatures/encounters' }, tr('Begegnung planen / würfeln')),
             h('label', icon('image'), tr(' Handouts')),
             handouts.length ? h('div.scene-chips', handouts.map((a) => chip(a.name, 'assetIds', a.id, `#assets/${a.id}`))) : null,
             addHandout,
@@ -222,6 +246,8 @@ export function createScenesView({ sync, cid, go, play }) {
             addLore,
           ),
         ),
+        // Einrichtung: was beim Aktivieren im Spiel automatisch geladen wird (Stockwerk, Licht, Tisch, Spieler-Display)
+        sceneSetupSection({ sync, cid, sid, sc, advId: advOf(), open: setupOpen.has(sc.id), onToggle: (on) => (on ? setupOpen.add(sc.id) : setupOpen.delete(sc.id)) }),
       );
     };
 
@@ -468,8 +494,7 @@ export function createReadyView({ sync, cid, go, play }) {
         else checks.push(gridReady(map) ? ['ok', tr('„{scene}“: Karte „{map}“ bereit', { scene, map: map.name })] : ['warn', tr('„{scene}“: Raster von „{map}“ noch nicht eingestellt', { scene, map: map.name }), tr('Damit Felder auf dem Tisch genau 1 Zoll groß sind.'), [tr('Karte einstellen'), () => go(`maps/${map.id}`)]]);
       }
       for (const sc of scenes) {
-        const enc = st.encounters?.[sc.encounterId];
-        if (enc) {
+        for (const enc of sceneEncounterIds(sc).map((id) => st.encounters?.[id]).filter(Boolean)) {
           const r = evaluateEncounter(st, enc);
           const d = r.difficulty;
           checks.push(!d ? ['warn', tr('„{scene}“: Begegnung „{enc}“ ohne Gegner oder Gruppe', { scene: sc.title, enc: enc.name }), '', [tr('Öffnen'), () => go(`creatures/encounter:${enc.id}`)]] : [d.key === 'deadly' ? 'warn' : 'ok', tr('„{scene}“: Begegnung „{enc}“ – {diff}', { scene: sc.title, enc: enc.name, diff: d.name }), d.key === 'deadly' ? tr('Tödlich für die Gruppe – Absicht?') : '', d.key === 'deadly' ? [tr('Öffnen'), () => go(`creatures/encounter:${enc.id}`)] : null]);

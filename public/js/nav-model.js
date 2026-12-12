@@ -74,12 +74,12 @@ export function phoneBar(entries) {
   return { visible, more, count: visible.length + (more.length ? 1 : 0) };
 }
 
-/** Panel-Reiter beim Spielen: diese vier stehen immer da, die übrigen (Karte, Lore, Regeln) unter „Mehr“. */
-export const PANEL_MAIN = ['scene', 'init', 'creatures', 'notes'];
+/** Panel-Reiter beim Spielen: diese vier stehen immer da (in dieser Reihenfolge), die übrigen (Notizen, Lore, Regeln) unter „Mehr“. */
+export const PANEL_MAIN = ['scene', 'init', 'creatures', 'map'];
 
-/** Verfügbare Panels → { main, extra } in der Reihenfolge von PANELS. */
+/** Verfügbare Panels → { main (Reihenfolge von PANEL_MAIN), extra (Reihenfolge von PANELS) }. */
 export function splitPanels(available) {
-  return { main: available.filter((p) => PANEL_MAIN.includes(p)), extra: available.filter((p) => !PANEL_MAIN.includes(p)) };
+  return { main: PANEL_MAIN.filter((p) => available.includes(p)), extra: available.filter((p) => !PANEL_MAIN.includes(p)) };
 }
 
 /**

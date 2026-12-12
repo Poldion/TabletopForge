@@ -170,7 +170,7 @@ export function createLibraryView({ sync, cid, go, setAdventure }) {
         h('div.section-title', tr('Aktionen')),
         h('button.primary', { style: { width: '100%' }, onclick: open }, icon('edit'), isMap ? tr(' Karte bearbeiten') : tr(' Im Abenteuer öffnen')),
         asset?.kind === 'image'
-          ? h('button', { style: { width: '100%', marginTop: '6px' }, onclick: () => (sync.merge(['display', 'player'], { mode: isMap ? 'map' : 'image', assetId: isMap ? null : asset.id, mapId: isMap ? item.id : null, caption: isMap ? '' : item.name }), toast(tr('Auf dem Spieler-Display angezeigt'))) }, icon('image'), tr(' Auf Spieler-Display zeigen'))
+          ? h('button', { style: { width: '100%', marginTop: '6px' }, onclick: () => (sync.merge(['display', 'player'], { mode: isMap ? 'map' : 'image', assetId: isMap ? null : asset.id, mapId: isMap ? item.id : null, rect: null, caption: isMap ? '' : item.name }), toast(tr('Auf dem Spieler-Display angezeigt'))) }, icon('image'), tr(' Auf Spieler-Display zeigen'))
           : null,
         isMap
           ? null

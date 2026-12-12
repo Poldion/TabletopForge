@@ -8,7 +8,7 @@ lying flat) and a player display, all from one browser.
 ## Features
 
 - **Clear interface:** two modes, switchable at the top – **Prepare** and **Play** (map with a map bar, next to it the
-  panels Flow · Combat · Creatures · Notes, plus Map, Lore and Rules). The start page, the settings and the game master
+  panels Flow · Combat · Creatures · Map, plus Notes, Lore and Rules). The start page, the settings and the game master
   view share one header: “Campaigns” logo, path, **magnifier** (search across content and settings, Ctrl+K), the
   **Displays** chip (quick menu for game table and player display), rules code, connection dot and the **gear**
   (Settings, My account, Manual, Log out). All settings are in one place, see “Header, navigation and settings”.
@@ -18,7 +18,7 @@ lying flat) and a player display, all from one browser.
     only), half or almost full. The tab bar is the handle: dragging changes the height and snaps when you let go, a
     short tap picks the tab. The ⌄ arrow folds it in and out. Tapping a tab or a scene, an improvised NPC or the start
     of a combat pulls the sheet up halfway (an improvised NPC also opens the Creatures tab); only what you drag or pick
-    with ⌄ is remembered. Tabs: Flow · Combat · Creatures · Notes · **More** (Map, Lore, Rules and the layout of this
+    with ⌄ is remembered. Tabs: Flow · Combat · Creatures · Map · **More** (Notes, Lore, Rules and the layout of this
     device). While the sheet is pulled up, the map bar hides and the bar below the map shows icons only – the map stays
     about twice as large; switch maps with the sheet folded or under More › Map. The scene bar shows the scenes at full
     width (the session name is in the header), “Improvise” and “End” appear as icons, as do the options of the select
@@ -49,6 +49,13 @@ lying flat) and a player display, all from one browser.
     adventure. “Ready?” reports each map only once, together with all scenes that use it; maps built in the map builder
     do not trigger a grid warning. A map without a map image (never applied in the map builder) is reported as missing,
     with “Apply in map builder”.
+  - **Scene setup** (collapsible under every scene): floor, time of day/light (for this scene only, the map itself stays
+    unchanged; fog belongs to the map), LED mood, table view and what the player display shows (an overview map such as
+    the world map with a section and fog, a handout, blank or unchanged). A scene can have several encounters, each on
+    a floor. **“Preview”** shows the scene's table and player display without changing the game. While playing,
+    **“Begin scene”** and every scene change load everything at once; if a fight is running, the app asks and ends it
+    as a **flight** if you want. During play the map strip only shows the scene's maps; other maps via an
+    **improvised scene**.
   - **“+ New …” in every scene picker:** each picker has “+ Create new map …”, “+ Create new encounter …”, “+ Create new
     handout …”, “+ Create new NPC / creature …” or “+ Create new lore entry …” at the top (the pickers for handouts,
     NPCs and lore are shown even when there is nothing yet). A small dialog opens; whatever you create there belongs to
@@ -130,7 +137,7 @@ lying flat) and a player display, all from one browser.
     “Player display” (show map, clear), the LED mood and on the right the **“Layout”** button (map + side panel, map
     only, panel only, companion – applies to this device, see “Header, navigation and settings”). On a tablet “Layout”
     shows only its icon, on a phone “Game table” and “Player display” are icons too.
-  - **Panel tabs:** Flow · Combat · Creatures · Notes are always there. If the panel next to the map is narrow (up to
+  - **Panel tabs:** Flow · Combat · Creatures · Map are always there. If the panel next to the map is narrow (up to
     about 560 px), Map, Lore and Rules are under “More”, together with the layout; with “Companion” and “Panel only” all
     tabs stand on their own.
   - **Map in the Flow panel:** a scene without a map shows a map picker, for a scene with a map the pencil changes it

@@ -237,6 +237,16 @@ export function endCombat(tx) {
   log(tx, msg('Kampf beendet'));
 }
 
+/**
+ * Flucht (beim Szenenwechsel): Kampf beenden und den Tracker leeren – nichts wird in die nächste Szene mitgenommen.
+ * Die Gegner bleiben mit ihren TP auf der Karte (die TP stehen auch an den Tokens), das Protokoll bleibt mit dem
+ * Eintrag „Flucht“.
+ */
+export function fleeCombat(tx) {
+  log(tx, msg('Flucht – Kampf beendet'));
+  set(tx, I, { ...emptyCombat(), log: structuredClone(tx.s.initiative.log || []).slice(-LOG_MAX) });
+}
+
 /** Nächster Zug: Ende des aktuellen Zugs auswerten, nächsten Lebenden aktivieren, Zugbeginn auswerten. */
 export function nextTurn(tx) {
   const st = tx.s;

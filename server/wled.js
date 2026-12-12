@@ -15,6 +15,7 @@ import { DATA_DIR } from './store.js';
 import { gradient, stars, vary, toWledList } from './wled-patterns.js';
 import { LIVE, still } from './wled-fx.js';
 import * as live from './wled-stream.js';
+import { activeSceneOverlay } from '../shared/sessions.js';
 
 const FILE = path.join(DATA_DIR, 'wled.json');
 
@@ -96,7 +97,7 @@ try {
 
 const runtime = new Map(); // id → { current, error, dev: { host, effects, leds } }
 const rt = (id) => runtime.get(id) || runtime.set(id, { current: null, error: '', dev: null }).get(id);
-const auto = { manual: null, mapId: null }; // von Hand gewählte Stimmung gilt bis zum nächsten Kartenwechsel
+const auto = { manual: null, mapId: null, sceneId: null }; // von Hand gewählte Stimmung gilt bis zum nächsten Kartenwechsel
 let lastCampaign = null;
 let onStatus = () => {};
 
@@ -283,12 +284,15 @@ async function applyMood(d, key) {
 }
 
 /** Gewünschte Stimmung eines Geräts für den aktuellen Spielstand. */
-function moodFor(d, campaign) {
+export function moodFor(d, campaign) {
   if (d.mode !== 'auto') return d.mode;
   const t = campaign?.display?.table || {};
   let mood = d.idleMood;
   const mapMood = campaign?.maps?.[t.mapId]?.ledMood;
   if (d.auto.maps && MOODS[mapMood]) mood = mapMood;
+  // LED-Stimmung der aktiven Szene (Einrichtung der Szene) geht der Karte vor
+  const sceneMood = activeSceneOverlay(campaign)?.ledMood;
+  if (d.auto.maps && MOODS[sceneMood]) mood = sceneMood;
   if (auto.manual) mood = auto.manual;
   if (d.auto.combat && campaign?.initiative?.started) mood = 'combat';
   if (d.auto.blackout && t.blackout) mood = 'pause';
@@ -314,6 +318,12 @@ export function update(campaign) {
     // Kartenwechsel: Stimmung der neuen Karte gilt wieder (Handwahl verfällt)
     if (auto.mapId !== null) auto.manual = null;
     auto.mapId = t.mapId;
+  }
+  // Szenenwechsel ebenso: die Stimmung der neuen Szene gilt
+  const sceneId = activeSceneOverlay(campaign)?.sceneId ?? null;
+  if (sceneId !== (auto.sceneId ?? null)) {
+    if (sceneId) auto.manual = null;
+    auto.sceneId = sceneId;
   }
   lastCampaign = campaign;
   return refresh();

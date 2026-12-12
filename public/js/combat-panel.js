@@ -602,6 +602,8 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
         list.length ? h('div.row', { style: { marginTop: '8px' } }, h('button.small.danger', { onclick: async () => (await confirm2(tr('Kampf leeren? Alle Teilnehmer werden entfernt.'), { ok: tr('Leeren'), danger: true })) && (sync.set(['initiative'], C.emptyCombat()), (selectedId = null), (lastRoll = null)) }, tr('Leeren'))) : null,
         h('div.section-title', tr('Anzeige für Spieler')),
         settingsLine(st),
+        // Protokoll des letzten Kampfs (z.B. nach einer Flucht beim Szenenwechsel) bleibt einsehbar
+        cs.log?.length ? logSection(cs) : null,
       ];
     }
 

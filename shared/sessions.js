@@ -6,6 +6,52 @@ const byOrder = (list) => [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 
 /** Szenen einer Session in Reihenfolge. */
 export const scenesOf = (s) => byOrder(Object.values(s?.scenes || {}));
 
+/**
+ * Begegnungen einer Szene (IDs in Reihenfolge). Neu: scene.encounterIds; ältere Szenen haben nur encounterId – das
+ * gilt beim Lesen als Liste mit einem Eintrag (die alten Daten bleiben, wie sie sind, bis die Szene bearbeitet wird).
+ */
+export function sceneEncounterIds(sc) {
+  if (Array.isArray(sc?.encounterIds)) return sc.encounterIds.filter((id) => typeof id === 'string' && id);
+  return typeof sc?.encounterId === 'string' && sc.encounterId ? [sc.encounterId] : [];
+}
+
+/** Stockwerk einer Begegnung der Szene (scene.encounterFloors) oder null, wenn keins festgelegt ist. */
+export function sceneEncounterFloor(sc, encId) {
+  const f = sc?.encounterFloors?.[encId];
+  return typeof f === 'number' && Number.isFinite(f) ? Math.trunc(f) : null;
+}
+
+/**
+ * Ops, um die Begegnungen einer Szene zu setzen (Liste, Stockwerke je Begegnung). floors: { id: Zahl } – nur Einträge
+ * der Liste bleiben. Das alte Feld encounterId wird dabei geleert, damit nichts doppelt gelesen wird.
+ */
+export function sceneEncountersOps(sessionId, sc, ids, floors = sc?.encounterFloors || {}) {
+  const list = [...new Set((ids || []).filter((id) => typeof id === 'string' && id))];
+  const fl = {};
+  for (const id of list) if (typeof floors?.[id] === 'number' && Number.isFinite(floors[id])) fl[id] = Math.trunc(floors[id]);
+  const P = (k) => ['sessions', sessionId, 'scenes', sc.id, k];
+  const ops = [{ t: 'set', p: P('encounterIds'), v: list }, { t: 'set', p: P('encounterFloors'), v: fl }];
+  if (sc.encounterId != null) ops.push({ t: 'set', p: P('encounterId'), v: null });
+  return ops;
+}
+
+/** Ist sceneId der Session sid gerade im Spiel aktiv (aktive Session und deren aktuelle Szene)? */
+export function isActiveScene(st, sid, sceneId) {
+  return !!sid && !!sceneId && st?.display?.sessionId === sid && st.sessions?.[sid]?.currentSceneId === sceneId;
+}
+
+/**
+ * Überlagerung der aktiven Szene (display.sceneSetup: Licht, LED-Stimmung) – nur, wenn sie zur aktiven Session und
+ * deren aktueller Szene gehört; sonst null (z.B. nach Session-Ende oder Wechsel der Session). Anzeigen bekommen keine
+ * Sessions im Zustand – dort zählt nur die Session.
+ */
+export function activeSceneOverlay(st) {
+  const ov = st?.display?.sceneSetup;
+  if (!ov || typeof ov !== 'object' || !ov.sessionId || ov.sessionId !== st.display.sessionId) return null;
+  if (st.sessions && st.sessions[ov.sessionId]?.currentSceneId !== ov.sceneId) return null;
+  return ov;
+}
+
 /** Noch offen? Erledigte und schon in eine spätere Session weitergeschobene Szenen zählen nicht. */
 export const isOpenScene = (x) => !!x && x.status !== 'done' && !x.carriedTo;
 
@@ -55,6 +101,7 @@ export function carryOverOps(st, sid, newId, now = Date.now()) {
     const plan = { ...x };
     delete plan.playNotes;
     delete plan.carriedTo;
+    delete plan.fledEncounterIds; // Flucht gehört zum damaligen Abend
     ops.push({ t: 'set', p: ['sessions', target, 'scenes', x.id], v: { ...plan, order: first + i, carried: true, carriedFrom: sid } });
     ops.push({ t: 'set', p: ['sessions', sid, 'scenes', x.id, 'carriedTo'], v: target });
     if (x.mapId) maps.add(x.mapId);

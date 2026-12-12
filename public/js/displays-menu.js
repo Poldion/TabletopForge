@@ -121,10 +121,10 @@ export function displaysChip({ sync, cid, go }) {
         h(
           'div.dq-row',
           h('button.small', { type: 'button', class: p.mode === 'blank' ? 'active' : '', onclick: () => sync.merge(['display', 'player'], { mode: 'blank' }) }, icon('x'), tr(' Leer')),
-          t.mapId ? h('button.small', { type: 'button', class: p.mode === 'map' && p.mapId === t.mapId ? 'active' : '', onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: t.mapId }) }, icon('map'), tr(' Karte vom Spieltisch')) : null,
+          t.mapId ? h('button.small', { type: 'button', class: p.mode === 'map' && p.mapId === t.mapId ? 'active' : '', onclick: () => sync.merge(['display', 'player'], { mode: 'map', mapId: t.mapId, rect: null }) }, icon('map'), tr(' Karte vom Spieltisch')) : null,
         ),
         h('label.dq-label', tr('Karte auf dem Spieler-Display')),
-        mapSelect(p.mode === 'map' ? p.mapId : '', (id) => sync.merge(['display', 'player'], id ? { mode: 'map', mapId: id } : { mode: 'blank' }), tr('– keine –')),
+        mapSelect(p.mode === 'map' ? p.mapId : '', (id) => sync.merge(['display', 'player'], id ? { mode: 'map', mapId: id, rect: null } : { mode: 'blank' }), tr('– keine –')),
       ),
       pullFirst ? null : followCard(),
       kioskRows.length

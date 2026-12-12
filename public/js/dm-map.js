@@ -4,7 +4,7 @@ import { h, uid, clear, bindInput, byOrder, TOKEN_COLORS, toast, fill, confirm2 
 import { MapRenderer, gridOf, snapPoint, snapViewCenter, inAoe, feetToPx, lightPos, drawStroke, FOG_STYLES, fogStyleOf } from './maprender.js';
 import { Viewport } from './viewport.js';
 import { doorAt, zoneAt, zoneOp, zoneShown, labelAt } from './doors.js';
-import { floorMap, floorPath, upperCount, lowerCount, shownFloor, floorList, floorLabel, hasFloors, tokenFloor } from './floors.js';
+import { floorMap, floorPath, upperCount, lowerCount, shownFloor, floorList, floorLabel, hasFloors, tokenFloor, floorHooks } from './floors.js';
 import { tableCells } from '/shared/calibration.js';
 import { addCreatureToInitiative } from './creatures-view.js';
 import { putOnTable } from './table-view.js';
@@ -136,7 +136,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
   }
 
   const canvas = h('canvas', { style: { position: 'absolute', inset: 0, width: '100%', height: '100%' } });
-  const renderer = new MapRenderer(canvas, { mode: 'dm', campaignId: cid, getState: S });
+  const renderer = new MapRenderer(canvas, { mode: 'dm', campaignId: cid, getState: S, sceneLight: true });
   // Karte und Pfade folgen dem gezeigten Stockwerk: im Obergeschoss gelten dessen Türen, Räume, Lichter und Nebel
   const M = () => floorMap(S().maps[mapId]);
   const P = (...k) => floorPath(S().maps[mapId], mapId, k);
@@ -1473,7 +1473,7 @@ export function createMapEditor(sync, cid, hooks = {}) {
             type: 'button',
             class: f === cur ? 'active' : '',
             title: f > 0 ? tr('Dieses Stockwerk zeigen – auch auf dem Spieltisch. Was darunter liegt, scheint abgedunkelt durch.') : tr('Dieses Stockwerk zeigen – auch auf dem Spieltisch'),
-            onclick: () => (select(null), sync.set(['maps', mapId, 'floor'], f)),
+            onclick: () => (select(null), sync.set(['maps', mapId, 'floor'], f), floorHooks.onSwitch?.({ mapId, floor: f })),
           },
           floorNameOf(raw, f),
         ),
