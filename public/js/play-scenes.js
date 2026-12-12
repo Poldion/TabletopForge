@@ -431,8 +431,11 @@ export function scenePanel(ctx) {
 
     // Szene beginnen: Karte öffnen und auf den Tisch legen. Eine Karte ohne Kartenbild (im Kartenbauer nicht
     // übernommen) käme schwarz auf den Tisch – dann stattdessen den Kartenbauer anbieten.
+    // Das erste Handout der Szene kommt dabei gleich aufs Spieler-Display (auch bei Szenen ohne Karte).
+    const firstHandout = (sc.assetIds || []).map((id) => st.assets[id]).find(Boolean);
     const begin = async () => {
       setCurrent(sync, sc.id);
+      if (firstHandout) sync.merge(['display', 'player'], { mode: 'image', assetId: firstHandout.id, caption: firstHandout.name });
       if (!map) return;
       if (!map.assetId) {
         const ok = await confirm2(tr('Die Karte „{name}“ hat noch kein Kartenbild – auf dem Spieltisch bliebe es schwarz. Im Kartenbauer öffnen und übernehmen?', { name: map.name }), { ok: tr('Im Kartenbauer öffnen'), cancel: tr('Abbrechen') });
@@ -478,7 +481,8 @@ export function scenePanel(ctx) {
       h(
         'div.row',
         { style: { flexWrap: 'wrap', gap: '6px', margin: '8px 0' } },
-        map ? h('button', { class: onTable ? 'active' : 'primary', title: tr('Karte der Szene öffnen und auf den Tisch legen'), onclick: begin }, icon('play'), onTable ? tr(' Läuft auf dem Tisch') : tr(' Szene beginnen')) : null,
+        map ? h('button', { class: onTable ? 'active' : 'primary', title: firstHandout ? tr('Karte der Szene öffnen, auf den Tisch legen und das erste Handout den Spielern zeigen') : tr('Karte der Szene öffnen und auf den Tisch legen'), onclick: begin }, icon('play'), onTable ? tr(' Läuft auf dem Tisch') : tr(' Szene beginnen')) : null,
+        !map && firstHandout ? h('button.primary', { title: tr('Das erste Handout der Szene den Spielern zeigen'), onclick: begin }, icon('play'), tr(' Szene beginnen')) : null,
         map ? h('button.small', { onclick: () => openMap(map.id) }, icon('map'), ` ${map.name}`) : null,
         map ? h('button.small.icon-only', { class: pickMapFor === sc.id ? 'active' : '', title: tr('Karte der Szene ändern'), onclick: () => ((pickMapFor = pickMapFor === sc.id ? null : sc.id), render()) }, icon('edit')) : null,
       ),

@@ -1526,6 +1526,8 @@ export default {
   "Vorherige Szene": "Previous scene",
   "Nächste Szene": "Next scene",
   "Karte der Szene öffnen und auf den Tisch legen": "Open the scene's map and put it on the table",
+  "Karte der Szene öffnen, auf den Tisch legen und das erste Handout den Spielern zeigen": "Open the scene's map, put it on the table and show the first handout to the players",
+  "Das erste Handout der Szene den Spielern zeigen": "Show the scene's first handout to the players",
   " Läuft auf dem Tisch": " On the table",
   " Szene beginnen": " Start scene",
   "Keine Karte für diese Szene": "No map for this scene",

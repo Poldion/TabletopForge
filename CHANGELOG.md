@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.66.0] – 2026-12-12
+
+### Changed
+
+- **Starting a scene shows its handout.** “Begin scene” now puts the scene's first handout on the player display right
+  away, in addition to putting the map on the table. Scenes without a map but with a handout also get the “Begin scene”
+  button.
+
 ## [0.65.1] – 2026-12-11
 
 ### Fixed
