@@ -363,7 +363,7 @@ test('Anzeigegerät bekommt nur, was es zeigt – keine Notizen, Encounter oder 
   assert.deepEqual(state.encounters, {});
   assert.deepEqual(state.creatures, {});
   assert.deepEqual(state.lore, { l1: { id: 'l1', title: 'Aushang', content: 'Sichtbar' } });
-  assert.deepEqual(state.sessions, { s1: { id: 's1', mapIds: ['m1'], assetIds: ['a1'] } });
+  assert.deepEqual(state.sessions, { s1: { id: 's1', mapIds: ['m1'], assetIds: ['a1'], currentSceneId: null } });
   assert.ok(state.display && state.maps && state.assets && state.initiative);
   assert.doesNotMatch(JSON.stringify(state), /GEHEIM|Drache|DM-Notiz|Noch nicht zeigen|nur DM/);
 
@@ -375,6 +375,10 @@ test('Anzeigegerät bekommt nur, was es zeigt – keine Notizen, Encounter oder 
   assert.ok(got.some((op) => op.p[0] === 'lore' && op.v?.l2?.content === 'Noch nicht zeigen'));
   assert.ok(got.some((op) => op.p.join('.') === 'display.player.loreId'));
   assert.doesNotMatch(JSON.stringify(got), /GEHEIM 2/);
+  // Szenenwechsel: das Gerät erfährt die aktuelle Szene (für Licht und Stimmung der Szene, activeSceneOverlay)
+  dmSock.emit('ops', [{ t: 'set', p: ['sessions', 's1', 'currentSceneId'], v: 'c1' }]);
+  await sleep(300);
+  assert.ok(devSock.got('ops').flat().some((op) => op.p[0] === 'sessions' && op.v?.s1?.currentSceneId === 'c1'));
   // Anwesenheit zählt das Gerät mit
   assert.ok(dmSock.got('presence').some((p) => p.player >= 1));
 });

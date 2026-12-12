@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.67.1] – 2026-12-12
+
+### Fixed
+
+- The time of day and light of a scene now also apply on the play table and the player display, not only in the game
+  master's view.
+
 ## [0.67.0] – 2026-12-12
 
 ### Added

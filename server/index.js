@@ -140,7 +140,7 @@ function broadcast(id, ops) {
 // --- Anzeigegeräte: nur, was eine Anzeige zum Darstellen braucht ------------------------------
 // Gekoppelte Geräte (Spieltisch, Spieler-Display, Kiosk) bekommen eine gekürzte Sicht auf die Kampagne: Karten, Bilder,
 // Anzeige-Einstellungen und Initiative ganz; von Sessions und Lore nur den Eintrag, den die Anzeige gerade zeigt
-// (und davon nur die Felder, die table.js/player.js lesen). Notizblock, Encounter, Kreaturen, Gruppe usw. fehlen.
+// (und davon nur die Felder, die table.js/player.js und die Szenen-Überlagerung – activeSceneOverlay – lesen). Notizblock, Encounter, Kreaturen, Gruppe usw. fehlen.
 // Geräte sitzen dafür in einem eigenen Raum (<Kampagne>:dev) und bekommen Ops gefiltert.
 const devRoom = (id) => `${id}:dev`;
 const DEVICE_ROOTS = new Set(['name', 'units', 'display', 'maps', 'assets', 'initiative']);
@@ -155,7 +155,7 @@ function deviceShown(st) {
   const lid = st.display?.player?.loreId;
   const l = lid != null ? st.lore?.[lid] : null;
   return {
-    sessions: s && typeof s === 'object' ? { [sid]: { id: s.id, mapIds: s.mapIds || [], assetIds: s.assetIds || [] } } : {},
+    sessions: s && typeof s === 'object' ? { [sid]: { id: s.id, mapIds: s.mapIds || [], assetIds: s.assetIds || [], currentSceneId: s.currentSceneId ?? null } } : {},
     lore: l && typeof l === 'object' ? { [lid]: { id: l.id, title: l.title, content: l.content } } : {},
   };
 }
