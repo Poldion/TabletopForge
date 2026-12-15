@@ -24,9 +24,9 @@ const isId = (id) => typeof id === 'string' && /^[a-z0-9]{6,32}$/i.test(id);
 export const campaignDir = (id) => path.join(CAMPAIGNS_DIR, id);
 export const uploadsDir = (id) => path.join(campaignDir(id), 'uploads');
 
-function writeAtomic(file, data) {
+export function writeAtomic(file, data, opts) {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, data);
+  fs.writeFileSync(tmp, data, opts);
   fs.renameSync(tmp, file);
 }
 

@@ -226,13 +226,16 @@ export function bindInput(el, get, set, { debounceMs = 250, event = 'input' } = 
   return refresh;
 }
 
-export function toast(msg, ms = 2200) {
+/** Kurze Meldung. key: ersetzt eine noch sichtbare Meldung mit demselben Schlüssel (statt sie zu stapeln). */
+export function toast(msg, ms = 2200, { key = null } = {}) {
   let box = $('#toasts');
   if (!box) {
     box = h('div', { id: 'toasts' });
     document.body.append(box);
   }
+  if (key) for (const old of box.querySelectorAll('.toast')) if (old.dataset.key === key) old.remove();
   const t = h('div.toast', msg);
+  if (key) t.dataset.key = key;
   box.append(t);
   setTimeout(() => t.remove(), ms);
 }
@@ -371,6 +374,18 @@ export async function prompt2(title, value = '', { ok = '', danger = false, labe
     },
   });
   return done ? input.value.trim() : null;
+}
+
+/**
+ * Auswahl aus einer Liste (Klappliste im App-Dialog). options: [[wert, beschriftung], …] oder Gruppen
+ * [beschriftung, [[wert, beschriftung], …]]. Liefert den gewählten Wert oder null (abgebrochen).
+ */
+export async function choose2(title, options, { message = '', value = null, ok = '', label = '' } = {}) {
+  const opt = ([v, l]) => h('option', { value: v, selected: v === value }, l);
+  const sel = h('select', { 'aria-label': label || title }, options.map((o) => (Array.isArray(o[1]) ? (o[1].length ? h('optgroup', { label: o[0] }, o[1].map(opt)) : null) : opt(o))));
+  const field = label ? h('label.prompt-field', h('span.small.muted', label), sel) : sel;
+  const done = await appDialog({ title, message, field, ok: ok || tr('OK'), cancel: tr('Abbrechen'), focus: sel });
+  return done ? sel.value : null;
 }
 
 /** Text zum Kopieren zeigen (z.B. wenn der Browser das Kopieren nicht erlaubt): markiert in einem Feld, ein Knopf. */

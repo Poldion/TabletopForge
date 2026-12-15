@@ -25,7 +25,7 @@ export const MANUAL_URLS = {
 export const manualUrl = (l = lang) => MANUAL_URLS[l] || MANUAL_URLS.en;
 
 /** Schmal (Handy): Menüs öffnen als Blatt von unten. */
-export const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 800px)').matches;
+export const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)').matches;
 
 /**
  * Einträge des Zahnrad-Menüs (ohne DOM, zum Testen): Einstellungen immer; mit Konten Mein Konto und Abmelden,

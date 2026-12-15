@@ -56,6 +56,52 @@ export function activeSceneOverlay(st) {
 export const isOpenScene = (x) => !!x && x.status !== 'done' && !x.carriedTo;
 
 /**
+ * Im Spiel begonnen (scene.playedAt, gesetzt beim Aktivieren bzw. beim Anlegen einer Stegreif-Szene im Spiel)? Ältere
+ * Daten (noch keine Szene der Session mit Marke): die aktuelle Szene der aktiven Session, wenn ihre Überlagerung gilt
+ * (display.sceneSetup) oder ihre Karte auf dem Tisch liegt.
+ */
+export function wasPlayed(st, sid, x) {
+  if (!x) return false;
+  if (x.playedAt) return true;
+  const s = st?.sessions?.[sid];
+  if (!s || s.currentSceneId !== x.id || st.display?.sessionId !== sid) return false;
+  if (Object.values(s.scenes || {}).some((y) => y?.playedAt)) return false; // neue Daten: nur die Marke zählt
+  const ov = st.display?.sceneSetup;
+  if (ov && ov.sessionId === sid && ov.sceneId === x.id) return true;
+  return !!x.mapId && st.display?.table?.mapId === x.mapId;
+}
+
+/** Wirklich offen: weder erledigt noch weitergeschoben noch im Spiel begonnen (nur solche wandern weiter). */
+export const isUnplayedOpen = (st, sid, x) => isOpenScene(x) && !wasPlayed(st, sid, x);
+
+/** Zählung für Rückfragen: gespielt (erledigt oder begonnen) und wirklich offen. */
+export function sceneCounts(st, sid) {
+  const list = scenesOf(st?.sessions?.[sid]);
+  return { played: list.filter((x) => x.status === 'done' || (isOpenScene(x) && wasPlayed(st, sid, x))).length, open: list.filter((x) => isUnplayedOpen(st, sid, x)).length };
+}
+
+/**
+ * Ops für „erledigt“ an/aus. Zurücknehmen entfernt auch die Marke „begonnen“ – sonst setzte das nächste Beginnen einer
+ * anderen Szene sie still wieder auf erledigt.
+ */
+export function sceneStatusOps(sid, sc, done) {
+  const P = (k) => ['sessions', sid, 'scenes', sc.id, k];
+  if (done) return [{ t: 'set', p: P('status'), v: 'done' }];
+  return [{ t: 'set', p: P('status'), v: 'open' }, ...(sc.playedAt ? [{ t: 'del', p: P('playedAt') }] : [])];
+}
+
+/**
+ * Ops: begonnene, noch nicht erledigte Szenen der Session gelten als gespielt (Status erledigt) – außer exceptId (die
+ * gerade begonnene). Flucht-Szenen behalten ihre Flucht-Marke (fledEncounterIds), zählen aber ebenso als gespielt.
+ */
+export function playedDoneOps(st, sid, exceptId = null) {
+  const s = st?.sessions?.[sid];
+  return scenesOf(s)
+    .filter((x) => x.id !== exceptId && isOpenScene(x) && wasPlayed(st, sid, x))
+    .map((x) => ({ t: 'set', p: ['sessions', sid, 'scenes', x.id, 'status'], v: 'done' }));
+}
+
+/**
  * Session, die „Spielen“ ohne aktive Session anbietet: eine laufende (Status aktiv) vor den geplanten, jeweils zuerst
  * im Abenteuer advId (an dem gerade gearbeitet wird), sonst in der ganzen Kampagne – in der Reihenfolge der Abenteuer
  * und Sessions. Gespielte Sessions nie. Liefert die Session oder null.
@@ -79,11 +125,13 @@ export function nextPlannedSession(st, advId = null) {
  */
 export function carryOverOps(st, sid, newId, now = Date.now()) {
   const s = st.sessions?.[sid];
-  const open = scenesOf(s).filter(isOpenScene);
+  // Nur wirklich offene wandern weiter; im Spiel begonnene gelten als gespielt (erledigt) und bleiben hier
+  const open = scenesOf(s).filter((x) => isUnplayedOpen(st, sid, x));
   if (!s || !open.length) return null;
+  const played = playedDoneOps(st, sid);
   const later = byOrder(Object.values(st.sessions).filter((x) => x.adventureId === s.adventureId && x.id !== sid && (x.order ?? 0) > (s.order ?? 0) && x.status !== 'done'));
   let target = later[0]?.id;
-  const ops = [];
+  const ops = [...played];
   let targetSession = st.sessions[target];
   if (!target) {
     target = newId();
@@ -102,6 +150,7 @@ export function carryOverOps(st, sid, newId, now = Date.now()) {
     delete plan.playNotes;
     delete plan.carriedTo;
     delete plan.fledEncounterIds; // Flucht gehört zum damaligen Abend
+    delete plan.playedAt;
     ops.push({ t: 'set', p: ['sessions', target, 'scenes', x.id], v: { ...plan, order: first + i, carried: true, carriedFrom: sid } });
     ops.push({ t: 'set', p: ['sessions', sid, 'scenes', x.id, 'carriedTo'], v: target });
     if (x.mapId) maps.add(x.mapId);

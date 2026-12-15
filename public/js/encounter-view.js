@@ -46,11 +46,12 @@ export function newEncounter(sync) {
  * Stockwerken) – die Karte zeigt es dann, und die Gegner stehen dort. scene: { sessionId, sceneId } – der Kampf gehört
  * zu dieser Szene (scene-combat.js); ohne Angabe die aktuelle Szene der aktiven Session.
  */
-export function startEncounter(sync, enc, { onlyCombat = false, floor = null, scene = null } = {}) {
+export function startEncounter(sync, enc, { onlyCombat = false, floor = null, scene = null, mapId: chosen = null } = {}) {
   const st = sync.state;
   const list = items(st, enc);
   if (!list.length) return toast(tr('Die Begegnung hat noch keine Gegner'));
-  const own = enc.mapId && st.maps?.[enc.mapId] ? enc.mapId : null;
+  // eigene Karte der Begegnung, sonst die ausdrücklich gewählte, sonst die Tischkarte
+  const own = (enc.mapId && st.maps?.[enc.mapId] ? enc.mapId : null) || (chosen && st.maps?.[chosen] ? chosen : null);
   const mapId = own || st.display?.table?.mapId || Object.keys(st.maps || {})[0];
   const map = st.maps?.[mapId];
   if (!onlyCombat && !map) return toast(tr('Keine Karte vorhanden – erst eine Karte anlegen'));
@@ -140,6 +141,15 @@ function media(sync, enc) {
     ),
   );
 }
+/**
+ * Monster aus der SRD-Datenbank (Import-Dialog der Kreaturen) holen und danach übergeben – für die Begegnungsplaner.
+ * done(creatureId).
+ */
+export async function importFoe(sync, done) {
+  const { openImportDialog } = await import('./creatures-view.js');
+  openImportDialog(sync, done);
+}
+
 /** Planer für einen Encounter (rechte Seite im Kreaturen-Bereich). */
 export function encounterDetail({ sync, go }, encId) {
   const S = () => sync.state;
@@ -225,8 +235,11 @@ export function encounterDetail({ sync, go }, encId) {
             }),
           )
         : null,
-      h('div.row', { style: { gap: '6px', marginTop: '8px' } }, h('div.grow', pick), count, h('button', { onclick: add }, icon('plus'), tr(' Hinzufügen'))),
-      h('p.small.muted', tr('Fehlt ein Monster? Unter „Monster importieren“ (links) aus den SRD-Daten holen – es erscheint dann hier in der Auswahl.')),
+      h('div.row', { style: { gap: '6px', marginTop: '8px', flexWrap: 'wrap' } }, h('div.grow', pick), count, h('button', { onclick: add }, icon('plus'), tr(' Hinzufügen')), h('button', { title: tr('Monster aus der SRD-Datenbank suchen – es kommt in die Kartei und gleich in diese Begegnung'), onclick: () => importFoe(sync, (cid) => {
+        const n = Math.max(1, Number(count.value) || 1);
+        const now = S().encounters?.[encId]?.items || [];
+        sync.set(P('items'), [...now.filter((x) => x.creatureId !== cid), { creatureId: cid, count: n }]);
+      }) }, icon('download'), tr(' Aus der Datenbank …'))),
     );
 
     // --- Gruppe (gilt für alle Encounter der Kampagne)
@@ -258,7 +271,8 @@ export function encounterDetail({ sync, go }, encId) {
       h('p.small.muted', tr('Die Gruppe gilt für alle Begegnungen dieser Kampagne.'), ' ', h('a', { href: '#party' }, tr('Gruppe mit Porträts und Hintergrund bearbeiten'))),
     );
 
-    el.replaceChildren(
+    // replaceChildren macht aus null den Text „null“ → leere Teile herausfiltern
+    el.replaceChildren(...[
       h('div', { style: { marginBottom: '8px' } }, name),
       adventureChips(sync, 'encounters', encId),
       h(
@@ -285,7 +299,7 @@ export function encounterDetail({ sync, go }, encId) {
       h('div.section-title', icon('note'), tr(' Notizen')),
       enc.notes ? h('details', h('summary.small.muted', tr('Vorschau')), h('div.md', { innerHTML: rawHtml(markdown(enc.notes)) })) : null,
       notes,
-    );
+    ].filter((c) => c != null && c !== false));
   };
   render();
   return {

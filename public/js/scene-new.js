@@ -261,6 +261,19 @@ function newEncounterDialog(ctx) {
   const pick = h('select', h('option', { value: '' }, tr('– Kreatur wählen –')), groupedOptions(creatures, ctx.advId, (c) => h('option', { value: c.id }, label(c))));
   const count = h('input', { type: 'number', min: 1, max: 30, value: 1, 'aria-label': tr('Anzahl') });
   const add = h('button', { type: 'button' }, icon('plus'), tr(' Hinzufügen'));
+  // Nicht in der Kartei? Aus der SRD-Datenbank holen – kommt in die Kartei und gleich in die Begegnung
+  const fromDb = h('button', { type: 'button', title: tr('Monster aus der SRD-Datenbank suchen – es kommt in die Kartei und gleich in diese Begegnung') }, icon('download'), tr(' Aus der Datenbank …'));
+  fromDb.addEventListener('click', async () => {
+    const { openImportDialog } = await import('./creatures-view.js');
+    openImportDialog(sync, (id) => {
+      const c = S().creatures?.[id];
+      if (!c) return;
+      pick.append(h('option', { value: id }, label(c)));
+      const n = Math.max(1, Math.min(30, Number(count.value) || 1));
+      items = [...items.filter((x) => x.creatureId !== id), { creatureId: id, count: n }];
+      render();
+    });
+  });
   const list = h('div.new-foes');
   const diff = h('div.new-diff');
   const levels = () => (S().party?.members || []).map((m) => m.level || 1);
@@ -322,7 +335,7 @@ function newEncounterDialog(ctx) {
   fill(
     d.body,
     field(tr('Name'), name),
-    h('div.new-field', h('span', tr('Gegner aus den Kreaturen')), h('div.row.new-add', h('div.grow', pick), count, add)),
+    h('div.new-field', h('span', tr('Gegner aus den Kreaturen')), h('div.row.new-add', h('div.grow', pick), count, add), h('div.row', fromDb)),
     list,
     diff,
   );

@@ -3,7 +3,7 @@
 // Adresse und Token werden in der Oberfläche eingetragen; das Token bleibt auf dem Server.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './store.js';
+import { DATA_DIR, writeAtomic } from './store.js';
 import { cleanUrl } from './ai.js';
 import { characterStats } from './basalt-sheet.js';
 
@@ -53,7 +53,7 @@ export function saveConfig(next = {}) {
   };
   features = null;
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
+  writeAtomic(FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
   return getConfig();
 }
 

@@ -17,7 +17,7 @@ body {
   gap: 6px;
 }
 /* Kopfzeile am Desktop immer einzeilig: lange Namen (Pfad, Session, Chips) werden gekürzt statt umzubrechen */
-@media (min-width: 801px) {
+@media (min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none) {
   .topbar {
     flex-wrap: nowrap;
   }
@@ -222,6 +222,10 @@ body.mode-play #app {
 .crumb-select {
   width: auto;
   max-width: 240px;
+  /* lange Namen einzeilig mit Ellipse statt Umbruch */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: Georgia, serif;
   font-weight: bold;
   font-size: 15px;
@@ -248,6 +252,14 @@ body.mode-play #app {
 }
 #sidenav .nav-section.lvl-adventure {
   color: var(--accent);
+}
+/* Zusatz „im Abenteuer“ unter Lore/Kreaturen der Abenteuer-Ebene */
+#sidenav .nav-sub {
+  display: block;
+  font-size: 9px;
+  line-height: 1.1;
+  color: var(--accent);
+  opacity: 0.85;
 }
 #sidenav .nav-section.lvl-session {
   color: var(--ok);
@@ -474,6 +486,9 @@ body:not(.mode-play) .topbar .session-pick {
   padding: 2px;
   border-color: transparent;
   background: transparent;
+}
+.map-toolbar .tool-more {
+  display: none; /* nur am Handy */
 }
 .map-toolbar .tool:hover {
   border-color: var(--line);
@@ -749,9 +764,31 @@ body:not(.mode-play) .topbar .session-pick {
   color: var(--accent);
 }
 .cm-name {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* gekürzt wird nur der Name, die Nummer gleicher Gegner bleibt stehen */
+.cm-base {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 2em;
+}
+.cm-num {
+  flex-shrink: 0;
+  white-space: pre;
+  font-weight: bold;
+}
+.cm-name .cm-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 100000 auto; /* gibt zuerst nach, der Name danach */
+}
+.cm-base {
+  flex: 0 1 auto;
 }
 .cm-row.enemy .cm-name {
   color: #ff8a80;
@@ -929,7 +966,7 @@ input.cm-quick {
   gap: 6px;
 }
 .cm-roll-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap; /* „halb“ ragte in schmalen Panels rechts heraus */
 }
 input.cm-roll-in {
   width: 62px;
@@ -1096,7 +1133,7 @@ input.cm-ini-in {
     display: none;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   #sidenav {
     width: 64px;
   }
@@ -1264,7 +1301,7 @@ input.cm-ini-in {
 }
 
 /* --- Handy (schmal): Navigation unten, kompakte Kopfzeile, Liste ODER Details --------------------------- */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   /* Pfad und aktive Session stecken im Pfad-Knopf (Auswahlblatt mit allen Ebenen) */
   .topbar .session-pick {
     display: none !important;
@@ -1377,26 +1414,60 @@ input.cm-ini-in {
   .scroll {
     padding: 12px;
   }
-  /* Kartenwerkzeuge: schmale Leiste nur mit Symbolen, Hinweistexte weg – die Karte bleibt sichtbar */
-  .map-toolbar {
-    width: 48px;
+  /* Kartenwerkzeuge: waagerechte Leiste nur mit Symbolen oben über der Karte; was nicht hineinpasst, steht unter
+     „Mehr“ (klappt als zweite Reihe auf) – nichts wird unsichtbar abgeschnitten */
+  .map-toolbar,
+  .map-toolbar.compact {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    width: auto;
     left: 4px;
+    right: auto;
+    max-width: calc(100% - 8px);
     top: 4px;
+    max-height: none;
+    overflow: visible;
+    gap: 2px;
   }
-  .tool-group {
-    grid-template-columns: 1fr;
+  .map-toolbar .tool-group,
+  .map-toolbar.compact .tool-group {
+    display: contents;
   }
   .tool-group-title,
   .tool-label,
-  .map-hint {
+  .map-hint,
+  .map-toolbar .toolbar-toggle {
     display: none;
   }
   .map-toolbar .tool {
+    flex: 0 0 44px;
     min-height: 40px;
   }
-  .map-options {
-    left: 60px;
-    top: 4px;
+  .map-toolbar .tool-extra {
+    display: none;
+    order: 2;
+  }
+  .map-toolbar .tool-more {
+    display: flex;
+    order: 1;
+  }
+  .map-toolbar .tool-more.has-active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .map-toolbar.more-open {
+    flex-wrap: wrap;
+  }
+  .map-toolbar.more-open .tool-extra {
+    display: flex;
+  }
+  .map-toolbar.more-open .tool-more {
+    background: var(--panel2);
+  }
+  .map-options,
+  .map-options.beside-compact {
+    left: 4px;
+    top: 54px;
     right: 4px;
   }
   /* Größere Bedienflächen für Finger */
@@ -1471,6 +1542,12 @@ input.cm-ini-in {
 .scenebar-item.done {
   opacity: 0.55;
 }
+/* nur angesehen (Vorschau im Panel „Ablauf“), läuft aber nicht */
+.scenebar-item.previewing {
+  border-style: dashed;
+  border-color: var(--accent);
+  opacity: 1;
+}
 .scenebar-item.improvised .n {
   border-style: dashed;
 }
@@ -1486,6 +1563,23 @@ input.cm-ini-in {
 .scene-panel {
   display: grid;
   gap: 4px;
+}
+/* Vorschau einer anderen Szene: auf dem Tisch läuft weiter die aktuelle */
+.scene-preview-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+  border-left: 3px dashed var(--accent);
+}
+/* Status statt Knopf: die Szene läuft auf dem Tisch */
+.scene-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  border-color: var(--ok);
 }
 .scene-readaloud {
   margin-top: 6px;
@@ -1835,7 +1929,7 @@ dialog.mb-tpl-dialog {
   display: none;
   flex: 0 0 44px;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .panel-col .tabs .tab-fold {
     display: inline-flex;
   }
@@ -1905,7 +1999,7 @@ dialog.mb-tpl-dialog {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   /* Kartenoptionen (Auswahl-Werkzeug) am Handy nur als Symbole – sonst decken zwei Knopfreihen die Karte zu */
   .map-options .opt-label {
     display: none;
@@ -1964,7 +2058,7 @@ dialog.mb-tpl-dialog {
 }
 
 /* Kopfzeile ab 801 px: freien Platz nutzen (gekürzt wird erst, wenn es eng wird) */
-@media (min-width: 801px) {
+@media (min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none) {
   .topbar .crumb {
     max-width: 360px;
   }
@@ -1976,7 +2070,7 @@ dialog.mb-tpl-dialog {
 }
 /* Tablet und kleine Laptops: Chips (Anzeigen, Regel-Code) nur als Punkt und Symbol (Text im Tooltip bzw. Schnellmenü),
    Pfad und Auswahl bleiben lesbar */
-@media (min-width: 801px) and (max-width: 1199px) {
+@media (min-width: 801px) and (max-width: 1199px) and (min-height: 501px), (min-width: 801px) and (max-width: 1199px) and (pointer: fine), (min-width: 801px) and (max-width: 1199px) and (pointer: none) {
   .topbar .status-chip .chip-label {
     display: none;
   }
@@ -2280,7 +2374,7 @@ body.nav-collapsed #sidenav button {
   flex: 1;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .topbar .crumbs {
     display: none;
   }
@@ -2397,7 +2491,7 @@ body.nav-collapsed #sidenav button {
   }
 }
 /* Kopfzeile ab 801 px: der Pfad gibt nach (kürzt seine Auswahllisten), die rechte Seite behält ihre Breite */
-@media (min-width: 801px) {
+@media (min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none) {
   .topbar .topbar-path {
     flex-shrink: 1;
     min-width: 0;
@@ -2407,7 +2501,7 @@ body.nav-collapsed #sidenav button {
   }
 }
 /* Handy: Platz für den Pfad-Knopf – die Ebene zeigt das Pfad-Blatt, die Anzeigen-Punkte bleiben klein */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .path-btn > .icon:not(.path-chevron) {
     display: none;
   }
@@ -2476,14 +2570,14 @@ body.nav-collapsed #sidenav button {
   text-align: center;
 }
 /* Pfad: die aktuelle Ebene gibt zuletzt nach (bleibt lesbar), die übergeordneten Ebenen kürzen zuerst */
-@media (min-width: 801px) {
+@media (min-width: 801px) and (min-height: 501px), (min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none) {
   .topbar .crumbs > .here {
     flex-shrink: 0.2;
     max-width: 320px;
   }
 }
 /* Kopfzeile am Tablet (801–1199 px): Vorbereiten/Spielen nur als Symbol – der Pfad bekommt den Platz */
-@media (min-width: 801px) and (max-width: 1199px) {
+@media (min-width: 801px) and (max-width: 1199px) and (min-height: 501px), (min-width: 801px) and (max-width: 1199px) and (pointer: fine), (min-width: 801px) and (max-width: 1199px) and (pointer: none) {
   .topbar .mode-switch .mode-label {
     display: none;
   }
@@ -2492,7 +2586,7 @@ body.nav-collapsed #sidenav button {
     padding: 0 10px;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   /* Untere Leiste: Platz über der Schrift, damit die Punkte von „Ü“ nicht abgeschnitten werden */
   #sidenav button .nav-label {
     line-height: 1.35;
@@ -2581,7 +2675,7 @@ body.nav-collapsed #sidenav button {
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; /* wie html (style.css) */
 }
 /* Stegreif- und andere Schnellmenüs: am Handy und Tablet volle Tippfläche */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .quick-menu-panel > button.small {
     min-height: var(--touch);
   }

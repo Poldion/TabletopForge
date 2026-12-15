@@ -9,7 +9,7 @@ import { scope, groupedOptions, adoptOp } from './scope-ui.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { evaluateEncounter, difficultyChip } from './encounter-view.js';
 import { gridReady } from './maprender.js';
-import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, sceneEncountersOps } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, sceneEncountersOps, sceneCounts, sceneStatusOps } from '../../shared/sessions.js';
 import { hasFloors, floorList, floorLabel, upperCount, lowerCount } from './floors.js';
 import { encounterFloor } from './scene-setup.js';
 import { NEW, newOption, openNew } from './scene-new.js';
@@ -134,7 +134,7 @@ export function createScenesView({ sync, cid, go, play }) {
         // Weitergeschoben: eigener Zustand statt „offen“ (die Szene geht in der nächsten Session weiter)
         moved
           ? h('span.chip.scene-state-chip', { title: tr('Die Planung steht in der nächsten Session – die Notizen dieses Abends bleiben hier.') }, icon('chevronRight'), h('span', st.sessions[sc.carriedTo] ? tr(' weiter in „{name}“', { name: st.sessions[sc.carriedTo].name }) : tr(' weitergeschoben')))
-          : h('button.small', { class: sc.status === 'done' ? 'active' : '', title: tr('Als erledigt markieren'), onclick: () => sync.set(P('status'), sc.status === 'done' ? 'open' : 'done') }, icon('check'), sc.status === 'done' ? tr(' erledigt') : tr(' offen')),
+          : h('button.small', { class: sc.status === 'done' ? 'active' : '', title: tr('Als erledigt markieren'), onclick: () => sync.do(sceneStatusOps(sid, C(), C().status !== 'done')) }, icon('check'), sc.status === 'done' ? tr(' erledigt') : tr(' offen')),
         h('button.small', { title: tr('Nach oben'), disabled: i === 0, onclick: () => swap(list, i, i - 1) }, '↑'),
         h('button.small', { title: tr('Nach unten'), disabled: i === list.length - 1, onclick: () => swap(list, i, i + 1) }, '↓'),
         h('button.small', { title: tr('Szene löschen'), onclick: async () => (await confirm2(tr('Szene „{title}“ löschen?', { title: sc.title }), { ok: tr('Löschen'), danger: true })) && sync.del(SP(sc.id)) }, icon('trash')),
@@ -234,7 +234,15 @@ export function createScenesView({ sync, cid, go, play }) {
             h('label', icon('swords'), encRows.length > 1 ? tr(' Begegnungen') : tr(' Begegnung')),
             encRows.length ? h('div.scene-enc-list', encRows) : null,
             addEncSel,
-            encRows.length ? null : h('a.small', { href: '#creatures/encounters' }, tr('Begegnung planen / würfeln')),
+            // Begegnung direkt hier anlegen bzw. würfeln – sie gehört danach gleich zur Szene (mit Stockwerk)
+            h(
+              'div.row.scene-enc-new',
+              h('button.small', { type: 'button', title: tr('Neue Begegnung anlegen – sie gehört danach zu dieser Szene'), onclick: () => createNew('encounter', (ids) => ids.forEach(addEnc)) }, icon('plus'), tr(' Neue Begegnung')),
+              h('button.small', { type: 'button', title: tr('Zufallsbegegnung aus deinen Kreaturen würfeln – sie gehört danach zu dieser Szene'), onclick: async () => {
+                const { openDiceEncounter } = await import('./improvise.js');
+                openDiceEncounter(sync, { advId: advOf(), offerFight: false, onCreated: (id) => addEnc(id) });
+              } }, icon('d20'), tr(' Würfeln …')),
+            ),
             h('label', icon('image'), tr(' Handouts')),
             handouts.length ? h('div.scene-chips', handouts.map((a) => chip(a.name, 'assetIds', a.id, `#assets/${a.id}`))) : null,
             addHandout,
@@ -426,7 +434,9 @@ export function createScenesView({ sync, cid, go, play }) {
       const s = st.sessions[sid];
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
       const list = scenesOf(s);
-      const open = list.filter(isOpenScene).length;
+      // offen = nie begonnen (nur die wandern weiter); im Spiel begonnene gelten als gespielt
+      const { open, played } = sceneCounts(st, sid);
+      const begun = list.filter(isOpenScene).length - open;
       const moved = list.filter((x) => x.carriedTo && x.status !== 'done').length;
       const aiBtn = ai.text ? h('button', { title: tr('Szenen von der KI vorschlagen lassen'), onclick: (e) => suggest(e.currentTarget) }, icon('sparkles'), tr(' Szenen vorschlagen')) : null;
       fill(
@@ -439,7 +449,8 @@ export function createScenesView({ sync, cid, go, play }) {
             ? h('button', {
                 title: tr('Abend nicht fertig geworden? Offene Szenen kommen an den Anfang der nächsten Session.'),
                 onclick: async () => {
-                  if (!(await confirm2(tr('{n} offene Szenen in die nächste Session schieben und diese Session als gespielt markieren?', { n: open }), { ok: tr('Weiterschieben') }))) return;
+                  const q = tr('{n} offene Szenen in die nächste Session schieben und diese Session als gespielt markieren?', { n: open });
+                  if (!(await confirm2(begun ? `${q} ${tr('{n} begonnene Szenen gelten als gespielt und bleiben hier ({played} gespielt insgesamt).', { n: begun, played })}` : q, { ok: tr('Weiterschieben') }))) return;
                   const t = carryOver(sync, sid);
                   if (t) (toast(tr('In „{name}“ übernommen', { name: S().sessions[t]?.name })), go(`session/${t}`));
                 },
@@ -494,6 +505,9 @@ export function createReadyView({ sync, cid, go, play }) {
         else checks.push(gridReady(map) ? ['ok', tr('„{scene}“: Karte „{map}“ bereit', { scene, map: map.name })] : ['warn', tr('„{scene}“: Raster von „{map}“ noch nicht eingestellt', { scene, map: map.name }), tr('Damit Felder auf dem Tisch genau 1 Zoll groß sind.'), [tr('Karte einstellen'), () => go(`maps/${map.id}`)]]);
       }
       for (const sc of scenes) {
+        // Begegnung ohne Karte (weder Szene noch Begegnung): im Spiel kommt eine Rückfrage, wohin die Gegner sollen
+        const noMap = !st.maps[sc.mapId] && sceneEncounterIds(sc).map((id) => st.encounters?.[id]).filter(Boolean).filter((e) => !st.maps[e.mapId]);
+        if (noMap.length) checks.push(['warn', tr('„{scene}“: Begegnung ohne Karte', { scene: sc.title }), tr('Weder die Szene noch „{enc}“ hat eine Karte – im Spiel fragt die App, wohin die Gegner sollen, oder es gibt nur Kampf ohne Tokens.', { enc: noMap.map((e) => e.name).join('“, „') }), [tr('Szene öffnen'), () => go(`session/${sid}/scene-${sc.id}`)]]);
         for (const enc of sceneEncounterIds(sc).map((id) => st.encounters?.[id]).filter(Boolean)) {
           const r = evaluateEncounter(st, enc);
           const d = r.difficulty;
@@ -502,7 +516,7 @@ export function createReadyView({ sync, cid, go, play }) {
       }
       const p = sync.presence || {};
       checks.push(p.table > 0 ? ['ok', tr('Spieltisch verbunden')] : ['warn', tr('Spieltisch nicht verbunden'), tr('Kein Spieltisch online.'), [tr('Anzeigen'), () => go('screens')]]);
-      checks.push(p.player > 0 ? ['ok', tr('Spieler-Display verbunden')] : ['warn', tr('Spieler-Display nicht verbunden'), tr('Optional – für Handouts und Porträts.'), null]);
+      checks.push(p.player > 0 ? ['ok', tr('Spieler-Display verbunden')] : ['warn', tr('Spieler-Display nicht verbunden'), tr('Optional – für Handouts und Porträts.'), [tr('Anzeigen'), () => go('screens')]]);
       const bad = checks.filter((c) => c[0] === 'bad').length;
       const warn = checks.filter((c) => c[0] === 'warn').length;
       const iconOf = { ok: 'check', warn: 'eye', bad: 'x' };

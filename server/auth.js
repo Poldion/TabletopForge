@@ -107,8 +107,18 @@ export function loginFailed(key) {
   f.count += 1;
   // Ab dem 5. Fehlversuch zunehmend länger sperren (1, 2, 4 … bis 15 Minuten)
   if (f.count >= 5) f.until = Date.now() + Math.min(15 * 60, 60 * 2 ** (f.count - 5)) * 1000;
+  failures.delete(key); // neu einreihen: die Liste ist nach letztem Fehlversuch sortiert
   failures.set(key, f);
+  // Begrenzt halten: abgelaufene Sperren und, wenn nötig, die ältesten Einträge entfernen
+  if (failures.size > 5000) {
+    const now = Date.now();
+    for (const [k, v] of failures) if (v.until && v.until < now) failures.delete(k);
+    while (failures.size > 5000) failures.delete(failures.keys().next().value);
+  }
 }
+
+/** Nur für Tests: Anzahl gemerkter Fehlversuch-Schlüssel. */
+export const failureCount = () => failures.size;
 
 export const loginOk = (key) => failures.delete(key);
 

@@ -4,7 +4,7 @@
 import { h, fill, api, toast, uid, markdown, sortBy, bindInput, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES, locale } from './i18n.js';
-import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, isUnplayedOpen, wasPlayed, playedDoneOps } from '../../shared/sessions.js';
 import { evaluateEncounter } from './encounter-view.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { basalt, basaltCampaign, basaltVault } from './basalt.js';
@@ -42,10 +42,11 @@ export function createWrapupView({ sync, cid, go }) {
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
       const P = (...k) => ['sessions', sid, ...k];
       const scenes = scenesOf(s);
-      const open = scenes.filter(isOpenScene);
+      // offen geblieben = nie begonnen; im Spiel begonnene zählen als gespielt (auch für die EP)
+      const open = scenes.filter((x) => isUnplayedOpen(st, sid, x));
 
-      // Erfahrungspunkte: Begegnungen der erledigten Szenen – ohne die, vor denen die Gruppe geflohen ist
-      const encs = scenes.filter((x) => x.status === 'done').flatMap((x) => sceneEncounterIds(x).filter((id) => !(x.fledEncounterIds || []).includes(id)).map((id) => st.encounters?.[id]).filter(Boolean));
+      // Erfahrungspunkte: Begegnungen der gespielten Szenen – ohne die, vor denen die Gruppe geflohen ist
+      const encs = scenes.filter((x) => x.status === 'done' || (isOpenScene(x) && wasPlayed(st, sid, x))).flatMap((x) => sceneEncounterIds(x).filter((id) => !(x.fledEncounterIds || []).includes(id)).map((id) => st.encounters?.[id]).filter(Boolean));
       const xp = encs.reduce((n, e) => n + evaluateEncounter(st, e).xp, 0);
       const party = st.party?.members || [];
 
@@ -102,7 +103,7 @@ export function createWrapupView({ sync, cid, go }) {
 
       fill(
         page,
-        h('div.row', h('h1.grow', { style: { margin: 0 } }, tr('Nachbereitung: {name}', { name: s.name })), s.status !== 'done' ? h('button', { onclick: () => sync.set(P('status'), 'done') }, icon('check'), tr(' Als gespielt markieren')) : h('span.chip', tr('gespielt'))),
+        h('div.row', h('h1.grow', { style: { margin: 0 } }, tr('Nachbereitung: {name}', { name: s.name })), s.status !== 'done' ? h('button', { onclick: () => sync.do([...playedDoneOps(S(), sid), { t: 'set', p: P('status'), v: 'done' }]) }, icon('check'), tr(' Als gespielt markieren')) : h('span.chip', tr('gespielt'))),
         s.endedAt ? h('p.small.muted', tr('Beendet am {date}', { date: new Date(s.endedAt).toLocaleString(locale) })) : null,
 
         h('h2', icon('calendar'), tr(' Was ist passiert?')),
@@ -112,7 +113,7 @@ export function createWrapupView({ sync, cid, go }) {
               refreshers.push(bindInput(ta, () => S().sessions[sid]?.scenes?.[x.id]?.playNotes, (v) => sync.set(P('scenes', x.id, 'playNotes'), v), { debounceMs: 300 }));
               // Weitergeschoben: die Planung steht in der nächsten Session, die Notizen des Abends bleiben hier
               const movedTo = x.carriedTo && x.status !== 'done' ? st.sessions[x.carriedTo] : null;
-              const state = x.status === 'done' ? null : x.carriedTo ? h('span.chip.scene-state-chip', { title: tr('Die Planung steht in der nächsten Session – die Notizen dieses Abends bleiben hier.') }, icon('chevronRight'), h('span', movedTo ? tr(' weiter in „{name}“', { name: movedTo.name }) : tr(' weitergeschoben'))) : h('span.chip', tr('offen'));
+              const state = x.status === 'done' || (isOpenScene(x) && wasPlayed(st, sid, x)) ? null : x.carriedTo ? h('span.chip.scene-state-chip', { title: tr('Die Planung steht in der nächsten Session – die Notizen dieses Abends bleiben hier.') }, icon('chevronRight'), h('span', movedTo ? tr(' weiter in „{name}“', { name: movedTo.name }) : tr(' weitergeschoben'))) : h('span.chip', tr('offen'));
               return h('div.card.scene', { class: `scene-${x.status}` }, h('div.scene-head', h('span.scene-n', x.status === 'done' ? '✓' : String(i + 1)), h('b.grow.scene-head-title', x.title), x.improvised ? h('span.chip', tr('Stegreif')) : null, x.fledEncounterIds?.length ? h('span.chip.scene-state-chip', { title: tr('Die Gruppe ist aus dem Kampf geflohen – dafür gibt es keine Erfahrungspunkte.') }, tr('Flucht')) : null, state), ta);
             })
           : h('p.muted', tr('Keine Szenen.')),

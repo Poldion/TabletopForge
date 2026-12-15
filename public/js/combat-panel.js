@@ -38,6 +38,15 @@ function live(build) {
   return { el, run };
 }
 
+/**
+ * Name in der Initiative: eine Nummer am Ende („Goblin 3“) bleibt immer sichtbar, gekürzt wird nur der Name davor –
+ * gleiche Gegner sind so auch in schmalen Panels zu unterscheiden.
+ */
+function nameCell(name, kind) {
+  const m = /^(.*\S)(\s+\d+)$/.exec(name || '');
+  return h('span.cm-name', { title: name }, h('span.cm-base', m ? m[1] : name), m ? h('span.cm-num', m[2]) : null, kind ? h('span.cm-kind', kind) : null);
+}
+
 const hpColor = (frac) => (frac > 0.5 ? 'var(--ok)' : frac > 0.25 ? '#e0a030' : 'var(--danger)');
 
 export function createCombatPanel({ sync, showCreature, currentMapId }) {
@@ -55,7 +64,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     const tx = C.begin(S());
     fn(tx);
     sync.do(tx.ops);
-    if (!quiet && tx.notes.length) toast(tx.notes.slice(-2).join(' · '), 3500);
+    if (!quiet && tx.notes.length) toast(tx.notes.slice(-2).join(' · '), 3500, { key: 'combat' }); // ersetzt die vorige (kein Stapel)
     // Eingabe ist erledigt – Fokus freigeben, sonst wartet die Anzeige mit dem Neuaufbau
     if (content.el.contains(document.activeElement)) document.activeElement.blur();
     content.run();
@@ -264,7 +273,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
       targets.length && (lastRoll.damage != null || lastRoll.attack != null)
         ? h(
             'div.row',
-            { style: { marginTop: '6px', gap: '4px' } },
+            { style: { marginTop: '6px', gap: '4px', flexWrap: 'wrap' } },
             h('span.small', tr('Ziel')),
             sel,
             verdict,
@@ -470,7 +479,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
           },
         },
         h('span.cm-ini', e.init ?? '–'),
-        h('span.cm-name', e.name, h('span.cm-kind', [KIND_LABEL[e.kind] || '', e.ac ? tr(' · RK {ac}', { ac: e.ac }) : ''].join(''))),
+        nameCell(e.name, [KIND_LABEL[e.kind] || '', e.ac ? tr(' · RK {ac}', { ac: e.ac }) : ''].join('')),
         hpBar(st, e),
         h('span.cm-chips', chips(e)),
         quickHp(e),
@@ -535,7 +544,7 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
         return h(
           'div.cm-setup-row',
           { class: [e.kind, e.init == null && e.kind === 'pc' ? 'missing' : ''].join(' ') },
-          h('span.cm-name', e.name, h('span.cm-kind', KIND_LABEL[e.kind] || '')),
+          nameCell(e.name, KIND_LABEL[e.kind] || ''),
           e.kind !== 'pc' ? h('button.small', { title: tr('Würfeln (W20{mod})', { mod: fmtMod(e.mod || 0) }), onclick: () => setIni(e, d(20) + (e.mod || 0)) }, icon('d20')) : h('span'),
           inp,
           h('button.small', { title: tr('Aus dem Kampf entfernen'), onclick: () => act((tx) => C.removeCombatant(tx, e.id), { quiet: true }) }, icon('x')),

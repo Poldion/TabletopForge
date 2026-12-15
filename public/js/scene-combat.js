@@ -72,3 +72,24 @@ export function combatSceneOps(st, { sessionId, sceneId, encounterId } = {}) {
   const list = Array.isArray(ini.encounterIds) ? ini.encounterIds : [];
   return encounterId && !list.includes(encounterId) ? [{ t: 'set', p: P('encounterIds'), v: [...list, encounterId] }] : [];
 }
+
+/**
+ * Vor dem Start einer Begegnung im Panel „Ablauf“: muss die Szene erst begonnen werden? Ja, wenn sie nur in der
+ * Vorschau steht, im Spiel noch nie begonnen wurde (Kampf gehört zu einer gespielten Szene: Einrichtung, EP, Flucht)
+ * oder ihre Karte (mit Kartenbild) nicht auf dem Tisch liegt.
+ */
+export function fightNeedsBegin({ preview = false, played = false, sceneMap = null, tableMapId = null, onlyCombat = false } = {}) {
+  if (preview || !played) return true;
+  return !onlyCombat && !!sceneMap?.assetId && tableMapId !== sceneMap.id;
+}
+
+/**
+ * Wohin mit den Gegnern? 'ask' (Rückfrage „Auf welche Karte?“), wenn weder die Szene eine Karte mit Kartenbild noch die
+ * Begegnung eine eigene Karte hat – nie still auf die Tischkarte einer vorigen Szene; sonst null.
+ */
+export function fightMapChoice(st, sc, enc, { onlyCombat = false } = {}) {
+  if (onlyCombat) return null;
+  if (st.maps?.[sc?.mapId]?.assetId) return null;
+  if (enc?.mapId && st.maps?.[enc.mapId]) return null;
+  return 'ask';
+}

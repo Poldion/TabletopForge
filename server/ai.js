@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
-import { DATA_DIR } from './store.js';
+import { DATA_DIR, writeAtomic } from './store.js';
 
 const FILE = path.join(DATA_DIR, 'ai.json');
 const EMPTY = { text: { enabled: false, url: '', model: '', apiKey: '' }, image: { enabled: false, provider: 'imagegen', url: '', model: '', apiKey: '', enhance: true } };
@@ -83,7 +83,7 @@ export function saveConfig(next = {}) {
     },
   };
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
+  writeAtomic(FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
   workflowCache = null;
   return getConfig();
 }

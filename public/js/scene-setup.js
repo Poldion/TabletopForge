@@ -9,7 +9,7 @@
 // Ohne DOM, damit es sich ohne Browser testen lässt.
 import { tableViewPatch } from './table-view.js';
 import { hasFloors, upperCount, lowerCount, shownFloor } from './floors.js';
-import { sceneEncounterIds, sceneEncounterFloor } from '../../shared/sessions.js';
+import { sceneEncounterIds, sceneEncounterFloor, playedDoneOps } from '../../shared/sessions.js';
 
 export const TIMES = ['day', 'dusk', 'night'];
 // Grundhelligkeit je Tageszeit – dieselben Werte wie beim Übernehmen im Kartenbauer (Abend 0,5, Nacht 0,2, Tag hell)
@@ -115,7 +115,7 @@ const isImage = (a) => !!a && (!a.kind || a.kind === 'image');
 
 /**
  * Was das Spieler-Display beim Aktivieren zeigt – Werte für display.player oder null (bleibt, wie es ist).
- * Ohne Vorgabe ('auto') wie bisher: das erste Handout der Szene.
+ * Ohne Vorgabe ('auto') wie bisher: das erste Handout der Szene; ohne Handout bei einer Reise-/Weltkarte diese.
  */
 export function scenePlayerPatch(st, sc) {
   const p = sc?.setup?.player || {};
@@ -135,7 +135,10 @@ export function scenePlayerPatch(st, sc) {
     }
     default: {
       const first = (sc?.assetIds || []).map((id) => st.assets?.[id]).find(isImage);
-      return first ? { mode: 'image', assetId: first.id, caption: first.name || '' } : null;
+      if (first) return { mode: 'image', assetId: first.id, caption: first.name || '' };
+      // Reise-/Weltkarte als Szenenkarte: ohne Handout sehen die Spieler sie auch auf dem Spieler-Display
+      const m = st.maps?.[sc?.mapId];
+      return m && (m.places || m.travel || m.terrain) ? { mode: 'map', mapId: m.id, rect: null } : null;
     }
   }
 }
@@ -156,12 +159,14 @@ export function sceneOverlay(sessionId, sc, map) {
  * Tisch, Licht und LED-Stimmung der Szene als Überlagerung, Spieler-Display. Eine Karte ohne Kartenbild kommt nicht auf
  * den Tisch (bliebe schwarz). Szenen ohne Karte lassen den Tisch, wie er ist; die Überlagerung gehört immer zur Szene.
  */
-export function activateSceneOps(st, sessionId, sceneId) {
+export function activateSceneOps(st, sessionId, sceneId, { now = Date.now() } = {}) {
   const s = st.sessions?.[sessionId];
   const sc = s?.scenes?.[sceneId];
   if (!sc) return [];
   const setup = sc.setup || {};
-  const ops = [{ t: 'set', p: ['sessions', sessionId, 'currentSceneId'], v: sceneId }];
+  // Vorher begonnene Szenen gelten als gespielt; die neue ist ab jetzt begonnen
+  const ops = [...playedDoneOps(st, sessionId, sceneId), { t: 'set', p: ['sessions', sessionId, 'currentSceneId'], v: sceneId }];
+  if (!sc.playedAt) ops.push({ t: 'set', p: ['sessions', sessionId, 'scenes', sceneId, 'playedAt'], v: now });
   const map = st.maps?.[sc.mapId];
   if (map) {
     // Ohne Angabe der Szene ins Erdgeschoss – sonst bliebe das Stockwerk einer vorigen Szene stehen
@@ -188,14 +193,17 @@ export function previewState(st, sessionId, sceneId) {
   const maps = { ...st.maps };
   const f = map && hasFloors(map) ? (sceneFloor(map, sc.setup) ?? 0) : null;
   if (map && f !== null) maps[map.id] = { ...map, floor: f };
-  const display = { ...st.display, table: { ...st.display?.table }, player: { ...st.display?.player } };
+  // Die Überlagerung gilt nur für die aktive Session und deren aktuelle Szene (activeSceneOverlay) – in der Probe also
+  // so tun, als liefe diese Szene; sonst bliebe die Karte in der Probe hell
+  const display = { ...st.display, sessionId, table: { ...st.display?.table }, player: { ...st.display?.player } };
   display.sceneSetup = sceneOverlay(sessionId, sc, map || null);
+  const sessions = { ...st.sessions, [sessionId]: { ...st.sessions[sessionId], currentSceneId: sceneId } };
   if (map) {
     display.table = { ...display.table, mapId: map.id, blackout: false, ...savedOrScene(st, map, sc.setup) };
   }
   const pl = scenePlayerPatch(st, sc);
   if (pl) display.player = { ...display.player, ...pl };
-  return { ...st, maps, display };
+  return { ...st, maps, display, sessions };
 }
 
 // Tischausschnitt für die Probe: der der Szene, sonst der zuletzt gemerkte der Karte

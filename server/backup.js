@@ -571,6 +571,7 @@ export function stripPlayState(st) {
       if (sc.status && sc.status !== 'open') sc.status = 'open';
       delete sc.playNotes;
       delete sc.fledEncounterIds;
+      delete sc.playedAt;
     }
   }
   for (const m of Object.values(st.maps || {})) {

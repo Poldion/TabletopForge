@@ -24,7 +24,11 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     verschwindet die Kartenleiste und die Leiste unter der Karte zeigt nur Symbole – die Karte bleibt so etwa doppelt
     so groß; Karten wechselst du mit eingeklapptem Blatt oder unter Mehr › Karte. In der Szenenleiste stehen die Szenen
     in voller Breite (der Session-Name steht in der Kopfzeile), „Stegreif“ und „Beenden“ erscheinen als Symbole, ebenso
-    die Optionen des Auswahl-Werkzeugs (Mehrfach, Alle verdeckten, Alle Gegner).
+    die Optionen des Auswahl-Werkzeugs (Mehrfach, Alle verdeckten, Alle Gegner). Die **Kartenwerkzeuge** stehen am Handy
+    als waagerechte Leiste über der Karte: Auswahl, Tischausschnitt, Aufdecken, Verdecken, Token und Messen; **„…“
+    (Mehr)** klappt die übrigen (Rechteck, Raum, Licht, Zauber, Stift, Radierer, Zeigen, Reise, Tischansicht) als zweite
+    Reihe auf. Am PC bleibt die senkrechte Leiste. Ein Handy quer (wenig Höhe) bekommt dieselbe Handy-Darstellung mit
+    unterer Leiste statt der Seitenleiste.
 - **Mehrere Kampagnen**, strikt getrennt gespeichert, gegliedert in Abenteuer und Sessions; jede lässt sich als eine
   ZIP-Datei mit allen Dateien sichern, wieder importieren und als Vorlage duplizieren (siehe „Sicherung, Import und
   Vorlagen“)
@@ -56,8 +60,10 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     Karte bleibt unverändert; der Nebel gehört zur Karte), LED-Stimmung, Tischausschnitt und was das Spieler-Display
     zeigt (Übersichtskarte wie die Weltkarte mit Ausschnitt und Nebel, ein Handout, leer oder unverändert). Eine Szene
     kann mehrere Begegnungen haben, jede auf einem Stockwerk. **„Probe ansehen“** zeigt Tisch und Spieler-Display der
-    Szene, ohne das Spiel zu verändern. Im Spiel lädt **„Szene beginnen“** bzw. jeder Szenenwechsel alles auf einmal;
-    läuft dabei ein Kampf, fragt die App und beendet ihn auf Wunsch als **Flucht**. Die Kartenleiste zeigt im Spiel nur
+    Szene, ohne das Spiel zu verändern (mit Licht und Tageszeit der Szene). Im Spiel lädt **„Szene beginnen“** alles auf
+    einmal; läuft dabei ein Kampf, fragt die App und beendet ihn auf Wunsch als **Flucht**. Unter „Spieler-Display“ steht
+    bei „Übersichtskarte …“ die Szenenkarte oben als „(= Szenenkarte)“; ohne Vorgabe zeigt das Spieler-Display das erste
+    Handout, bei einer Reise-/Weltkarte ohne Handout die Szenenkarte. Die Kartenleiste zeigt im Spiel nur
     die Karten der Szene; andere Karten über eine **Stegreif-Szene**.
   - **„+ Neu …“ in jeder Szenen-Auswahl:** Jede Auswahl hat oben „+ Neue Karte anlegen …“, „+ Neue Begegnung anlegen …“,
     „+ Neues Handout anlegen …“, „+ Neuen NSC / neue Kreatur anlegen …“ bzw. „+ Neuen Lore-Eintrag anlegen …“ (die
@@ -71,7 +77,11 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
       NSC mit Persönlichkeit und Werten; ein eingetippter Name und die Rolle bleiben (auch für Hinweis und Porträt).
       „Mit KI …“ gibt es nur mit eingerichtetem Sprachmodell.
     - *Begegnung:* Name und Gegner aus den Kreaturen („In diesem Abenteuer“/„Aus der Kampagne“) mit Anzahl; die
-      Schwierigkeit für die Gruppe steht gleich dabei.
+      Schwierigkeit für die Gruppe steht gleich dabei. **„Aus der Datenbank …“** sucht ein Monster in den SRD-Daten,
+      legt es in der Kartei an und nimmt es gleich in die Begegnung (braucht Internet).
+  - **Begegnung direkt in der Szene:** Unter „Begegnung“ jeder Szene stehen **„Neue Begegnung“** (Dialog wie oben) und
+    **„Würfeln …“** (Zufallsbegegnung ohne KI); das Ergebnis gehört sofort zur Szene, bei Karten mit Stockwerken auf
+    dem Stockwerk der Einrichtung.
     - *Handout:* Datei hochladen (Bild oder PDF, auch mehrere) oder „Text schreiben“. Ein Text-Handout wird als Bild auf
       Pergament gespeichert und lässt sich beim Spielen wie jedes Bild-Handout mit einem Tipp den Spielern zeigen.
     - *Lore:* Titel, Kategorie, Text (Markdown).
@@ -94,10 +104,23 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
 - **Spielen nach Drehbuch:** Über der Karte die **Szenenleiste** der aktiven Session; das Panel **Ablauf** zeigt die
   aktuelle Szene mit allem, was du brauchst: „Szene beginnen“ (Karte auf den Tisch), Vorlesetext aufs Spieler-Display,
   Begegnung „verdeckt setzen & Kampf“, Handouts, NSCs und Lore mit einem Tipp, Stichworte „Was ist passiert?“ und
-  „Erledigt & weiter“. Die Szenenleiste scrollt von selbst zur aktuellen Szene. Hat die Karte einer Szene noch kein
+  „Erledigt & weiter“ (beginnt die nächste Szene gleich). Die Szenenleiste scrollt von selbst zur aktuellen Szene.
+  - **Ansehen und Beginnen sind getrennt:** Ein Tipp auf eine Szene in der Leiste (oder die Pfeile im Panel, „Aufrufen“
+    in der Suche) zeigt sie nur als **Vorschau** – gestrichelt markiert, mit dem Band „Vorschau – auf dem Tisch läuft
+    „…““. Am Tisch und auf der Karte ändert sich nichts, es gibt keine Flucht-Rückfrage. Erst **„Szene beginnen“** im
+    Band aktiviert sie; „Zur laufenden Szene“ springt zurück. Läuft die Szene, steht statt des Knopfs der Status
+    „Läuft auf dem Tisch“.
+  - **Gespielt oder offen:** Wer eine andere Szene beginnt, hat die vorige gespielt – sie wird automatisch als erledigt
+    markiert (auch Stegreif-Szenen; Flucht-Szenen behalten die Marke „Flucht“ und bekommen keine EP für die
+    Begegnung). Nur angesehene Szenen bleiben offen. Beim Beenden gilt die laufende Szene ebenfalls als gespielt;
+    weitergeschoben werden nur nie begonnene.
+  - **Begegnung ohne Karte:** Hat weder die Szene noch die Begegnung eine Karte, fragt „Verdeckt setzen & Kampf“, auf
+    welche Karte die Gegner sollen (Vorgabe: die Tischkarte; sie kommt dafür auf den Tisch) – oder „nur Kampf ohne
+    Tokens“. „Bereit?“ warnt vorher. Läuft der Kampf einer Begegnung, steht dort nur noch **„Zum Kampf“**. Hat die Karte einer Szene noch kein
   Kartenbild, legt „Szene beginnen“ sie nicht auf den Tisch, sondern bietet „Im Kartenbauer öffnen“ an (Rückweg „‹
   Zurück zum Spiel“); die Kartenleiste zeigt dafür einen Platzhalter.
-  - **Stegreif** (in der Leiste und im Panel), wenn die Spieler vom Weg abweichen; ein Eintrag schließt das Menü:
+  - **Stegreif** (Menü in der Szenenleiste; in Aufteilungen ohne Karte im Panel), wenn die Spieler vom Weg abweichen; ein
+    Eintrag schließt das Menü:
     - *Stegreif-Szene* hinter der aktuellen (sie übernimmt die Karte, die gerade auf dem Spieltisch liegt).
     - *Karte erzeugen:* Art und Eckdaten wählen wie im Kartenbauer (Begegnung im Freien, Höhle, Dorf, Reisekarte …).
       Ein Fortschrittsdialog zeigt die Schritte; die Karte entsteht, wird übernommen, kommt als neue Stegreif-Szene
@@ -120,7 +143,8 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     Dialoge wie in der Vorbereitung); das Neue kommt in die aktuelle Szene. Eine neue Karte bildet eine Stegreif-Szene,
     wenn die Szene schon eine Karte hat. Auch die Kartenauswahl der Szene hat „+ Neue Karte anlegen …“ und ersetzt dann
     deren Karte.
-  - **Beenden** öffnet den Dialog „Session beenden?“ mit Häkchen: „{n} offene Szenen in die nächste Session schieben“,
+  - **Beenden** öffnet den Dialog „Session beenden?“ (mit der Zeile „Gespielt: n Szenen · noch offen: m“) mit Häkchen:
+    „{n} offene Szenen in die nächste Session schieben“,
     „Anzeigen pausieren“ (Spieltisch verdunkeln mit Pausenbildschirm, Spieler-Display leeren), „Kampf beenden“ (nur,
     wenn einer läuft; Teilnehmer und Protokoll bleiben) und „„Session X“ als aktive Session setzen“ (die nächste
     geplante bzw. die beim Weiterschieben neu angelegte). Vorbelegt sind die ersten drei; jedes Gerät merkt sich die
@@ -198,7 +222,9 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     Geheimtüren** setzt man per Klick auf eine Wand. Wer einen Raum verschiebt, nimmt dessen Türen, Fenster,
     Innenwände und Einrichtung mit.
   - **Gegenstände** aus dem Katalog (rund 150 Stück in den Gruppen Möbel, Vorräte, Dungeon, Gebäude, Draußen, Natur,
-    Schiff & Hafen, mit **Suchfeld** und der Reihe „Zuletzt benutzt“): anklicken, platzieren, mit R drehen, mit F
+    Schiff & Hafen, mit **Suchfeld** und der Reihe „Zuletzt benutzt“; die Liste bleibt beim Setzen, Rückgängig,
+    Auswählen und beim Werkzeugwechsel an ihrer Stelle, nach dem Leeren der Suche steht das gewählte Stück im Bild):
+    anklicken, platzieren, mit R oder Umschalt+Mausrad drehen, mit F
     spiegeln, in der Größe ändern, verdoppeln (Strg+D), andere Variante würfeln, nach vorn oder hinten legen
     (Bild auf/ab). Die Pfeiltasten schieben die Auswahl (mit Umschalt in feinen Schritten); Alt+Klick auf einen
     Gegenstand nimmt ihn als Vorlage für den nächsten.
@@ -496,8 +522,8 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
   (alle Monster aus „Tome of Beasts 2023“, im SRD nur wenige). Für NSCs und Monster gibt es eine **Porträt-Bibliothek**
   (70 Bilder, nach Volk und Geschlecht sortiert) – der NSC-Generator schlägt passende Bilder daraus vor, dazu
   selbst gezeichnete Porträts; in der Kartei über „Porträt wählen“.
-- **Begegnungs-Planer** (Kreaturen bzw. Kreaturen & Begegnungen → „Neue Begegnung“): Gegner aus der Kartei
-  zusammenstellen, Gruppe mit Stufen hinterlegen; die Schwierigkeit (trivial bis tödlich) wird nach dem Spielleiterhandbuch berechnet (EP × Multiplikator
+- **Begegnungs-Planer** (Kreaturen bzw. Kreaturen & Begegnungen → „Neue Begegnung“ oben in der Liste): Gegner aus der
+  Kartei zusammenstellen (fehlt eins: „Aus der Datenbank …“ holt es aus den SRD-Daten direkt in die Begegnung), Gruppe mit Stufen hinterlegen; die Schwierigkeit (trivial bis tödlich) wird nach dem Spielleiterhandbuch berechnet (EP × Multiplikator
   für die Gegneranzahl, angepasst an die Gruppengröße, gegen die EP-Schwellen der Gruppe), dazu die EP-Belohnung.
   Ein Klick setzt die Gegner verdeckt auf die Tischkarte und nimmt sie samt Gruppe in den Kampf.
 - **Kampf-Manager** (5e-Regeln, SRD): Initiative würfeln („Gegner würfeln“ würfelt alle Gegner und NSCs neu und
@@ -643,7 +669,7 @@ Vorbereitung, Spiel und Kartenbauer. Stegreif › „Schnellsuche“ öffnet die
   die auf dem Spieltisch direkt am passenden Abschnitt; „Karten“ führt zur Kartenliste.
 - **Beim Spielen** hat jeder Treffer seine Spiel-Aktionen: Karte öffnen, „Auf den Tisch“, „Zur Szene“; Handout oder
   Lore „Spielern zeigen“; Kreatur „Werte“; Begegnung „Verdeckt setzen & Kampf“; eine Szene der laufenden Session
-  „Aufrufen“, eine Session „Spielen“. Was man über „Ganze Kampagne“ einer Szene zuordnet, gehört danach auch zum
+  „Aufrufen“ (als Vorschau im Panel „Ablauf“), eine Session „Spielen“. Was man über „Ganze Kampagne“ einer Szene zuordnet, gehört danach auch zum
   Abenteuer.
 - **In der Vorbereitung** führt ein Treffer zur passenden Seite, eine Szene direkt an ihre Stelle im Ablauf.
 - Auf **Startseite und Einstellungen-Seite** findet die Suche Kampagnen und Einstellungen; Kampagnen-Einstellungen

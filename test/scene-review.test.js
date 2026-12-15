@@ -49,6 +49,7 @@ test('Von Hand umgestelltes Kartenlicht gewinnt: Szenenlicht fällt weg, LED-Sti
 test('Weitergeschobene Szene (gleiche ID, andere Session) ist nicht die aktive', () => {
   const st = campaign();
   st.adventures = {};
+  st.display.sceneSetup = null; // sonst gälte die laufende Szene als gespielt und bliebe hier (UX-Runde B1)
   applyOps(st, carryOverOps(st, 's1', () => 's2', 1).ops.filter((o) => !(o.p[0] === 'display')));
   assert.ok(st.sessions.s2.scenes.a, 'Fortsetzung mit gleicher ID');
   assert.equal(isActiveScene(st, 's1', 'a'), true);

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR } from './store.js';
+import { DATA_DIR, writeAtomic } from './store.js';
 import { gradient, stars, vary, toWledList } from './wled-patterns.js';
 import { LIVE, still } from './wled-fx.js';
 import * as live from './wled-stream.js';
@@ -118,7 +118,7 @@ export function status() {
 
 export function saveConfig(next = {}) {
   devices = (Array.isArray(next.devices) ? next.devices : []).slice(0, 20).map(sanitizeDevice);
-  fs.writeFileSync(FILE, JSON.stringify({ devices }, null, 2));
+  writeAtomic(FILE, JSON.stringify({ devices }, null, 2));
   for (const id of runtime.keys()) {
     if (!devices.some((d) => d.id === id)) {
       runtime.delete(id);

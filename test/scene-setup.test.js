@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOps } from '../shared/ops.js';
 import { floorMap } from '../public/js/floors.js';
+import { activeSceneOverlay } from '../shared/sessions.js';
 import { sceneOverlay, sceneLighting, effectiveLighting, sceneLitMap, activateSceneOps, scenePlayerPatch, previewState, sceneTableView, validRect, TIME_LIGHTING } from '../public/js/scene-setup.js';
 
 function campaign() {
@@ -138,7 +139,11 @@ test('Probe-Zustand: zeigt die Einrichtung, ändert aber nichts am Original', ()
   assert.equal(p.display.table.mapId, 'm1');
   assert.equal(p.display.table.zoom, 0.5);
   assert.equal(p.display.player.mapId, 'world');
-  assert.equal(p.sessions, st.sessions);
+  // Licht greift auch in der Probe: dort gilt die Szene als aktiv (die Überlagerung braucht Session und aktuelle Szene)
+  assert.equal(p.sessions.s1.currentSceneId, 'b');
+  assert.equal(p.display.sessionId, 's1');
+  assert.equal(activeSceneOverlay(p).lighting.ambient, TIME_LIGHTING.night.ambient);
+  assert.equal(sceneLitMap(p.maps.m1, activeSceneOverlay(p)).lighting.ambient, TIME_LIGHTING.night.ambient);
 });
 
 test('LED-Stimmung der Szene: in der Überlagerung, auch ohne Karte und ohne eigenes Licht', async () => {

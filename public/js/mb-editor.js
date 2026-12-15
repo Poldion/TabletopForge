@@ -1363,8 +1363,26 @@ export function createBuilderView({ sync, cid, go, play }) {
     const pointers = new Map();
     let pinch = null;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    let wheelTurn = 0; // Umschalt+Mausrad dreht: Wegstrecke sammeln, je Raste (bzw. Touchpad-Strecke) 15°
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (e.shiftKey && !e.ctrlKey && (tool === 'object' || sel)) {
+        // Manche Systeme machen aus Umschalt+Rad ein waagerechtes Rad (deltaX). Eine Raste des Mausrads (Zeilen-Modus
+        // oder ≥ 50 px) dreht genau einen Schritt; kleine Touchpad-Bewegungen werden gesammelt.
+        const d = e.deltaY || e.deltaX;
+        if (e.deltaMode !== 0 || Math.abs(d) >= 50) {
+          wheelTurn = 0;
+          if (d) rotate(Math.sign(d) * 15);
+          return;
+        }
+        wheelTurn += d;
+        if (Math.abs(wheelTurn) >= 60) {
+          rotate(Math.sign(wheelTurn) * 15);
+          wheelTurn = 0;
+        }
+        return;
+      }
+      wheelTurn = 0;
       const r = canvas.getBoundingClientRect();
       const sx = e.clientX - r.left;
       const sy = e.clientY - r.top;
@@ -2463,8 +2481,39 @@ export function createBuilderView({ sync, cid, go, play }) {
       const b = h('button', { class: get() === f ? 'active' : '', title: FLOOR_LABEL[f], onclick: () => (set(f), renderSide()) }, floorSwatch(f, biomeOf(scene)), h('span', FLOOR_LABEL[f]));
       return b;
     }));
+    // Scrollstand der Seitenleiste je Werkzeug: Neuaufbau (nach Setzen, Auswahl, Rückgängig, Werkzeugwechsel …) lässt
+    // die Liste stehen, wo sie war – auch nach dem Wechsel zu einem anderen Werkzeug und zurück. Im Objekt-Katalog hält
+    // ein Anker-Knopf (oberster sichtbarer außerhalb „Zuletzt benutzt“) seine Stelle, auch wenn die Gruppe darüber wächst.
+    const sideScroll = {};
+    let sideKey = null;
+    const sideKeyNow = () => (tool === 'select' ? `select:${multi.length ? 'multi' : sel ? `${sel.type}:${sel.id}` : ''}` : tool);
+    const paletteBtn = (sec, obj) => side.querySelector(`.mb-palette[data-sec="${CSS.escape(sec)}"] button[data-obj="${CSS.escape(obj)}"]`);
+    function sideAnchor() {
+      const top = side.getBoundingClientRect().top;
+      for (const b of side.querySelectorAll('.mb-palette:not([data-sec="recent"]) button[data-obj]')) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom > top + 1) return { sec: b.closest('.mb-palette').dataset.sec, obj: b.dataset.obj, dy: r.top - top };
+      }
+      return null;
+    }
+    function saveSideScroll() {
+      if (sideKey && side.isConnected && side.clientHeight) sideScroll[sideKey] = { top: side.scrollTop, anchor: sideAnchor() };
+    }
+    function restoreSideScroll() {
+      const m = sideScroll[sideKey];
+      if (!m || !side.isConnected) return;
+      side.scrollTop = m.top;
+      const b = m.anchor && paletteBtn(m.anchor.sec, m.anchor.obj);
+      if (b) side.scrollTop += b.getBoundingClientRect().top - side.getBoundingClientRect().top - m.anchor.dy;
+    }
     function renderSide() {
       if (!scene) return;
+      saveSideScroll();
+      renderSideNow();
+      sideKey = sideKeyNow();
+      restoreSideScroll();
+    }
+    function renderSideNow() {
       const it = find(sel);
       const B = biomeOf(scene);
       const out = [];
@@ -2511,7 +2560,7 @@ export function createBuilderView({ sync, cid, go, play }) {
             ),
           );
         }
-        if (!it) out.push(title(tr('Auswählen')), hint(tr('Anklicken wählt aus, Ziehen verschiebt – Räume nehmen Türen und Einrichtung mit. Ein Rahmen auf freier Fläche oder Umschalt-Klick wählt mehrere Stücke; Strg+C und Strg+V kopieren sie, auch in eine andere Karte. Pfeiltasten schieben (mit Umschalt fein), R dreht, F spiegelt, Entf löscht, Strg+D verdoppelt. Alt+Klick nimmt einen Gegenstand als Vorlage. Mausrad zoomt, rechte Maustaste oder Leertaste verschiebt die Ansicht.')));
+        if (!it) out.push(title(tr('Auswählen')), hint(tr('Anklicken wählt aus, Ziehen verschiebt – Räume nehmen Türen und Einrichtung mit. Ein Rahmen auf freier Fläche oder Umschalt-Klick wählt mehrere Stücke; Strg+C und Strg+V kopieren sie, auch in eine andere Karte. Pfeiltasten schieben (mit Umschalt fein), R oder Umschalt+Mausrad dreht, F spiegelt, Entf löscht, Strg+D verdoppelt. Alt+Klick nimmt einen Gegenstand als Vorlage. Mausrad zoomt, rechte Maustaste oder Leertaste verschiebt die Ansicht.')));
         else if (sel.type === 'object') {
           const scale = h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: it.s || 1 });
           scale.addEventListener('input', () => ((it.s = Number(scale.value)), slow ? draw() : recompose()));
@@ -2749,7 +2798,13 @@ export function createBuilderView({ sync, cid, go, play }) {
           }
           fill(list, groups.length ? groups : h('p.small.muted', tr('Nichts gefunden.')));
         };
-        search.addEventListener('input', () => ((opt.search = search.value), renderList()));
+        search.addEventListener('input', () => {
+          opt.search = search.value;
+          renderList();
+          // Suche geleert: das gewählte Stück in seiner Gruppe zeigen (nicht irgendwo in der langen Liste landen) – erst
+          // nach dem Bild, sonst holt der Browser danach die Schreibmarke des Suchfelds wieder ins Bild
+          if (!opt.search.trim()) requestAnimationFrame(() => list.querySelector(`.mb-palette:not([data-sec="recent"]) button[data-obj="${CSS.escape(opt.obj)}"]`)?.scrollIntoView({ block: 'nearest' }));
+        });
         // Setz-Optionen: Ausführung wechseln oder festhalten, zufällig drehen und spiegeln
         const vary = h('input', { type: 'checkbox', checked: opt.vary });
         vary.addEventListener('change', () => ((opt.vary = vary.checked), savePlace(), renderVariants()));
@@ -2766,7 +2821,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         renderVariants();
         out.push(
           title(tr('Gegenstand setzen')),
-          hint(tr('Auswählen und auf die Karte klicken. R dreht vor dem Setzen.')),
+          hint(tr('Auswählen und auf die Karte klicken. Umschalt+Mausrad oder R dreht vor dem Setzen (Umschalt+R zurück).')),
           SHIP_SNAP.has(CATALOG[opt.obj]?.snap) ? hint(tr('Schiffs-Baukasten: Masten, Luken, Gangspill und Pumpen rasten auf der Mittellinie des nächsten Rumpfs ein, Kanonen, Drehbassen und Wanten an der Reling (nach außen gedreht), Bugspriet und Galionsfigur am Bug, Ruder und Hecklaterne am Heck, Leitern an der Kante von Back und Achterdeck. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : CATALOG[opt.obj]?.snap ? hint(tr('Burg-Baukasten: Türme und Bastionen rasten auf Mauerenden ein und ersetzen dort den Standardturm, Torhaus und Pforte setzen sich mittig in die Mauer und öffnen sie, Schalenturm, Pechnase und Treppe sitzen an der richtigen Mauerseite, Zugbrücke und Barbakane vor einem Tor. Burggebäude lehnen innen an der Mauer und reihen sich bündig aneinander. Beim Verschieben mit gedrückter Alt-Taste rastet nichts ein.')) : null,
           h('div.row', { style: { gap: '4px', flexWrap: 'nowrap' } }, h('label.inline.small', { title: tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.') }, vary, tr('Ausführung nach jedem Setzen wechseln')), infoTip(tr('Gibt es einen Gegenstand in mehreren Ausführungen, kommt nach jedem Setzen eine andere. Aus: es bleibt bei der gewählten.'))),
           variants,

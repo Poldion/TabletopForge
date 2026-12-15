@@ -5,7 +5,7 @@
 import { h, uid } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { scenesOf, carryOverOps, isOpenScene } from '../../shared/sessions.js';
+import { carryOverOps, playedDoneOps, sceneCounts } from '../../shared/sessions.js';
 import * as Combat from './combat.js';
 
 /** Gemerkte Wahl je Gerät (localStorage). */
@@ -42,10 +42,10 @@ export function laterSession(st, sid) {
  * null – dann legt das Weiterschieben eine an).
  */
 export function endOptions(st, sid) {
-  const s = st?.sessions?.[sid];
   const d = st?.display || {};
   return {
-    open: scenesOf(s).filter(isOpenScene).length,
+    // offen = nie begonnen (wandert ggf. weiter); gespielt = erledigt oder im Spiel begonnen
+    ...sceneCounts(st, sid),
     combat: !!st?.initiative?.started,
     round: st?.initiative?.round || 1,
     displays: !!((d.table?.mapId && !d.table?.blackout) || (d.player?.mode && d.player.mode !== 'blank')),
@@ -60,10 +60,13 @@ export function endOptions(st, sid) {
 export function endSessionOps(st, sid, choice = {}, { newId = uid, now = Date.now() } = {}) {
   const s = st?.sessions?.[sid];
   if (!s) return { ops: [], next: null, target: null };
-  const ops = [];
+  // Begonnene Szenen gelten als gespielt – zuerst markieren, damit das Weiterschieben nur wirklich offene nimmt
+  const ops = playedDoneOps(st, sid);
   let target = null;
   if (choice.carry) {
-    const r = carryOverOps(st, sid, newId, now);
+    const played = new Set(ops.map((o) => o.p[3]));
+    const view = played.size ? { ...st, sessions: { ...st.sessions, [sid]: { ...s, scenes: Object.fromEntries(Object.entries(s.scenes || {}).map(([k, x]) => [k, played.has(k) ? { ...x, status: 'done' } : x])) } } } : st;
+    const r = carryOverOps(view, sid, newId, now);
     if (r) {
       // Welche Session danach aktiv ist, entscheidet unten das Häkchen „nächste Session“
       ops.push(...r.ops.filter((op) => !(op.p[0] === 'display' && op.p[1] === 'sessionId')));
@@ -133,6 +136,7 @@ export function askEndSession(st, sid) {
         h('h3', tr('Session beenden?')),
         h('p.end-name', h('strong', tr('„{name}“', { name: s.name }))),
         h('p.small.muted', tr('Danach geht es zur Nachbereitung. Die Notizen dieses Abends bleiben dort.')),
+        h('p.small.end-count', tr('Gespielt: {n} Szenen', { n: o.played }), ' · ', o.open ? tr('noch offen: {n}', { n: o.open }) : tr('keine offen')),
         h(
           'div.end-opts',
           row(

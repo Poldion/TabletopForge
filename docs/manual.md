@@ -22,7 +22,10 @@ lying flat) and a player display, all from one browser.
     device). While the sheet is pulled up, the map bar hides and the bar below the map shows icons only – the map stays
     about twice as large; switch maps with the sheet folded or under More › Map. The scene bar shows the scenes at full
     width (the session name is in the header), “Improvise” and “End” appear as icons, as do the options of the select
-    tool (Multiple, All hidden, All enemies).
+    tool (Multiple, All hidden, All enemies). On a phone the **map tools** form a horizontal bar above the map: Select,
+    Table view, Reveal, Hide, Token and Measure; **“…” (More)** expands the others (Rectangle, Room, Light, Spell, Pen,
+    Eraser, Ping, Travel, Table look) as a second row. On a PC the vertical bar stays. A phone in landscape (little
+    height) gets the same phone layout with the bottom bar instead of the sidebar.
 - **Several campaigns**, stored strictly separately, organised into adventures and sessions; each can be backed up as
   one ZIP file with all its files, imported again and duplicated as a template (see “Backup, import and templates”).
 - **Levels instead of one long sidebar:** preparation is organised as **Campaign › Adventure › Session**. The path at
@@ -52,8 +55,10 @@ lying flat) and a player display, all from one browser.
   - **Scene setup** (collapsible under every scene): floor, time of day/light (for this scene only, the map itself stays
     unchanged; fog belongs to the map), LED mood, table view and what the player display shows (an overview map such as
     the world map with a section and fog, a handout, blank or unchanged). A scene can have several encounters, each on
-    a floor. **“Preview”** shows the scene's table and player display without changing the game. While playing,
-    **“Begin scene”** and every scene change load everything at once; if a fight is running, the app asks and ends it
+    a floor. **“Preview”** shows the scene's table and player display without changing the game (with the scene's
+    light and time of day). Under “Player display”, “Overview map …” lists the scene map at the top as “(= scene map)”;
+    with no choice the player display shows the first handout, or – for a travel/world map without a handout – the
+    scene map. While playing, **“Start scene”** loads everything at once; if a fight is running, the app asks and ends it
     as a **flight** if you want. During play the map strip only shows the scene's maps; other maps via an
     **improvised scene**.
   - **“+ New …” in every scene picker:** each picker has “+ Create new map …”, “+ Create new encounter …”, “+ Create new
@@ -69,7 +74,11 @@ lying flat) and a player display, all from one browser.
       personality and stats; a name you typed and the role are kept (also for the hint and the portrait). “With AI …”
       is only there with a language model set up.
     - *Encounter:* name and opponents from your creatures (“In this adventure”/“From the campaign”) with a count; the
-      difficulty for the party is shown right away.
+      difficulty for the party is shown right away. **“From the database …”** finds a monster in the SRD data, adds it
+      to your index and straight into the encounter (needs internet).
+  - **Encounter straight from the scene:** under “Encounter” every scene has **“New encounter”** (dialog as above) and
+    **“Roll …”** (random encounter without AI); the result belongs to the scene right away, on maps with floors on the
+    floor of the scene setup.
     - *Handout:* upload a file (image or PDF, several at once) or “Write text”. A text handout is saved as an image on
       parchment and can be shown to the players with one tap during play, like any image handout.
     - *Lore:* title, category, text (Markdown).
@@ -92,9 +101,21 @@ lying flat) and a player display, all from one browser.
 - **Play by the script:** above the map the **scene bar** of the active session; the **Flow** panel shows the current
   scene with everything you need: “Start scene” (map on the table), read-aloud text to the player display, encounter
   “place hidden & fight”, handouts, NPCs and lore with one tap, notes “What happened?” and “Done & next”. The scene bar
-  scrolls to the current scene by itself. If a scene's map has no map image yet, “Start scene” does not put it on the
+  scrolls to the current scene by itself. “Done & next” starts the next scene right away.
+  - **Viewing and starting are separate:** tapping a scene in the bar (or the arrows in the panel, “Go to scene” in the
+    search) only shows it as a **preview** – marked with a dashed outline and the band “Preview – “…” is running on the
+    table”. Nothing changes on the table or the map, and there is no flight prompt. Only **“Start scene”** in the band
+    activates it; “To the running scene” jumps back. While a scene runs, its button is replaced by the status “On the
+    table”.
+  - **Played or open:** starting another scene means the previous one was played – it is marked done automatically
+    (improvised scenes too; scenes with a flight keep the “Fled” mark and give no XP for that encounter). Scenes you
+    only viewed stay open. When ending the session the running scene also counts as played; only scenes never started
+    are moved on.
+  - **Encounter without a map:** if neither the scene nor the encounter has a map, “Place hidden & fight” asks which map
+    the enemies go on (default: the table map; it goes on the table) – or “combat only, without tokens”. “Ready?” warns
+    beforehand. While an encounter's fight is running, it only shows **“To combat”**. If a scene's map has no map image yet, “Start scene” does not put it on the
   table but offers “Open in map builder” (way back “‹ Back to the game”); the map bar shows a placeholder for it.
-  - **Improvise** (in the bar and in the panel) when the players leave the path; picking an entry closes the menu:
+  - **Improvise** (menu in the scene bar; in layouts without a map in the panel) when the players leave the path; picking an entry closes the menu:
     - *Improvised scene* after the current one (it takes the map that is currently on the game table).
     - *Generate map:* choose the kind and its settings as in the map builder (outdoor encounter, cave, village, travel
       map …). A progress dialog shows the steps; the map is generated, applied, added as a new improvised scene
@@ -116,7 +137,7 @@ lying flat) and a player display, all from one browser.
   - **“+ New for this scene …”** in the Flow panel: create an encounter, NPC/creature, handout, lore entry or map (the
     same dialogs as in preparation); the new item goes into the current scene. A new map forms an improvised scene if
     the scene already has a map. The scene's map picker also has “+ Create new map …” and then replaces its map.
-  - **End** opens the dialog “End session?” with checkboxes: “Move {n} open scenes to the next session”, “Pause
+  - **End** opens the dialog “End session?” (with the line “Played: n scenes · still open: m”) with checkboxes: “Move {n} open scenes to the next session”, “Pause
     displays” (darken the game table with the pause screen, clear the player display), “End combat” (only while one is
     running; participants and log are kept) and “Make “Session X” the active session” (the next planned one or the one
     created when moving scenes on). The first three are ticked by default; each device remembers your last choice, and
@@ -191,7 +212,8 @@ lying flat) and a player display, all from one browser.
     (porch, jetty). Interior walls (wood or stone) are drawn from point to point; **doors and windows** are placed with
     a click on a wall.
   - **Objects** from the catalogue (about 150 pieces in the groups furniture, supplies, dungeon, buildings, outdoors,
-    nature, ship & harbour, with a **search field** and a “Recently used” row): click, place, rotate with R, mirror
+    nature, ship & harbour, with a **search field** and a “Recently used” row; the list keeps its place when placing,
+    undoing, selecting and switching tools, and after clearing the search the chosen piece is in view): click, place, rotate with R or Shift+mouse wheel, mirror
     with F, resize, duplicate (Ctrl+D), roll a different variant, bring to front or send to back (Page Up/Down). The
     arrow keys nudge the selection (Shift for fine steps); Alt+click on an object picks it as the template for the
     next one. Moving a room takes its doors, windows, interior walls and furniture along.
@@ -482,7 +504,8 @@ lying flat) and a player display, all from one browser.
   from “Tome of Beasts 2023”, only a few in the SRD). For NPCs and monsters there is a **portrait library** (70 images,
   sorted by people and gender) – the NPC generator suggests matching images from it, plus hand-drawn portraits; in the
   index via “Choose portrait”.
-- **Encounter planner** (Creatures or Creatures & encounters → “New encounter”): put together enemies from the index
+- **Encounter planner** (Creatures or Creatures & encounters → “New encounter” at the top of the list): put together
+  enemies from the index (missing one? “From the database …” fetches it from the SRD data straight into the encounter)
   and set up the party with levels; the difficulty (trivial to deadly) is calculated following the Dungeon Master's Guide (XP × multiplier for the
   number of enemies, adjusted to the party size, against the party's XP thresholds), plus the XP reward. One click
   places the enemies hidden on the table map and adds them, together with the party, to the combat.
@@ -631,8 +654,8 @@ preparation, play and the map builder. Improvise › “Quick search” opens th
   combat”). Map settings (grid, fog, light, atmosphere, travel) open for the open map or the one on the game table,
   right at the matching section; “Maps” leads to the list of maps.
 - **While playing** every hit has its play actions: open a map, “To the table”, “To the scene”; “Show players” for a
-  handout or lore entry; “Stats” for a creature; “Place hidden & fight” for an encounter; “Go to scene” for a scene of
-  the running session and “Play” for a session. Whatever you assign to a scene via “Whole campaign” then also belongs
+  handout or lore entry; “Stats” for a creature; “Place hidden & fight” for an encounter; “Go to scene” (as a preview
+  in the Flow panel) for a scene of the running session and “Play” for a session. Whatever you assign to a scene via “Whole campaign” then also belongs
   to the adventure.
 - **In preparation** a hit leads to the matching page, a scene right to its place in the Flow.
 - On the **start page and the settings page** the search finds campaigns and settings; campaign settings ask with

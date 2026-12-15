@@ -3,6 +3,38 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.68.0] – 2026-12-15
+
+### Added
+
+- **Rotate before placing with the mouse wheel.** In the map builder, Shift + mouse wheel rotates the piece at the cursor
+  (and a selected piece) by 15° per notch; R still works.
+- **Encounters straight from the scene.** “New encounter” and “Roll …” in the scene editor create the encounter and
+  assign it to the scene (with its floor); monsters can be picked from the SRD database and are imported on the fly.
+
+### Changed
+
+- **Preview vs. begin.** Clicking a scene tab during play only previews it – the table stays as it is, no flight
+  prompt. A banner offers “Begin scene” and “Back to running scene”; “Done & next” begins the next scene directly.
+- **Played scenes are marked done.** Beginning another scene marks the previously begun one as done; ending a session
+  shows played and open scenes separately and only carries over scenes that were never begun. A fight also begins its
+  scene.
+- **Encounters without a map** ask which map to use (or combat without tokens); a running encounter offers “To combat”
+  instead of placing enemies twice. “Ready?” warns about encounters without a map.
+- The map builder keeps the scroll position of the object list when placing, switching tools, undoing or selecting.
+- Phones in landscape get the phone layout with “More”; map tools on phones are a horizontal bar with an overflow.
+- Smaller polish: numbered enemies stay distinguishable in the initiative list, turn toasts replace each other,
+  “Preview” shows the scene's time of day, the scene map is offered for the player display, the status “On the table”
+  is a badge, “Improvise” appears in one place.
+
+### Fixed
+
+- Changes made during a short connection loss were silently lost; they are now kept and sent after reconnecting.
+- The failed-login list could grow without limit with very long user names; it is now bounded.
+- The LED mood followed whichever campaign was edited last instead of the one on the table.
+- Settings files for BasaltNotes, AI and LED strips are now written atomically.
+- “null” appeared as text in new encounters; the monster import took the preselected entry instead of the search hit.
+
 ## [0.67.1] – 2026-12-12
 
 ### Fixed

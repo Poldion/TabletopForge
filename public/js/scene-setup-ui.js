@@ -140,6 +140,9 @@ function clampRect(r, W, H, fixed) {
   return { x: Math.round(cx - w / 2), y: Math.round(cy - hh / 2), w: Math.round(w), h: Math.round(hh) };
 }
 
+/** Reise- bzw. Weltkarte (Regionalkarte aus dem Kartenbauer: Orte, Gelände, Reise)? */
+const isTravelMap = (m) => !!(m && (m.places || m.travel || m.terrain));
+
 /** Kurzbeschreibung der Einrichtung (für die zugeklappte Zeile). */
 function summary(st, sc) {
   const s = sc.setup || {};
@@ -151,7 +154,7 @@ function summary(st, sc) {
   if (s.ledMood && MAP_MOODS[s.ledMood]) parts.push(tr('LEDs: {name}', { name: MAP_MOODS[s.ledMood] }));
   if (s.tableView) parts.push(s.tableView.fit ? tr('Tisch: ganze Karte') : tr('Tisch: Ausschnitt'));
   const p = s.player;
-  if (p?.mode === 'map') parts.push(tr('Spieler: {name}', { name: st.maps[p.mapId]?.name || '?' }));
+  if (p?.mode === 'map') parts.push(st.maps[p.mapId] ? tr('Spieler: {name}', { name: st.maps[p.mapId].name }) : tr('Spieler: Karte wählen'));
   else if (p?.mode === 'scene') parts.push(tr('Spieler: Szenenkarte'));
   else if (p?.mode === 'image') parts.push(tr('Spieler: {name}', { name: st.assets[p.assetId]?.name || '?' }));
   else if (p?.mode === 'blank') parts.push(tr('Spieler: leer'));
@@ -256,7 +259,7 @@ export function sceneSetupSection({ sync, cid, sid, sc, open, onToggle, advId })
   const modeSel = h(
     'select',
     [
-      ['auto', tr('automatisch (erstes Handout)')],
+      ['auto', isTravelMap(map) ? tr('automatisch (erstes Handout, sonst Szenenkarte)') : tr('automatisch (erstes Handout)')],
       ['keep', tr('nicht ändern')],
       ['blank', tr('leer')],
       map && ['scene', tr('Szenenkarte')],
@@ -291,8 +294,9 @@ export function sceneSetupSection({ sync, cid, sid, sc, open, onToggle, advId })
   };
   if (pMode === 'map') {
     const maps = byOrder(st.maps).filter((m) => m.id !== sc.mapId);
-    const mapSel = h('select', h('option', { value: '' }, tr('Karte wählen …')), groupedOptions(maps, advId, (m) => h('option', { value: m.id, selected: m.id === p.mapId }, m.name)));
-    mapSel.addEventListener('change', () => put('player', { mode: 'map', mapId: mapSel.value || null, rect: null }));
+    // Die Szenenkarte steht oben – gewählt wird sie zur Einstellung „Szenenkarte“ (gleiche Wirkung)
+    const mapSel = h('select', h('option', { value: '' }, tr('Karte wählen …')), map ? h('option', { value: map.id, selected: p.mapId === map.id }, tr('{name} (= Szenenkarte)', { name: map.name })) : null, groupedOptions(maps, advId, (m) => h('option', { value: m.id, selected: m.id === p.mapId }, m.name)));
+    mapSel.addEventListener('change', () => put('player', map && mapSel.value === map.id ? { mode: 'scene', rect: null } : { mode: 'map', mapId: mapSel.value || null, rect: null }));
     playerRow.push(mapSel, p.mapId ? rectBtn(p.mapId) : null);
   } else if (pMode === 'scene' && map) {
     playerRow.push(rectBtn(map.id));

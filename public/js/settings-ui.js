@@ -14,7 +14,7 @@ import { visibleSections, parseSettingsHash, settingsHash, LEGACY_DEFAULT } from
 import { SECTION_META, buildSection, lockedSectionNotice, loadError } from './settings-sections.js';
 import { Sync } from './sync.js';
 
-const narrow = () => matchMedia('(max-width: 800px)').matches;
+const narrow = () => matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)').matches;
 
 /**
  * Rahmen bauen. opts: { mode, st, access, live, campaign: () => ({ id, name }) , campaignSync(), navigate(section, sub) }.

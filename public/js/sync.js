@@ -45,8 +45,12 @@ export class Sync {
           }
           this.version = res.version || this.version;
           this.state = res.state;
+          // Während der Trennung gemachte Änderungen liegen noch in der Warteschlange: auf den frischen Stand legen
+          // und jetzt senden (vor dem Beitritt verwirft der Server Ops, und der neue Stand hätte sie überschrieben)
+          if (this.queue.length) applyOps(this.state, structuredClone(this.queue));
           this.settings = res.settings;
           this.connected = true;
+          this.flush();
           this.emitStatus();
           if (first) {
             first = false;
@@ -115,7 +119,8 @@ export class Sync {
   flush() {
     clearTimeout(this.flushTimer);
     this.flushTimer = null;
-    if (!this.queue.length) return;
+    // Getrennt: behalten, nach dem erneuten Beitritt geht die Warteschlange raus (siehe join)
+    if (!this.queue.length || !this.connected) return;
     this.socket.emit('ops', this.queue);
     this.queue = [];
   }
@@ -131,7 +136,9 @@ export class Sync {
   send(...ops) {
     ops = ops.flat().filter(Boolean);
     this.flush();
-    if (ops.length) this.socket.emit('ops', ops);
+    if (!ops.length) return;
+    if (!this.connected) this.queue.push(...ops.map((o) => structuredClone(o)));
+    else this.socket.emit('ops', ops);
   }
 
   set(p, v) {

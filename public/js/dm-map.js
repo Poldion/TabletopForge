@@ -49,6 +49,8 @@ const TOOL_GROUPS = [
   ]],
 ];
 const TOOLS = TOOL_GROUPS.flatMap(([, tools]) => tools);
+// Werkzeuge, die am Handy immer in der Leiste stehen (die übrigen unter „Mehr“)
+const PHONE_TOOLS = new Set(['select', 'tv', 'reveal', 'hide', 'token', 'ruler']);
 // Vergrößerung des Tischausschnitts: 0,1 (zehnmal so viel Karte, z.B. Weltkarten) bis 4
 export const TV_ZOOM_MIN = 0.1;
 export const TV_ZOOM_MAX = 4;
@@ -922,10 +924,15 @@ export function createMapEditor(sync, cid, hooks = {}) {
       applyCompact();
     },
   });
+  // Am Handy eine waagerechte Leiste: die häufigsten Werkzeuge stehen da, der Rest klappt mit „Mehr“ als zweite Reihe
+  // auf (am PC bleibt die senkrechte Leiste mit allen Werkzeugen)
+  for (const b of [...toolButtons, lookBtn]) if (!PHONE_TOOLS.has(b.dataset.tool)) b.classList.add('tool-extra');
+  const moreTools = h('button.tool.tool-more', { type: 'button', title: tr('Weitere Werkzeuge'), 'aria-label': tr('Weitere Werkzeuge'), onclick: () => toolbar.classList.toggle('more-open') }, h('span.tool-icon', icon('more')), h('span.tool-label', tr('Mehr')));
   const toolbar = h(
     'div.map-toolbar',
     ...TOOL_GROUPS.map(([name, tools]) => h('div.tool-group', h('div.tool-group-title', name), ...tools.map(([id]) => byId[id]))),
     h('div.tool-group', h('div.tool-group-title', tr('Ansicht')), lookBtn),
+    moreTools,
     compactBtn,
   );
   const optionsBar = h('div.map-options');
@@ -946,6 +953,8 @@ export function createMapEditor(sync, cid, hooks = {}) {
     opt.tool = t;
     preview = null;
     toolButtons.forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
+    toolbar.classList.remove('more-open');
+    moreTools.classList.toggle('has-active', !PHONE_TOOLS.has(t));
     canvas.style.cursor = t === 'select' ? 'grab' : t === 'tv' ? 'move' : 'crosshair';
     renderOptions();
     // Reise: Route mit den aktuellen Kartendaten nachrechnen (Raster oder Gelände können sich geändert haben)

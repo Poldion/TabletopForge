@@ -74,7 +74,8 @@ const deviceAllowed = (req) =>
   (req.path === '/api/settings' || req.path === '/api/devices/me' || /^\/api\/kiosks\/[^/]+\/display$/.test(req.path) || /^\/api\/follow\/t\/[^/]+$/.test(req.path) || req.path.startsWith('/files/'));
 
 const pageName = (p) => (p === '/' ? 'index' : p.replace(/^\//, '').replace(/\.html$/, ''));
-const loginKey = (req, name) => `${req.ip}|${String(name || '').toLowerCase()}`;
+// Name wie beim Abgleich mit den Konten gekürzt – sonst füllen beliebig lange Namen die Fehlversuch-Liste
+const loginKey = (req, name) => `${req.ip}|${String(name || '').trim().slice(0, 40).toLowerCase()}`;
 
 /** Gleiche Herkunft? (Schutz gegen fremde Seiten, die Anfragen mit dem Cookie auslösen wollen) */
 function sameOrigin(req, origin) {

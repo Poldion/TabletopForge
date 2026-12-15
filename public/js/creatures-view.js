@@ -161,7 +161,14 @@ export function openImportDialog(sync, onCreated) {
       if (data.hasMore) {
         results.append(h('button.load-more', { onclick: () => ((page += 1), load(true)) }, tr('Mehr laden ({x} weitere)', { x: data.count - (page + 1) * 30 })));
       }
-      if (!append && rows.length && !selected) showPreview(data.results[0]);
+      // Neue Suche: Vorschau (und „Übernehmen“) gilt dem ersten Treffer – nie einem Monster der vorigen Liste
+      if (!append) {
+        if (rows.length) showPreview(data.results[0]);
+        else {
+          selected = null;
+          fill(preview, h('p.muted.small', tr('Wähle links ein Monster, um den Statblock zu sehen.')));
+        }
+      }
     } catch (err) {
       if (my === reqId) fill(results, h('p.small', { style: { color: 'var(--danger)' } }, err.message));
     }
@@ -576,8 +583,8 @@ export function createCreaturesView({ sync, cid, go, placeCreature }) {
             h('h2', icon('swords'), tr(' Begegnungs-Planer')),
             h('p', tr('Stelle Gegner aus deiner Kartei zusammen. Die Schwierigkeit wird nach den Regeln des Spielleiterhandbuchs berechnet: EP der Gegner, mal einem Multiplikator für ihre Anzahl, verglichen mit den EP-Schwellen deiner Gruppe.')),
             h('p', party.length ? tr('Gruppe: {join}', { join: party.map((m) => `${m.name || '?'} (${m.level || 1})`).join(', ') }) : tr('Deine Gruppe (Namen und Stufen) trägst du in der ersten Begegnung ein – sie gilt dann für alle.')),
-            h('button.primary', { onclick: () => go(`creatures/${ENC_PREFIX}${newEncounter(sync)}`) }, icon('plus'), tr(' Neue Begegnung')),
-            ai.text ? h('button', { style: { marginLeft: '6px' }, onclick: () => openRandomEncounter(sync, (id) => go(`creatures/${ENC_PREFIX}${id}`)) }, icon('d20'), tr(' Zufallsbegegnung')) : null,
+            // „Neue Begegnung“ steht nur einmal: oben in der Liste
+            h('p', tr('Neue Begegnung: Knopf oben in der Liste. Direkt für eine Szene geht es im Ablauf der Session.')),
           ),
         );
       }

@@ -128,12 +128,25 @@ function adventureOf(req, st) {
   return a && st?.adventures?.[a] ? { adventureIds: [a] } : {};
 }
 
+/**
+ * LED-Stimmung nachziehen – nur für die Kampagne, die gerade am Tisch läuft: Hängen Anzeigegeräte an einer Kampagne,
+ * zählen nur deren Änderungen (sonst sprängen die LEDs, wenn nebenher eine andere Kampagne vorbereitet wird). Ohne
+ * verbundene Anzeigen gilt wie bisher die zuletzt geänderte.
+ */
+function ledUpdate(id) {
+  const rooms = io.sockets.adapter.rooms;
+  if (!rooms.get(devRoom(id))?.size) {
+    for (const [name, members] of rooms) if (name.endsWith(':dev') && members.size) return;
+  }
+  wled.update(store.getCampaign(id));
+}
+
 /** Wendet serverseitig erzeugte Ops an und verteilt sie an alle Clients der Kampagne. */
 function broadcast(id, ops) {
   if (store.commit(id, ops)) {
     io.to(id).emit('ops', ops);
     emitToDevices(id, ops);
-    wled.update(store.getCampaign(id));
+    ledUpdate(id);
   }
 }
 
@@ -1419,7 +1432,7 @@ io.on('connection', (socket) => {
         socket.to(id).emit('ops', valid);
         emitToDevices(id, valid);
         // LED-Stimmung folgt dem Spiel (Kampf, Verdunkeln, Karte)
-        wled.update(store.getCampaign(id));
+        ledUpdate(id);
       }
     }),
   );

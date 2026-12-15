@@ -147,7 +147,7 @@ let layout = readLayout(cid);
 // fast ganz hoch. Ohne eigene Wahl startet es am Handy eingeklappt (die Karte bleibt groß, die Reiter zeigen, was es
 // gibt); ein Tipp auf einen Reiter, eine Szene, ein Stegreif-NSC oder ein Kampfbeginn zieht es halb hoch. Ziehen an der
 // Reiterleiste ändert die Höhe. Am Desktop steht das Panel daneben, dort hat das Blatt keine Wirkung.
-const narrow = () => matchMedia('(max-width: 800px)').matches;
+const narrow = () => matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)').matches;
 const foldSaved = store.get('panelFolded', null);
 let sheetState = store.get('panelSheet', null);
 if (!['min', 'half', 'full'].includes(sheetState)) sheetState = foldSaved === null ? (narrow() ? 'min' : 'half') : foldSaved === '1' ? 'min' : 'half';
@@ -282,6 +282,8 @@ function renderNav(level, route) {
         h('span.nav-label', tr('Mehr')),
       )
     : null;
+  // Lore und Kreaturen gibt es auf beiden Ebenen: im Abenteuer mit Zusatz, dass nur dessen Einträge gemeint sind
+  const scoped = level === 'adventure' ? { lore: tr('Lore dieses Abenteuers – alles der Kampagne unter Kampagne › Lore'), creatures: tr('Kreaturen und Begegnungen dieses Abenteuers – alle der Kampagne unter Kampagne › Kreaturen') } : {};
   fill(
     navItems,
     up,
@@ -289,9 +291,9 @@ function renderNav(level, route) {
     entries.map((e) =>
       h(
         'button',
-        { dataset: { route: e.route }, class: [e.route === active && 'active', e.extra && 'nav-extra', e.short && 'has-short'].filter(Boolean).join(' '), title: e.label, 'aria-current': e.route === active ? 'page' : null, onclick: () => open(e.route) },
+        { dataset: { route: e.route }, class: [e.route === active && 'active', e.extra && 'nav-extra', e.short && 'has-short'].filter(Boolean).join(' '), title: scoped[e.route] || e.label, 'aria-current': e.route === active ? 'page' : null, onclick: () => open(e.route) },
         h('span.nav-icon', icon(e.icon)),
-        h('span.nav-label', h('span.nav-label-long', e.label), e.short ? h('span.nav-label-short', e.short) : null),
+        h('span.nav-label', h('span.nav-label-long', e.label), e.short ? h('span.nav-label-short', e.short) : null, scoped[e.route] ? h('span.nav-sub', tr('im Abenteuer')) : null),
       ),
     ),
     moreBtn,

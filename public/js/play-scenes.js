@@ -1,10 +1,10 @@
 // Spielen nach Drehbuch: Szenenleiste über der Karte, Panel „Ablauf“ mit allem zur aktuellen Szene (Karte auf den Tisch,
 // Vorlesetext, Begegnung, Handouts, NSCs, Lore, Stichworte) und der Werkzeugkasten für Spontanes, wenn die Spieler
 // vom Weg abweichen (Stegreif-Szene, Spontan-NSC, Zufallsbegegnung, Schnellsuche über alles).
-import { h, fill, uid, toast, fileUrl, markdown, byOrder, bindInput, prompt2, confirm2, rawHtml } from './util.js';
+import { h, fill, uid, toast, fileUrl, markdown, byOrder, bindInput, prompt2, confirm2, choose2, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { scenesOf, isOpenScene, nextPlannedSession, sceneEncounterIds, sceneEncountersOps } from '../../shared/sessions.js';
+import { scenesOf, isOpenScene, nextPlannedSession, sceneEncounterIds, sceneEncountersOps, wasPlayed, sceneStatusOps } from '../../shared/sessions.js';
 import { askEndSession, endSessionOps } from './session-end.js';
 import { NEW, NEW_LABELS, newOption, openNew } from './scene-new.js';
 import { putOnTable } from './table-view.js';
@@ -12,7 +12,7 @@ import { startEncounter, difficultyChip } from './encounter-view.js';
 import { groupedOptions, adoptOp } from './scope-ui.js';
 import { ai } from './ai.js';
 import { activateSceneOps, sceneEncounters, oneAtATime } from './scene-setup.js';
-import { combatOnSwitch, clearCombatOps, fleeOps, combatState } from './scene-combat.js';
+import { combatOnSwitch, clearCombatOps, fleeOps, combatState, fightNeedsBegin, fightMapChoice } from './scene-combat.js';
 import { floorHooks, hasFloors, shownFloor, floorLabel, upperCount, lowerCount } from './floors.js';
 
 // Diese Module importieren dm-panels bzw. creatures-view – erst bei Bedarf laden (keine Import-Schleifen)
@@ -63,7 +63,7 @@ sceneHooks.beforeSceneSwitch = async ({ sync, toSceneId }) => {
 function startSceneEncounter(sync, sessionId, sc, enc, opts = {}) {
   const st = sync.state;
   const x = sceneEncounters(st, sc).find((e) => e.id === enc.id);
-  const target = enc.mapId && st.maps?.[enc.mapId] ? enc.mapId : st.display?.table?.mapId;
+  const target = enc.mapId && st.maps?.[enc.mapId] ? enc.mapId : opts.mapId || st.display?.table?.mapId;
   const floor = target && target === sc.mapId ? (x?.floor ?? null) : null;
   return startEncounter(sync, enc, { ...opts, floor, scene: { sessionId, sceneId: sc.id } });
 }
@@ -126,11 +126,52 @@ async function activateSceneNow(sync, sessionId, sceneId, { openMap } = {}) {
   return true;
 }
 
-// Szenenwechsel im Spiel = Aktivieren (Pfeile, Szenenleiste, Suche)
-const setCurrent = (sync, sceneId, openMap) => {
-  const s = session(sync.state);
-  if (s) activateScene(sync, s.id, sceneId, { openMap });
+// Vorschau (Szenenleiste, Pfeile, Suche „Aufrufen“): zeigt eine Szene nur im Panel „Ablauf“ – am Tisch ändert sich
+// nichts, es gibt keine Flucht-Rückfrage. Erst „Szene beginnen“ aktiviert sie (activateScene).
+let previewId = null;
+let previewBase = null; // laufende Szene beim Öffnen der Vorschau – wechselt sie (auch auf einem anderen Gerät), endet die Vorschau
+const previewViews = new Set(); // { el, render } von Szenenleiste und Panel
+export function previewScene(sync, sceneId) {
+  const cur = currentScene(sync.state)?.id || null;
+  previewId = sceneId && sceneId !== cur ? sceneId : null;
+  previewBase = cur;
+  for (const v of previewViews) {
+    if (v.el.isConnected) v.render();
+    else if (v.seen) previewViews.delete(v); // abgebaute Ansicht
+  }
+}
+/** Gerade in der Vorschau gezeigte Szene der aktiven Session (nicht die aktuelle) oder null. */
+function previewOf(st) {
+  const cur = currentScene(st)?.id || null;
+  if (previewId && cur !== previewBase) previewId = null;
+  const x = previewId && session(st)?.scenes?.[previewId];
+  return x && x.id !== cur ? x : null;
+}
+const watchPreview = (el, render) => {
+  const v = { el, render, seen: false };
+  previewViews.add(v);
+  requestAnimationFrame(() => (v.seen = true));
 };
+
+/**
+ * Wohin mit den Gegnern einer Begegnung, wenn die Szene keine Karte hat (und die Begegnung keine eigene)? Liefert eine
+ * Karten-ID, '' (nur Kampf ohne Tokens) oder null (abgebrochen).
+ */
+async function askEncounterMap(st, s, sceneMap = null) {
+  const table = tableMapId(st);
+  const maps = byOrder(st.maps || {}).filter((m) => m.assetId); // ohne Kartenbild bliebe der Tisch schwarz
+  const inSession = new Set(s?.mapIds || []);
+  const label = (m) => (m.id === table ? tr('{name} (liegt auf dem Tisch)', { name: m.name }) : m.name);
+  return choose2(
+    tr('Auf welche Karte?'),
+    [
+      ['', tr('Keine – nur Kampf ohne Tokens')],
+      [tr('Karten der Session'), maps.filter((m) => inSession.has(m.id) || m.id === table).map((m) => [m.id, label(m)])],
+      [tr('Weitere Karten'), maps.filter((m) => !inSession.has(m.id) && m.id !== table).map((m) => [m.id, label(m)])],
+    ],
+    { message: sceneMap ? tr('Die Karte „{name}“ hat noch kein Kartenbild. Die Gegner kommen verdeckt auf die gewählte Karte – sie kommt dafür auf den Tisch.', { name: sceneMap.name }) : tr('Diese Szene hat keine Karte. Die Gegner kommen verdeckt auf die gewählte Karte – sie kommt dafür auf den Tisch.'), value: table && maps.some((m) => m.id === table) ? table : '', ok: tr('Kampf starten') },
+  );
+}
 
 // Neue Stegreif-Szene, bei der die Kartenauswahl gleich offen stehen soll (scenePanel)
 let pickMapNext = null;
@@ -152,6 +193,7 @@ function insertScene(sync, init) {
   const st = sync.state;
   const s = session(st);
   if (!s) return null;
+  previewId = null; // die neue Stegreif-Szene ist die laufende – keine Vorschau mehr darüber
   const list = scenesOf(s);
   const cur = currentScene(st);
   const i = cur ? list.indexOf(cur) : list.length - 1;
@@ -161,7 +203,8 @@ function insertScene(sync, init) {
   const mapId = init && 'mapId' in init ? init.mapId : tableMapId(st);
   const ops = [];
   if (!s.scenes) ops.push({ t: 'set', p: ['sessions', s.id, 'scenes'], v: {} });
-  ops.push({ t: 'set', p: ['sessions', s.id, 'scenes', id], v: { id, order: (a + b) / 2, title: tr('Stegreif'), status: 'open', improvised: true, readAloud: '', notes: '', mapId: null, assetIds: [], encounterIds: [], creatureIds: [], loreIds: [], ...init, mapId: mapId || null } });
+  // Im Spiel angelegt = begonnen: wird sie später verlassen, gilt sie als gespielt (wie eine aktivierte Szene)
+  ops.push({ t: 'set', p: ['sessions', s.id, 'scenes', id], v: { id, order: (a + b) / 2, title: tr('Stegreif'), status: 'open', improvised: true, readAloud: '', notes: '', mapId: null, assetIds: [], encounterIds: [], creatureIds: [], loreIds: [], ...init, mapId: mapId || null, playedAt: Date.now() } });
   ops.push({ t: 'set', p: ['sessions', s.id, 'currentSceneId'], v: id });
   ops.push(sessionMapOp(s, mapId));
   sync.do(ops.filter(Boolean));
@@ -361,7 +404,7 @@ export function playActions(ctx, hit) {
     case 'scene':
       // Szene der laufenden Session: dorthin springen (wie ein Tipp in der Szenenleiste); sonst in der Vorbereitung
       return sync.state.display?.sessionId === hit.sessionId
-        ? [{ label: tr('Aufrufen'), title: tr('Als aktuelle Szene zeigen'), run: () => (setCurrent(sync, x.id, openMap), showPanel('scene')) }]
+        ? [{ label: tr('Aufrufen'), title: tr('Im Panel „Ablauf“ ansehen – beginnen erst dort'), run: () => (previewScene(sync, x.id), showPanel('scene')) }]
         : [prep(`session/${hit.sessionId}/scene-${x.id}`)];
     case 'session':
       return [
@@ -408,7 +451,8 @@ export function sceneBar(ctx) {
     const list = scenesOf(s);
     const cur = currentScene(st);
     const offer = s ? null : nextPlannedSession(st, ctx.adventure?.());
-    const next = JSON.stringify([s?.id, cur?.id, list.map((x) => [x.id, x.title, x.status, !!x.carriedTo]), offer && [offer.id, offer.name]]);
+    const pv = previewOf(st);
+    const next = JSON.stringify([s?.id, cur?.id, pv?.id, list.map((x) => [x.id, x.title, x.status, !!x.carriedTo]), offer && [offer.id, offer.name]]);
     if (next === sig) return;
     sig = next;
     // Beschriftungen in span.sb-label: am Handy nur Symbole, damit die Szenen in derselben Zeile Platz haben
@@ -425,7 +469,7 @@ export function sceneBar(ctx) {
             list.map((x, i) =>
               h(
                 'button.scenebar-item',
-                { class: [x.id === cur?.id && 'current', (x.status === 'done' || x.carriedTo) && 'done', x.improvised && 'improvised'].filter(Boolean).join(' '), title: x.carriedTo && x.status !== 'done' ? tr('{title} – in die nächste Session weitergeschoben', { title: x.title }) : x.title, onclick: () => (setCurrent(sync, x.id, ctx.openMap), showPanel('scene')) },
+                { class: [x.id === cur?.id && 'current', x.id === pv?.id && 'previewing', (x.status === 'done' || x.carriedTo) && 'done', x.improvised && 'improvised'].filter(Boolean).join(' '), title: x.carriedTo && x.status !== 'done' ? tr('{title} – in die nächste Session weitergeschoben', { title: x.title }) : x.id === cur?.id ? x.title : tr('{title} – ansehen (beginnen im Panel „Ablauf“)', { title: x.title }), onclick: () => (previewScene(sync, x.id), showPanel('scene')) },
                 h('span.n', x.status === 'done' ? '✓' : x.carriedTo ? '→' : String(i + 1)),
                 h('span.name', x.title),
               ),
@@ -448,8 +492,12 @@ export function sceneBar(ctx) {
     });
   };
   render();
+  watchPreview(el, render);
+  barEl = el;
   return { el, render };
 }
+// Szenenleiste der Kartenansicht (mit dem Stegreif-Menü) – ohne sie zeigt das Panel „Ablauf“ die Stegreif-Knöpfe
+let barEl = null;
 
 // --- Panel „Ablauf“ -------------------------------------------------------------------------------------------
 
@@ -465,28 +513,34 @@ export function scenePanel(ctx) {
   const render = () => {
     const st = S();
     const s = session(st);
-    const sc = currentScene(st);
+    const cur = currentScene(st);
+    const pv = previewOf(st);
+    const sc = pv || cur; // gezeigt wird die Vorschau, sonst die aktuelle Szene
     const list = scenesOf(s);
     const d = st.display;
     const offer = s ? null : nextPlannedSession(st, ctx.adventure?.());
+    const hasBar = !!barEl?.isConnected;
+    const ini = st.initiative || {};
+    const fightSig = [combatState(st), ini.sessionId, ini.sceneId, ini.encounterIds];
     if (pickMapNext && sc?.id === pickMapNext) {
       pickMapFor = sc.id;
       pickMapNext = null;
     }
     const mapSig = sc ? Object.values(st.maps).map((m) => [m.id, m.name, m.adventureIds]) : null;
-    const next = JSON.stringify([s?.id, sc, list.map((x) => [x.id, x.status]), d.player, d.table.mapId, d.table.blackout, offer && [offer.id, offer.name], mapSig, s?.mapIds, pickMapFor, shownFloor(st.maps[sc?.mapId])]);
+    const next = JSON.stringify([s?.id, sc, cur?.id, !!pv, cur && wasPlayed(st, s.id, cur), list.map((x) => [x.id, x.status]), d.player, d.table.mapId, d.table.blackout, offer && [offer.id, offer.name], mapSig, s?.mapIds, pickMapFor, shownFloor(st.maps[sc?.mapId]), hasBar, fightSig]);
     if (next === sig) return refreshNotes?.();
     sig = next;
     refreshNotes = null;
     // Ohne aktive Session: ein Satz und der Knopf, die nächste geplante zu starten (bzw. eine zu planen)
     if (!s) return fill(el, h('div.row.scene-start-offer', { style: { gap: '8px', flexWrap: 'wrap' } }, startOffer(ctx)));
-    if (!sc) return fill(el, h('p.muted', tr('Diese Session hat noch keine Szenen.')), h('button', { onclick: () => go(`session/${s.id}`) }, icon('calendar'), tr(' Ablauf planen')), h('div.row', { style: { flexWrap: 'wrap', gap: '6px', marginTop: '10px' } }, improviseActions(ctx).map(([ic, label, title, fn]) => h('button.small', { title, onclick: fn }, ic, label))));
+    if (!sc) return fill(el, h('p.muted', tr('Diese Session hat noch keine Szenen.')), h('button', { onclick: () => go(`session/${s.id}`) }, icon('calendar'), tr(' Ablauf planen')), hasBar ? h('p.small.muted', tr('Aus dem Stegreif: Menü „Stegreif“ in der Leiste über der Karte.')) : h('div.row', { style: { flexWrap: 'wrap', gap: '6px', marginTop: '10px' } }, improviseActions(ctx).map(([ic, label, title, fn]) => h('button.small', { title, onclick: fn }, ic, label))));
     const i = list.indexOf(sc);
     const P = (...k) => ['sessions', s.id, 'scenes', sc.id, ...k];
     const map = st.maps[sc.mapId];
     const encList = sceneEncounters(st, sc);
     const multiFloor = hasFloors(map);
     const onTable = map && d.table.mapId === map.id && !d.table.blackout;
+    const played = !pv && wasPlayed(st, s.id, sc);
     const textLive = d.player.mode === 'text' && d.player.sceneId === sc.id;
 
     // Karte der Szene wählen – im Spiel nur bei Stegreif-Szenen (alle Karten: der Session, des Abenteuers, darunter
@@ -566,17 +620,25 @@ export function scenePanel(ctx) {
     // Das erste Handout der Szene kommt dabei gleich aufs Spieler-Display (auch bei Szenen ohne Karte).
     // Mit Einrichtung (scene.setup) gilt deren Vorgabe für Stockwerk, Licht, Tischausschnitt und Spieler-Display.
     const firstHandout = (sc.assetIds || []).map((id) => st.assets[id]).find(Boolean);
-    const begin = async () => {
-      if (!(await activateScene(sync, s.id, sc.id, { openMap }))) return;
-      if (!map) return;
-      if (!map.assetId) {
-        const ok = await confirm2(tr('Die Karte „{name}“ hat noch kein Kartenbild – auf dem Spieltisch bliebe es schwarz. Im Kartenbauer öffnen und übernehmen?', { name: map.name }), { ok: tr('Im Kartenbauer öffnen'), cancel: tr('Abbrechen') });
-        if (!ok) return;
-        if (!map.built) return go(`maps/${map.id}`);
-        const { setBuilderReturn } = await import('./mb-templates.js');
-        setBuilderReturn(map.id, { route: 'play', label: tr('Zurück zum Spiel') });
-        return go(`builder/${map.id}`);
+    // Liefert true, wenn die Szene jetzt läuft
+    const begin = () => beginScene(ctx, s.id, sc.id);
+    // Begegnung starten: eine Szene in der Vorschau bzw. mit anderer Karte auf dem Tisch erst beginnen; ohne Karte
+    // (Szene und Begegnung) nachfragen, wohin die Gegner sollen – nie still auf die Karte einer vorigen Szene
+    // Eine nie begonnene Szene wird dabei begonnen (Einrichtung, zählt als gespielt, Flucht/EP)
+    const fight = async (enc, opts = {}) => {
+      const st0 = S();
+      if (fightNeedsBegin({ preview: !!pv, played: wasPlayed(st0, s.id, st0.sessions[s.id]?.scenes?.[sc.id]), sceneMap: map, tableMapId: st0.display.table.mapId, onlyCombat: opts.onlyCombat })) {
+        if ((await begin()) !== true) return; // abgebrochen oder in den Kartenbauer gewechselt
       }
+      const now = S();
+      const sc2 = now.sessions[s.id]?.scenes?.[sc.id] || sc;
+      if (fightMapChoice(now, sc2, enc, opts) === 'ask') {
+        const pick = await askEncounterMap(now, now.sessions[s.id], now.maps[sc2.mapId] || null);
+        if (pick === null) return;
+        opts = pick ? { mapId: pick } : { onlyCombat: true };
+      }
+      startSceneEncounter(sync, s.id, sc2, enc, opts);
+      if (opts.mapId) openMap?.(opts.mapId); // die gewählte Karte liegt jetzt auf dem Tisch – auch hier zeigen
     };
     const notes = h('textarea', { rows: 3, placeholder: tr('Was ist passiert? Stichworte für die Nachbereitung …') });
     refreshNotes = bindInput(notes, () => S().sessions[s.id]?.scenes?.[sc.id]?.playNotes, (v) => sync.set(P('playNotes'), v), { debounceMs: 400 });
@@ -589,10 +651,17 @@ export function scenePanel(ctx) {
       el,
       h(
         'div.row',
-        h('button.small', { title: tr('Vorherige Szene'), disabled: i <= 0, onclick: () => setCurrent(sync, list[i - 1].id, openMap) }, icon('chevronLeft')),
+        h('button.small', { title: tr('Vorherige Szene ansehen'), disabled: i <= 0, onclick: () => previewScene(sync, list[i - 1].id) }, icon('chevronLeft')),
         h('h3.grow', { style: { margin: 0 } }, h('span.muted', `${i + 1}. `), sc.title, sc.improvised ? h('span.chip', { style: { marginLeft: '6px' } }, tr('Stegreif')) : null),
-        h('button.small', { title: tr('Nächste Szene'), disabled: i >= list.length - 1, onclick: () => setCurrent(sync, list[i + 1].id, openMap) }, icon('chevronRight')),
+        h('button.small', { title: tr('Nächste Szene ansehen'), disabled: i >= list.length - 1, onclick: () => previewScene(sync, list[i + 1].id) }, icon('chevronRight')),
       ),
+      pv
+        ? h(
+            'div.notice.scene-preview-band',
+            h('div.grow', h('b', icon('eye'), tr(' Vorschau')), ' – ', cur && wasPlayed(st, s.id, cur) ? tr('auf dem Tisch läuft „{title}“.', { title: cur.title }) : tr('noch keine Szene begonnen.')),
+            h('div.row', { style: { gap: '6px', flexWrap: 'wrap' } }, h('button.small.primary', { onclick: begin }, icon('play'), tr(' Szene beginnen')), cur ? h('button.small', { onclick: () => previewScene(sync, null) }, tr('Zur laufenden Szene')) : null),
+          )
+        : null,
       // Schon in eine spätere Session weitergeschoben: dort geht es weiter (Notizen hier gehören zum damaligen Abend)
       sc.carriedTo && st.sessions[sc.carriedTo]
         ? h(
@@ -611,12 +680,13 @@ export function scenePanel(ctx) {
       h(
         'div.row',
         { style: { flexWrap: 'wrap', gap: '6px', margin: '8px 0' } },
-        map ? h('button', { class: onTable ? 'active' : 'primary', title: firstHandout ? tr('Karte der Szene öffnen, auf den Tisch legen und das erste Handout den Spielern zeigen') : tr('Karte der Szene öffnen und auf den Tisch legen'), onclick: begin }, icon('play'), onTable ? tr(' Läuft auf dem Tisch') : tr(' Szene beginnen')) : null,
-        !map && firstHandout ? h('button.primary', { title: tr('Das erste Handout der Szene den Spielern zeigen'), onclick: begin }, icon('play'), tr(' Szene beginnen')) : null,
+        // Läuft die Szene (Karte auf dem Tisch), steht dort nur ein Status – kein Knopf
+        pv ? null : map && onTable && played ? h('span.chip.scene-live', { title: tr('Die Karte dieser Szene liegt auf dem Spieltisch') }, icon('play'), tr(' Läuft auf dem Tisch')) : null,
+        pv || (map && onTable && played) || (!map && played) ? null : h('button.primary', { title: map ? (firstHandout ? tr('Karte der Szene öffnen, auf den Tisch legen und das erste Handout den Spielern zeigen') : tr('Karte der Szene öffnen und auf den Tisch legen')) : firstHandout ? tr('Das erste Handout der Szene den Spielern zeigen') : tr('Szene beginnen – Licht und Einrichtung der Szene gelten ab jetzt'), onclick: begin }, icon('play'), tr(' Szene beginnen')),
         map ? h('button.small', { onclick: () => openMap(map.id) }, icon('map'), ` ${map.name}`) : null,
         map && sc.improvised ? h('button.small.icon-only', { class: pickMapFor === sc.id ? 'active' : '', title: tr('Karte der Szene ändern'), onclick: () => ((pickMapFor = pickMapFor === sc.id ? null : sc.id), render()) }, icon('edit')) : null,
       ),
-      !map || pickMapFor === sc.id ? sceneMapSelect(st, s, sc) : null,
+      !pv && (!map || pickMapFor === sc.id) ? sceneMapSelect(st, s, sc) : null,
       sc.readAloud
         ? h(
             'div.scene-readaloud',
@@ -639,12 +709,15 @@ export function scenePanel(ctx) {
             fled ? h('span.chip', { title: tr('Die Gruppe ist aus diesem Kampf geflohen.') }, tr('Flucht')) : null,
             difficultyChip(st, enc),
           ),
-          h(
-            'div.row',
-            { style: { gap: '6px', marginTop: '6px' } },
-            h('button', { class: here ? 'primary' : '', title: tr('Gegner verdeckt auf die Tischkarte setzen und mit der Gruppe in den Kampf'), onclick: async () => { if (map && d.table.mapId !== map.id) await begin(); startSceneEncounter(sync, s.id, S().sessions[s.id]?.scenes?.[sc.id] || sc, enc); } }, icon('swords'), tr(' Verdeckt setzen & Kampf')),
-            h('button.small', { onclick: () => startSceneEncounter(sync, s.id, sc, enc, { onlyCombat: true }) }, tr('Nur Kampf')),
-          ),
+          // Läuft der Kampf dieser Begegnung schon: nur noch „Zum Kampf“ (kein zweites Setzen)
+          fightSig[0] === 'running' && ini.sessionId === s.id && ini.sceneId === sc.id && (ini.encounterIds || []).includes(id)
+            ? h('div.row', { style: { gap: '6px', marginTop: '6px' } }, h('button.primary', { onclick: () => ctx.showPanel?.('init') }, icon('swords'), tr(' Zum Kampf')))
+            : h(
+                'div.row',
+                { style: { gap: '6px', marginTop: '6px' } },
+                h('button', { class: here ? 'primary' : '', title: tr('Gegner verdeckt auf die Tischkarte setzen und mit der Gruppe in den Kampf'), onclick: () => fight(enc) }, icon('swords'), tr(' Verdeckt setzen & Kampf')),
+                h('button.small', { onclick: () => fight(enc, { onlyCombat: true }) }, tr('Nur Kampf')),
+              ),
         );
       }),
       sc.assetIds?.length
@@ -655,19 +728,49 @@ export function scenePanel(ctx) {
         : null,
       sc.creatureIds?.length ? h('div', h('div.section-title', icon('user'), tr(' Kreaturen')), chips(sc.creatureIds, 'creatures', (c) => c.name, (c) => showCreature(c.id))) : null,
       sc.loreIds?.length ? h('div', h('div.section-title', icon('book'), tr(' Lore')), chips(sc.loreIds, 'lore', (l) => l.title, (l) => sync.merge(['display', 'player'], { mode: 'lore', loreId: l.id }))) : null,
-      h('div.scene-new-row', newPick),
+      pv ? null : h('div.scene-new-row', newPick),
       h('div.section-title', icon('note'), tr(' Was ist passiert?')),
       notes,
       h(
         'div.row',
         { style: { marginTop: '10px', gap: '6px', flexWrap: 'wrap' } },
-        h('button', { class: sc.status === 'done' ? 'active' : '', onclick: () => sync.set(P('status'), sc.status === 'done' ? 'open' : 'done') }, icon('check'), sc.status === 'done' ? tr(' Erledigt') : tr(' Als erledigt')),
-        i < list.length - 1 ? h('button.primary', { onclick: async () => (await activateScene(sync, s.id, list[i + 1].id, { openMap })) && sync.set(P('status'), 'done') }, tr('Erledigt & weiter '), icon('chevronRight')) : null,
+        h('button', { class: sc.status === 'done' ? 'active' : '', onclick: () => sync.do(sceneStatusOps(s.id, S().sessions[s.id]?.scenes?.[sc.id] || sc, sc.status !== 'done')) }, icon('check'), sc.status === 'done' ? tr(' Erledigt') : tr(' Als erledigt')),
+        // Beginnt die nächste Szene gleich (mit Karte auf dem Tisch); diese gilt dann als erledigt
+        !pv && i < list.length - 1 ? h('button.primary', { title: tr('Diese Szene als erledigt markieren und „{title}“ beginnen', { title: list[i + 1].title }), onclick: async () => (await beginScene(ctx, s.id, list[i + 1].id)) && sync.set(P('status'), 'done') }, tr('Erledigt & weiter '), icon('chevronRight')) : null,
       ),
-      h('div.section-title', icon('sparkles'), tr(' Stegreif')),
-      h('div.row', { style: { flexWrap: 'wrap', gap: '6px' } }, improviseActions(ctx).map(([ic, label, title, fn]) => h('button.small', { title, onclick: fn }, ic, label))),
+      // Stegreif steht in der Leiste über der Karte; nur ohne Leiste (Layouts ohne Karte) hier
+      hasBar ? null : h('div.section-title', icon('sparkles'), tr(' Stegreif')),
+      hasBar ? null : h('div.row', { style: { flexWrap: 'wrap', gap: '6px' } }, improviseActions(ctx).map(([ic, label, title, fn]) => h('button.small', { title, onclick: fn }, ic, label))),
     );
   };
   render();
-  return { el, refresh: (changed) => ['sessions', 'display', 'maps', 'assets', 'lore', 'creatures', 'encounters', 'party', '*'].some((k) => changed.has(k)) && render() };
+  watchPreview(el, render);
+  // Die Szenenleiste hängt erst nach dem ersten Zeichnen im Dokument – dann einmal neu (Stegreif-Block ja/nein)
+  requestAnimationFrame(() => ((sig = ''), render()));
+  return { el, refresh: (changed) => ['sessions', 'display', 'maps', 'assets', 'lore', 'creatures', 'encounters', 'party', 'initiative', '*'].some((k) => changed.has(k)) && render() };
+}
+
+/**
+ * Szene beginnen: aktivieren (mit Flucht-Rückfrage, vorher begonnene Szenen gelten als gespielt), Karte öffnen und auf
+ * den Tisch. Eine Karte ohne Kartenbild (im Kartenbauer nicht übernommen) käme schwarz auf den Tisch – dann den
+ * Kartenbauer anbieten. Liefert true (läuft), 'left' (läuft, Kartenbauer bzw. Karte geöffnet) oder false.
+ */
+async function beginScene(ctx, sessionId, sceneId) {
+  const { sync, openMap, go } = ctx;
+  if (!(await activateScene(sync, sessionId, sceneId, { openMap }))) return false;
+  previewScene(sync, null);
+  const map = sync.state.maps[sync.state.sessions[sessionId]?.scenes?.[sceneId]?.mapId];
+  if (map && !map.assetId) {
+    const ok = await confirm2(tr('Die Karte „{name}“ hat noch kein Kartenbild – auf dem Spieltisch bliebe es schwarz. Im Kartenbauer öffnen und übernehmen?', { name: map.name }), { ok: tr('Im Kartenbauer öffnen'), cancel: tr('Abbrechen') });
+    if (ok) {
+      if (!map.built) go(`maps/${map.id}`);
+      else {
+        const { setBuilderReturn } = await import('./mb-templates.js');
+        setBuilderReturn(map.id, { route: 'play', label: tr('Zurück zum Spiel') });
+        go(`builder/${map.id}`);
+      }
+      return 'left'; // läuft, aber das Spiel ist verlassen
+    }
+  }
+  return true;
 }

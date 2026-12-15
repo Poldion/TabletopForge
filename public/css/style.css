@@ -1037,6 +1037,13 @@ img.basalt-thumb {
 .overview-steps .step.done {
   opacity: 0.55;
 }
+/* „Los“-Knöpfe rechtsbündig und gleich breit */
+.overview-steps .step > button {
+  flex-shrink: 0;
+  min-width: 72px;
+  margin-left: auto;
+  justify-content: center;
+}
 .step-n {
   width: 30px;
   height: 30px;
@@ -1195,7 +1202,7 @@ img.basalt-thumb {
   border: none;
   background: transparent;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .scene-body {
     grid-template-columns: 1fr;
   }
@@ -1530,7 +1537,7 @@ input[type='radio']:disabled {
   margin-top: 6px;
   white-space: nowrap;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .notice .notice-action {
     min-height: var(--touch);
   }
@@ -2040,7 +2047,7 @@ body.settings-open {
 .cm-settings-line {
   gap: 6px;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .settings-shell,
   .settings-shell.mode-page {
     grid-template-columns: minmax(0, 1fr);
@@ -2405,7 +2412,7 @@ button.info-tip .icon {
   flex: none;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .tf-topbar {
     gap: 4px;
     padding: 4px 8px;
@@ -2546,7 +2553,7 @@ dialog.session-settings {
   white-space: pre-line;
 }
 /* Handy: Verbindungspunkt sitzt (solange alles läuft) als kleiner Punkt am Zahnrad – bei Störung steht er mit Text da */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .topbar-right {
     position: relative;
   }
@@ -2724,7 +2731,7 @@ body.settings-page [data-sub] {
     margin: 0;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   /* Tippflächen mind. 40 px in Einstellungen, Menüs/Blättern und im Material der Session */
   .settings-shell button.small,
   .settings-shell .btn.small,
@@ -3372,7 +3379,7 @@ label.end-opt.disabled {
 .scene-new-row select {
   width: 100%;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .new-dialog button.small,
   .end-dialog button.small {
     min-height: var(--touch);
@@ -3579,7 +3586,7 @@ button.search-main:hover {
 .search-empty {
   margin: 8px 2px;
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   /* Spielleitung am Handy: kein Platz in der Kopfzeile – „Suchen …“ steht im Zahnrad-Menü */
   .topbar-search.narrow-hide {
     display: none;
@@ -3633,7 +3640,7 @@ button.search-main:hover {
   border-color: var(--accent);
 }
 /* Handy: das Schloss ersetzt das Bildschirm-Symbol – der Chip wird nicht breiter, der Pfad-Knopf behält seinen Platz */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .topbar .displays-chip.held > .icon {
     display: none;
   }
@@ -3730,7 +3737,7 @@ dialog.mb-settle-dialog {
   }
 }
 /* Generator „Karte erzeugen“: Auswahl-Chips am Handy und Tablet mit voller Tippfläche */
-@media (max-width: 800px) {
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
   .mb-settle-dialog .mb-choice > button.small {
     min-height: var(--touch);
   }

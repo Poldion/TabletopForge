@@ -147,7 +147,7 @@ export async function generateMapToTable(ctx, addScene) {
  * Dialog „Zufallsbegegnung würfeln“. onCreated(encId, { fight }) nach dem Übernehmen – fight: gleich verdeckt setzen
  * und in den Kampf. advId: Abenteuer der Session (Begegnung und Gegner gehören danach dazu).
  */
-export function openDiceEncounter(sync, { advId = null, onCreated } = {}) {
+export function openDiceEncounter(sync, { advId = null, onCreated, offerFight = true } = {}) {
   const S = () => sync.state;
   const prefs = load(DICE_KEY);
   const tableMap = S().maps?.[S().display?.table?.mapId];
@@ -205,8 +205,8 @@ export function openDiceEncounter(sync, { advId = null, onCreated } = {}) {
       foot,
       h('button', { type: 'button', onclick: () => dlg.close() }, tr('Abbrechen')),
       h('button', { type: 'button', onclick: roll }, icon('d20'), tr(' Neu würfeln')),
-      can ? h('button', { type: 'button', onclick: () => accept(false) }, icon('check'), tr(' In die Szene')) : null,
-      can ? h('button.primary', { type: 'button', title: tr('Gegner verdeckt auf die Tischkarte setzen und mit der Gruppe in den Kampf'), onclick: () => accept(true) }, icon('swords'), tr(' Verdeckt setzen & Kampf')) : null,
+      can ? h(offerFight ? 'button' : 'button.primary', { type: 'button', onclick: () => accept(false) }, icon('check'), tr(' In die Szene')) : null,
+      can && offerFight ? h('button.primary', { type: 'button', title: tr('Gegner verdeckt auf die Tischkarte setzen und mit der Gruppe in den Kampf'), onclick: () => accept(true) }, icon('swords'), tr(' Verdeckt setzen & Kampf')) : null,
     );
   };
 
