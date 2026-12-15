@@ -8,6 +8,7 @@ import { CONDITIONS, DAMAGE_TYPES, ABILITY_NAMES, conditionRules, parseActions, 
 import { tr } from './i18n.js';
 import { t } from './i18n.js';
 import { openSettings } from './settings-center.js';
+import { absentTokenIds } from '../../shared/sessions.js';
 
 const KIND_LABEL = { pc: tr('Spieler'), npc: tr('NSC'), enemy: tr('Gegner') };
 const DURATIONS = [
@@ -507,10 +508,11 @@ export function createCombatPanel({ sync, showCreature, currentMapId }) {
     const map = S().maps[currentMapId?.()];
     if (!map) return toast(tr('Keine Karte geöffnet'));
     const existing = new Set(C.entries(S()).map((e) => e.tokenId));
+    const away = absentTokenIds(S(), map); // Figuren fehlender Spieler bleiben draußen
     let n = 0;
     act((tx) => {
       for (const t of Object.values(map.tokens || {})) {
-        if (existing.has(t.id) || t.dead) continue;
+        if (existing.has(t.id) || t.dead || away.has(t.id)) continue;
         n++;
         C.addCombatant(tx, { name: t.name, kind: t.kind || 'enemy', tokenId: t.id, creatureId: t.creatureId || null, hp: t.hp, maxHp: t.maxHp });
       }

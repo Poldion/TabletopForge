@@ -4,7 +4,8 @@
 import { h, fill, api, toast, uid, markdown, sortBy, bindInput, rawHtml } from './util.js';
 import { icon } from './icons.js';
 import { tr, lang, LANGUAGES, locale } from './i18n.js';
-import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, isUnplayedOpen, wasPlayed, playedDoneOps } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, isUnplayedOpen, wasPlayed, playedDoneOps, presentMembers, absentMembers, xpShare } from '../../shared/sessions.js';
+import { attendanceButton } from './attendance-ui.js';
 import { evaluateEncounter } from './encounter-view.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { basalt, basaltCampaign, basaltVault } from './basalt.js';
@@ -15,10 +16,12 @@ async function writeRecap(st, s) {
   const scenes = scenesOf(s)
     .filter((x) => x.status === 'done' || x.playNotes)
     .map((x, i) => `${i + 1}. ${x.title}${x.improvised ? ' (improvised)' : ''}${x.status !== 'done' ? ' (not finished)' : ''}\n   Plan: ${(x.notes || '').slice(0, 400)}\n   What happened: ${x.playNotes || '-'}`);
-  const party = (st.party?.members || []).map((m) => `${m.name} (${[m.race, m.class].filter(Boolean).join(' ')})`);
+  const party = presentMembers(st, s.id).map((m) => `${m.name} (${[m.race, m.class].filter(Boolean).join(' ')})`);
+  const away = absentMembers(st, s.id).map((m) => m.name).filter(Boolean);
   const content = [
     `Campaign "${st.name}", adventure "${st.adventures[s.adventureId]?.name || ''}", session "${s.name}".`,
     party.length ? `Characters: ${party.join(', ')}.` : '',
+    away.length ? `Absent this session (do not describe them as acting): ${away.join(', ')}.` : '',
     'Scenes:',
     scenes.join('\n') || '-',
     s.liveNotes ? `Notes taken during play:\n${s.liveNotes}` : '',
@@ -47,8 +50,9 @@ export function createWrapupView({ sync, cid, go }) {
 
       // Erfahrungspunkte: Begegnungen der gespielten Szenen – ohne die, vor denen die Gruppe geflohen ist
       const encs = scenes.filter((x) => x.status === 'done' || (isOpenScene(x) && wasPlayed(st, sid, x))).flatMap((x) => sceneEncounterIds(x).filter((id) => !(x.fledEncounterIds || []).includes(id)).map((id) => st.encounters?.[id]).filter(Boolean));
-      const xp = encs.reduce((n, e) => n + evaluateEncounter(st, e).xp, 0);
-      const party = st.party?.members || [];
+      const xp = encs.reduce((n, e) => n + evaluateEncounter(st, e, sid).xp, 0);
+      // Anteil = EP ÷ Anwesende – und den bekommen alle, auch wer gefehlt hat (die Gruppe bleibt auf einer Stufe)
+      const share = xpShare(st, sid, xp);
 
       const recap = h('textarea', { rows: 8, placeholder: tr('„Was bisher geschah“ – für den Einstieg in die nächste Session …') });
       refreshers.push(bindInput(recap, () => S().sessions[sid]?.recap, (v) => sync.set(P('recap'), v), { debounceMs: 300 }));
@@ -131,9 +135,16 @@ export function createWrapupView({ sync, cid, go }) {
         h('div.section-title', tr('Notizen aus dem Spiel')),
         live,
 
-        h('h2', icon('swords'), tr(' Erfahrungspunkte')),
+        h('div.row', { style: { alignItems: 'center', gap: '8px' } }, h('h2.grow', icon('swords'), tr(' Erfahrungspunkte')), attendanceButton(sync, sid)),
         encs.length
-          ? h('p', tr('{xp} EP aus {n} Begegnungen – {per} EP je Charakter ({players} Charaktere).', { xp, n: encs.length, per: party.length ? Math.floor(xp / party.length) : xp, players: party.length || '?' }), ' ', h('a', { href: '#party' }, tr('Gruppe & Stufen')))
+          ? h(
+              'p',
+              share.absent && share.present
+                ? tr('{xp} EP aus {n} Begegnungen ÷ {present} Anwesende = {per} EP je Spieler – auch für die {absent} fehlenden, damit die Gruppe auf einer Stufe bleibt.', { xp, n: encs.length, per: share.each, present: share.present, absent: share.absent })
+                : tr('{xp} EP aus {n} Begegnungen – {per} EP je Charakter ({players} Charaktere).', { xp, n: encs.length, per: share.present ? share.each : xp, players: share.all || '?' }),
+              ' ',
+              h('a', { href: '#party' }, tr('Gruppe & Stufen')),
+            )
           : h('p.small.muted', tr('Keine Begegnungen in erledigten Szenen – Meilenstein-Aufstiege trägst du direkt bei der Gruppe ein.'), ' ', h('a', { href: '#party' }, tr('Gruppe & Stufen'))),
 
         h('h2', icon('book'), tr(' Was bisher geschah')),

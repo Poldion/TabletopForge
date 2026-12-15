@@ -13,6 +13,7 @@ import { newCreature } from './statblock.js';
 import { evaluate, parseCr } from './encounter.js';
 import { groupedOptions } from './scope-ui.js';
 import { inAdventure, membershipOp } from '../../shared/scope.js';
+import { presentMembers } from '../../shared/sessions.js';
 
 /** Wert der Option „+ Neu …“ in einer Auswahlliste. */
 export const NEW = '__new';
@@ -31,7 +32,7 @@ export const newOption = (kind) => h('option.opt-new', { value: NEW }, NEW_LABEL
 
 /**
  * Dialog „+ Neu …“ öffnen. kind: 'map' | 'creature' | 'encounter' | 'handout' | 'lore'.
- * ctx: { sync, cid, advId (Abenteuer der Session), onCreated(ids) – ordnet das Neue der Szene zu, go(route),
+ * ctx: { sync, cid, advId (Abenteuer der Session), sid (Session – zählt deren Anwesenheit), onCreated(ids) – ordnet das Neue der Szene zu, go(route),
  * back: { route, label } – Rückweg aus dem Kartenbauer }
  */
 export function openNew(kind, ctx) {
@@ -276,7 +277,7 @@ function newEncounterDialog(ctx) {
   });
   const list = h('div.new-foes');
   const diff = h('div.new-diff');
-  const levels = () => (S().party?.members || []).map((m) => m.level || 1);
+  const levels = () => presentMembers(S(), ctx.sid).map((m) => m.level || 1); // wer in der Session dabei ist
   const render = () => {
     const st = S();
     fill(

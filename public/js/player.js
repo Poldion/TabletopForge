@@ -99,7 +99,7 @@ function preload() {
 
 sync.on((changed) => {
   if (touches(changed, 'display', 'assets', 'lore', 'name')) update();
-  if (touches(changed, 'maps', 'initiative')) renderer.requestRender();
+  if (touches(changed, 'maps', 'initiative', 'sessions', 'party')) renderer.requestRender(); // sessions/party: Abwesende
   if (touches(changed, 'display', 'sessions', 'maps')) preload();
 });
 sync.onFx((fx) => {

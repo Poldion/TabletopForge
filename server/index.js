@@ -161,15 +161,23 @@ const DEVICE_META = ['id', 'createdAt', 'updatedAt', 'scopeVersion'];
 // Leere Platzhalter für den Rest – Anzeigecode, der darüber läuft, findet dieselbe Form wie sonst
 const DEVICE_BLANK = () => ({ description: '', adventures: {}, creatures: {}, encounters: {}, party: { members: [] }, notepad: '', notepadSketch: {} });
 
-/** Gezeigte Session und gezeigter Lore-Eintrag, auf die gelesenen Felder gekürzt. */
+/**
+ * Gezeigte Session und gezeigter Lore-Eintrag, auf die gelesenen Felder gekürzt. Dazu die Spieler, die in der Session
+ * fehlen – nur ID, Name und Token-Bild, damit die Anzeigen deren Figuren ausblenden können (absentTokenIds).
+ */
 function deviceShown(st) {
   const sid = st.display?.sessionId;
   const s = sid != null ? st.sessions?.[sid] : null;
   const lid = st.display?.player?.loreId;
   const l = lid != null ? st.lore?.[lid] : null;
+  const ok = s && typeof s === 'object';
+  const gone = new Set(ok && Array.isArray(s.absentIds) ? s.absentIds.filter((id) => typeof id === 'string') : []);
+  const members = Array.isArray(st.party?.members) ? st.party.members : [];
+  const away = gone.size ? members.filter((m) => m && typeof m === 'object' && gone.has(m.id)).map((m) => ({ id: m.id, name: typeof m.name === 'string' ? m.name : '', tokenAssetId: m.tokenAssetId ?? null })) : [];
   return {
-    sessions: s && typeof s === 'object' ? { [sid]: { id: s.id, mapIds: s.mapIds || [], assetIds: s.assetIds || [], currentSceneId: s.currentSceneId ?? null } } : {},
+    sessions: ok ? { [sid]: { id: s.id, mapIds: s.mapIds || [], assetIds: s.assetIds || [], currentSceneId: s.currentSceneId ?? null, ...(away.length ? { absentIds: away.map((m) => m.id) } : {}) } } : {},
     lore: l && typeof l === 'object' ? { [lid]: { id: l.id, title: l.title, content: l.content } } : {},
+    party: { members: away },
   };
 }
 
@@ -181,18 +189,18 @@ function deviceState(st) {
   return Object.assign(out, deviceShown(st));
 }
 
-const deviceShownSent = new Map(); // Kampagne → { sessions, lore } (JSON) – was die Geräte zuletzt bekommen haben
+const deviceShownSent = new Map(); // Kampagne → { sessions, lore, party } (JSON) – was die Geräte zuletzt bekommen haben
 
 /** Ops für Geräte: erlaubte Bereiche unverändert; ändert sich der gezeigte Lore-/Session-Eintrag, kommt er neu. */
 function opsForDevices(id, ops) {
   const out = ops.filter((op) => DEVICE_ROOTS.has(op.p[0]));
-  if (ops.some((op) => op.p[0] === 'display' || op.p[0] === 'sessions' || op.p[0] === 'lore')) {
+  if (ops.some((op) => op.p[0] === 'display' || op.p[0] === 'sessions' || op.p[0] === 'lore' || op.p[0] === 'party')) {
     const st = store.getCampaign(id);
     if (st) {
       const shown = deviceShown(st);
       const sent = deviceShownSent.get(id) || {};
       const now = {};
-      for (const key of ['sessions', 'lore']) {
+      for (const key of ['sessions', 'lore', 'party']) {
         now[key] = JSON.stringify(shown[key]);
         if (now[key] !== sent[key]) out.push({ t: 'set', p: [key], v: shown[key] });
       }
@@ -1407,7 +1415,7 @@ io.on('connection', (socket) => {
       let state = st;
       if (isDevice) {
         state = deviceState(st);
-        deviceShownSent.set(campaignId, { sessions: JSON.stringify(state.sessions), lore: JSON.stringify(state.lore) });
+        deviceShownSent.set(campaignId, { sessions: JSON.stringify(state.sessions), lore: JSON.stringify(state.lore), party: JSON.stringify(state.party) });
       }
       ack({ state, settings: store.getSettings(), version: VERSION });
       emitPresence(campaignId);

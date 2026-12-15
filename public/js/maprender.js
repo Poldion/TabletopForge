@@ -7,7 +7,7 @@ import { spellEffect } from './spellfx.js';
 import { visibilityPolygon } from './visibility.js';
 import { floorMap } from './floors.js';
 import { sceneLitMap } from './scene-setup.js';
-import { activeSceneOverlay } from '../../shared/sessions.js';
+import { activeSceneOverlay, absentTokenIds } from '../../shared/sessions.js';
 import { wallsWithDoors, doorState, drawDoor, drawLabel } from './doors.js';
 import { loadBannerFont, bannerFontReady } from './gen/region-font.js';
 import { isHex, hexGeom, snapHex, traceHexGrid, forHexesIn, hexCorners } from './hexgrid.js';
@@ -115,6 +115,33 @@ export function lightPos(map, light) {
     return { x: t.x, y: t.y };
   }
   return { x: light.x, y: light.y };
+}
+
+const absentViews = new WeakMap();
+/**
+ * Karte ohne die Figuren von Spielern, die in der aktiven Session fehlen (und ohne Licht, das an ihnen hängt) – für
+ * Spieltisch und Spieler-Display. Ohne Abwesende die Karte selbst. Die Sicht liest bei jedem Zugriff frisch.
+ */
+export function withoutAbsent(map, st) {
+  if (!map?.tokens) return map;
+  const gone = absentTokenIds(st, map);
+  if (!gone.size) return map;
+  let e = absentViews.get(map);
+  if (!e) {
+    e = { gone };
+    const pick = (obj, keep) => {
+      if (!obj) return obj;
+      const out = {};
+      for (const id in obj) if (keep(obj[id])) out[id] = obj[id];
+      return out;
+    };
+    e.proxy = new Proxy(map, {
+      get: (t, k) => (k === 'tokens' ? pick(t.tokens, (x) => !e.gone.has(x?.id)) : k === 'lights' ? pick(t.lights, (li) => !(li?.tokenId && e.gone.has(li.tokenId))) : t[k]),
+    });
+    absentViews.set(map, e);
+  }
+  e.gone = gone;
+  return e.proxy;
 }
 
 export class MapRenderer {
@@ -233,7 +260,9 @@ export class MapRenderer {
     const map = floorMap(st?.maps?.[this.mapId] || null);
     // Licht der aktiven Szene (display.sceneSetup) über die Karte legen – Tisch, Spieler-Display und das Spiel der
     // Spielleitung (sceneLight); die Karte selbst bleibt unverändert
-    return this.mode !== 'dm' || this.sceneLight ? sceneLitMap(map, activeSceneOverlay(st)) : map;
+    const shown = this.mode !== 'dm' || this.sceneLight ? sceneLitMap(map, activeSceneOverlay(st)) : map;
+    // Figuren abwesender Spieler: auf Tisch und Spieler-Display weg, bei der Spielleitung nur blass (drawTokens)
+    return this.mode !== 'dm' ? withoutAbsent(shown, st) : shown;
   }
 
   get image() {
@@ -1302,12 +1331,14 @@ export class MapRenderer {
     const showConditions = this.dmLook || !!combat.conditionsPlayers;
     const combatants = {};
     for (const e of Object.values(st.initiative?.entries || {})) if (e.tokenId) combatants[e.tokenId] = e;
+    // Spielleitung: Figuren fehlender Spieler stark abgeblendet (man findet sie wieder, sie spielen aber nicht mit)
+    const away = this.mode === 'dm' ? absentTokenIds(st, map) : null;
     for (const t of tokens) {
       if (t.hidden && !this.dmLook) continue;
       const { x, y, r } = tokenPos(map, t);
       const rr = r * 0.92;
       ctx.save();
-      ctx.globalAlpha = t.hidden ? 0.45 : 1;
+      ctx.globalAlpha = away?.has(t.id) ? 0.22 : t.hidden ? 0.45 : 1;
       ctx.shadowColor = 'rgba(0,0,0,0.6)';
       ctx.shadowBlur = r * 0.25;
       ctx.beginPath();

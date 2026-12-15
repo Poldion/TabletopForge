@@ -9,6 +9,7 @@ import { ai, generateImage } from './ai.js';
 import { newCreature, renderStatblock } from './statblock.js';
 import { crRange } from './encounter.js';
 import { crLabel } from './monster-names-de.js';
+import { presentMembers } from '../../shared/sessions.js';
 
 const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']; // i18n-ignore – Datenwerte (5e-Größen)
 const int = (v, min, max, d) => Math.max(min, Math.min(max, Math.round(Number(v)) || d));
@@ -38,7 +39,8 @@ const MD_FIELDS = new Set(['traits', 'actions', 'bonusActions', 'reactions', 'le
 const isNone = (t) => /^\s*(\*\*)?\s*(keine?[rsn]?|none|n\/a|nichts)\b[^\n]{0,40}$/i.test(String(t || '')) || /^[\s*.\-–]*$/.test(String(t || ''));
 export const paragraphs = (md) => String(md || '').replace(/[ \t]+(\*\*[^*\n]{1,80}?[.:]\*\*)/g, '\n\n$1').trim();
 
-const partyLevels = (st) => (st.party?.members || []).map((m) => Number(m.level) || 1);
+// Stufen der heute anwesenden Gruppe (aktive Session)
+const partyLevels = (st) => presentMembers(st).map((m) => Number(m.level) || 1);
 
 function parseJson(text) {
   const s = String(text).replace(/```(?:json)?/gi, '');

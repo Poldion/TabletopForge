@@ -364,6 +364,7 @@ test('Anzeigegerät bekommt nur, was es zeigt – keine Notizen, Encounter oder 
   assert.deepEqual(state.creatures, {});
   assert.deepEqual(state.lore, { l1: { id: 'l1', title: 'Aushang', content: 'Sichtbar' } });
   assert.deepEqual(state.sessions, { s1: { id: 's1', mapIds: ['m1'], assetIds: ['a1'], currentSceneId: null } });
+  assert.deepEqual(state.party, { members: [] });
   assert.ok(state.display && state.maps && state.assets && state.initiative);
   assert.doesNotMatch(JSON.stringify(state), /GEHEIM|Drache|DM-Notiz|Noch nicht zeigen|nur DM/);
 
@@ -379,6 +380,21 @@ test('Anzeigegerät bekommt nur, was es zeigt – keine Notizen, Encounter oder 
   dmSock.emit('ops', [{ t: 'set', p: ['sessions', 's1', 'currentSceneId'], v: 'c1' }]);
   await sleep(300);
   assert.ok(devSock.got('ops').flat().some((op) => op.p[0] === 'sessions' && op.v?.s1?.currentSceneId === 'c1'));
+  // Spieler fehlt heute: das Gerät erfährt nur IDs, Namen und Token-Bilder der Fehlenden – keine Notizen der Gruppe
+  dmSock.emit('ops', [
+    { t: 'set', p: ['party'], v: { members: [{ id: 'p1', name: 'Arwen', level: 3, notes: 'GEHEIMER Plan', tokenAssetId: 'a1' }, { id: 'p2', name: 'Borin', level: 3, notes: 'Schulden' }] } },
+    { t: 'set', p: ['sessions', 's1', 'absentIds'], v: ['p1'] },
+  ]);
+  await sleep(300);
+  const shown = devSock.got('ops').flat();
+  const lastOf = (root) => shown.filter((op) => op.p.length === 1 && op.p[0] === root).at(-1)?.v;
+  assert.deepEqual(lastOf('party'), { members: [{ id: 'p1', name: 'Arwen', tokenAssetId: 'a1' }] });
+  assert.deepEqual(lastOf('sessions').s1.absentIds, ['p1']);
+  assert.doesNotMatch(JSON.stringify(shown), /GEHEIMER|Schulden|Borin/);
+  dmSock.emit('ops', [{ t: 'del', p: ['sessions', 's1', 'absentIds'] }]);
+  await sleep(300);
+  const after = devSock.got('ops').flat().filter((op) => op.p.length === 1 && op.p[0] === 'party').at(-1)?.v;
+  assert.deepEqual(after, { members: [] });
   // Anwesenheit zählt das Gerät mit
   assert.ok(dmSock.got('presence').some((p) => p.player >= 1));
 });

@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.69.0] – 2026-12-15
+
+### Added
+
+- **Who's playing tonight.** A player can be marked absent for a single session (“Group today 3/4” in the play bar,
+  the session preparation, “Ready?” and the wrap-up) without removing them from the campaign. Absent players don't
+  count for encounter difficulty, rolling, AI suggestions or combat; their tokens are hidden on the table and the
+  player display (faded for the game master). XP: everyone, including absent players, gets the share of a present
+  player so the group stays on the same level. The next session starts with everyone present again.
+
 ## [0.68.0] – 2026-12-15
 
 ### Added

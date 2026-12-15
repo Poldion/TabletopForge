@@ -17,6 +17,7 @@ import { ai } from './ai.js';
 import { openAiCreator } from './creature-ai.js';
 import { t } from './i18n.js';
 import { createRulesView } from './rules.js';
+import { absentTokenIds } from '../../shared/sessions.js';
 
 // [Symbol, Beschriftung]
 export const PANELS = {
@@ -189,6 +190,7 @@ const builders = {
       const d = st.display;
       const onTable = d.table.mapId === map.id;
       const tokens = sortBy(Object.values(map.tokens || {}), (t) => `${t.kind}|${t.name}`);
+      const awayNow = absentTokenIds(st, map); // Figuren von Spielern, die heute fehlen
       const hiddenCount = tokens.filter((t) => t.hidden).length;
 
       // Handouts dieser Karte
@@ -290,7 +292,7 @@ const builders = {
                   h(
                     'div.list-item',
                     h('span', { style: { width: '14px', height: '14px', borderRadius: '50%', background: t.color, display: 'inline-block', flexShrink: 0 } }),
-                    h('span.title', { style: { opacity: t.hidden ? 0.6 : 1, textDecoration: t.dead ? 'line-through' : 'none' } }, t.name),
+                    h('span.title', { style: { opacity: t.hidden || awayNow.has(t.id) ? 0.6 : 1, textDecoration: t.dead ? 'line-through' : 'none' } }, t.name, awayNow.has(t.id) ? h('span.small.muted', tr(' · fehlt heute')) : null),
                     t.maxHp ? h('span.small.muted', `${t.hp ?? t.maxHp}/${t.maxHp}`) : null,
                     h('button.small', { title: t.hidden ? tr('Aufdecken') : tr('Verdecken'), onclick: () => sync.set(P('tokens', t.id, 'hidden'), !t.hidden) }, icon(t.hidden ? 'eyeOff' : 'eye')),
                   ),
@@ -302,10 +304,11 @@ const builders = {
                 style: { marginTop: '6px' },
                 onclick: () => {
                   const existing = new Set(Object.values(S().initiative?.entries || {}).map((e) => e.tokenId));
+                  const away = absentTokenIds(S(), map); // Figuren fehlender Spieler bleiben draußen
                   const tx = Combat.begin(S());
                   let n = 0;
                   for (const t of tokens) {
-                    if (existing.has(t.id) || t.dead) continue;
+                    if (existing.has(t.id) || t.dead || away.has(t.id)) continue;
                     n++;
                     Combat.addCombatant(tx, { name: t.name, kind: t.kind || 'enemy', tokenId: t.id, creatureId: t.creatureId || null, hp: t.hp, maxHp: t.maxHp });
                   }

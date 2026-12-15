@@ -524,7 +524,7 @@ const isSceneId = (id) => /^[a-z0-9]{6,32}$/i.test(id);
 
 /**
  * Für „Als Vorlage duplizieren“ ohne Spielstand: Sessions gelten als ungespielt (Status geplant, ohne Live-Notizen,
- * Skizze, Spielnotizen der Szenen, Recap, Ende), der Kampf ist leer, nichts wird auf Tisch und Spieler-Display gezeigt,
+ * Skizze, Spielnotizen der Szenen, Recap, Ende, Abwesende), der Kampf ist leer, nichts wird auf Tisch und Spieler-Display gezeigt,
  * der Nebel aller Karten ist wieder zu, die Gruppe ist leer. Abenteuer, Sessions mit Szenen, Karten (mit Tokens, Türen,
  * Licht), Kreaturen, Begegnungen, Lore, Handouts, Notizblock und Dateien bleiben. Ändert st und liefert es zurück.
  */
@@ -563,7 +563,7 @@ export function stripPlayState(st) {
   for (const s of Object.values(st.sessions || {})) {
     if (!isObj(s)) continue;
     if (s.status) s.status = 'planned';
-    for (const k of ['endedAt', 'startedAt', 'recap', 'sentToBasalt', 'currentSceneId']) delete s[k];
+    for (const k of ['endedAt', 'startedAt', 'recap', 'sentToBasalt', 'currentSceneId', 'absentIds']) delete s[k];
     if ('liveNotes' in s) s.liveNotes = '';
     if ('sketch' in s) s.sketch = {};
     for (const sc of Object.values(isObj(s.scenes) ? s.scenes : {})) {

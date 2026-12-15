@@ -1011,6 +1011,15 @@ Under **Party** (preparation) you find the player characters of the campaign: na
 AC, passive Perception, portrait (upload, from the handouts or via AI) and background. Level and number count for the
 difficulty of encounters and random encounters, HP and AC for combat.
 
+**Party today (absent players):** If someone misses a game night (ill or similar), don't remove them from the party –
+just mark them absent for this session with the **“Party today 4/5”** button in the scene bar while playing, in the
+header of the session preparation, on “Ready?” and in the wrap-up (one checkbox per player, “Everyone's here” resets).
+Absent players don't count for the difficulty of encounters, random encounters and AI suggestions, aren't added to
+initiative when combat starts, and their token (token with their name or their token image) is hidden on the game
+table and the player display – including any light attached to it; on the game master's map it is shown faded. XP:
+total XP ÷ players present, and **everyone** gets that share, absent players too, so the party stays at the same
+level. The absence belongs to the session (`absentIds`); the next session starts with everyone again.
+
 **BasaltNotes** (optional, under Settings › Services: address, API token with read access, vault): characters can be
 taken over from the BasaltNotes campaign or linked one by one. The background is then shown from the character note
 (links open BasaltNotes, editing happens there), images of the note can be used as a portrait. Each campaign chooses

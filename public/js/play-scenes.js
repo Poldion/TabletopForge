@@ -14,6 +14,7 @@ import { ai } from './ai.js';
 import { activateSceneOps, sceneEncounters, oneAtATime } from './scene-setup.js';
 import { combatOnSwitch, clearCombatOps, fleeOps, combatState, fightNeedsBegin, fightMapChoice } from './scene-combat.js';
 import { floorHooks, hasFloors, shownFloor, floorLabel, upperCount, lowerCount } from './floors.js';
+import { attendanceButton } from './attendance-ui.js';
 
 // Diese Module importieren dm-panels bzw. creatures-view – erst bei Bedarf laden (keine Import-Schleifen)
 const lazy = {
@@ -445,6 +446,7 @@ export function sceneBar(ctx) {
   const { sync, go, showPanel, menuButton } = ctx;
   const el = h('div.scenebar');
   let sig = '';
+  let attend = null; // Knopf „Gruppe heute“
   const render = () => {
     const st = sync.state;
     const s = session(st);
@@ -452,9 +454,11 @@ export function sceneBar(ctx) {
     const cur = currentScene(st);
     const offer = s ? null : nextPlannedSession(st, ctx.adventure?.());
     const pv = previewOf(st);
-    const next = JSON.stringify([s?.id, cur?.id, pv?.id, list.map((x) => [x.id, x.title, x.status, !!x.carriedTo]), offer && [offer.id, offer.name]]);
-    if (next === sig) return;
+    // Gruppe: nur, ob es eine gibt und wer dazugehört – die Zahl „4/5“ zieht der Knopf selbst nach (attend.update)
+    const next = JSON.stringify([s?.id, cur?.id, pv?.id, list.map((x) => [x.id, x.title, x.status, !!x.carriedTo]), offer && [offer.id, offer.name], (st.party?.members || []).map((m) => m?.id)]);
+    if (next === sig) return attend?.update();
     sig = next;
+    attend = s ? attendanceButton(sync, s.id) : null;
     // Beschriftungen in span.sb-label: am Handy nur Symbole, damit die Szenen in derselben Zeile Platz haben
     // Ein Eintrag schließt das Menü (der Klick-Hörer am document schließt offene Menüs) – sonst bliebe es nach dem Dialog
     // über der Karte stehen, am Handy besonders störend
@@ -463,6 +467,7 @@ export function sceneBar(ctx) {
     fill(
       el,
       h('span.strip-label', icon('calendar'), ` ${s.name}`),
+      attend,
       list.length
         ? h(
             'div.scenebar-list',

@@ -9,7 +9,8 @@ import { scope, groupedOptions, adoptOp } from './scope-ui.js';
 import { ai, aiTextButton, mergeText } from './ai.js';
 import { evaluateEncounter, difficultyChip } from './encounter-view.js';
 import { gridReady } from './maprender.js';
-import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, sceneEncountersOps, sceneCounts, sceneStatusOps } from '../../shared/sessions.js';
+import { scenesOf, carryOverOps, isOpenScene, sceneEncounterIds, sceneEncountersOps, sceneCounts, sceneStatusOps, presentMembers } from '../../shared/sessions.js';
+import { attendanceButton } from './attendance-ui.js';
 import { hasFloors, floorList, floorLabel, upperCount, lowerCount } from './floors.js';
 import { encounterFloor } from './scene-setup.js';
 import { NEW, newOption, openNew } from './scene-new.js';
@@ -52,7 +53,7 @@ async function suggestScenes(st, s, wish) {
   const prev = sortBy(Object.values(st.sessions).filter((x) => x.adventureId === s.adventureId && (x.order ?? 0) < (s.order ?? 0)), (x) => x.order)
     .flatMap((x) => scenesOf(x).map((c) => `${x.name}: ${c.title}`))
     .slice(-12);
-  const party = (st.party?.members || []).map((m) => `${m.name || '?'} (${[m.race, m.class, `level ${m.level || 1}`].filter(Boolean).join(' ')})`);
+  const party = presentMembers(st, s.id).map((m) => `${m.name || '?'} (${[m.race, m.class, `level ${m.level || 1}`].filter(Boolean).join(' ')})`);
   const language = LANGUAGES[lang] || 'German';
   const content = [
     `Campaign "${st.name}"${st.description ? `: ${st.description}` : ''}.`,
@@ -115,7 +116,7 @@ export function createScenesView({ sync, cid, go, play }) {
     // „+ Neu …“: Dialog öffnen; was entsteht, gehört gleich zum Abenteuer der Session, assign ordnet es der Szene zu.
     // „Im Kartenbauer bauen“ führt danach hierher zurück.
     const createNew = (kind, assign) =>
-      openNew(kind, { sync, cid, go, advId: advOf(), back: { route: `session/${sid}`, label: tr('Zurück zur Session') }, onCreated: assign });
+      openNew(kind, { sync, cid, go, sid, advId: advOf(), back: { route: `session/${sid}`, label: tr('Zurück zur Session') }, onCreated: assign });
 
     const sceneCard = (sc, i, list) => {
       const st = S();
@@ -192,7 +193,7 @@ export function createScenesView({ sync, cid, go, play }) {
         h(
           'div.row.scene-enc-row',
           h('a.grow', { href: `#creatures/encounter:${e.id}` }, e.name),
-          difficultyChip(st, e),
+          difficultyChip(st, e, sid),
           encFloorSel(e.id),
           h('button.small', { title: tr('Entfernen'), onclick: () => setEncs(sceneEncounterIds(C()).filter((x) => x !== e.id)) }, icon('x')),
         ),
@@ -456,6 +457,7 @@ export function createScenesView({ sync, cid, go, play }) {
                 },
               }, icon('chevronRight'), tr(' Offene Szenen weiterschieben'))
             : null,
+          attendanceButton(sync, sid),
           h('button', { onclick: () => go(`ready/${sid}`) }, icon('check'), tr(' Bereit?')),
           // „Spielen“ ist die Hauptaktion einer vorbereiteten Session (Wunsch des Besitzers), „Bereit?“ prüft vorher
           h('button.primary', { title: tr('Diese Session spielen (wird für alle Geräte die aktive Session)'), onclick: () => play({ sessionId: sid }) }, icon('play'), tr(' Spielen')),
@@ -491,9 +493,14 @@ export function createReadyView({ sync, cid, go, play }) {
       if (!s) return fill(page, h('p.muted', tr('Session nicht gefunden.')));
       const scenes = scenesOf(s).filter(isOpenScene);
       const party = st.party?.members || [];
+      const here = presentMembers(st, sid);
       const checks = []; // [stufe: ok|warn|bad, Text, Hinweis, Aktion]
       checks.push(scenes.length ? ['ok', tr('{n} offene Szenen geplant', { n: scenes.length })] : ['warn', tr('Noch keine offenen Szenen'), tr('Ohne Szenen spielst du frei – das geht, aber du hast weniger parat.'), [tr('Ablauf planen'), () => go(`session/${sid}`)]]);
-      checks.push(party.length ? ['ok', tr('Gruppe: {n} Charaktere, Stufe {levels}', { n: party.length, levels: [...new Set(party.map((m) => m.level || 1))].join('/') })] : ['bad', tr('Keine Gruppe eingetragen'), tr('Ohne Gruppe lässt sich die Schwierigkeit nicht berechnen.'), [tr('Gruppe anlegen'), () => go('party')]]);
+      // Gruppe heute: wer fehlt, zählt für Schwierigkeit und Kampf nicht (Auswahl über den Knopf daneben)
+      const away = party.filter((m) => !here.includes(m));
+      if (!party.length) checks.push(['bad', tr('Keine Gruppe eingetragen'), tr('Ohne Gruppe lässt sich die Schwierigkeit nicht berechnen.'), [tr('Gruppe anlegen'), () => go('party')]]);
+      else if (!away.length) checks.push(['ok', tr('Gruppe: {n} Charaktere, Stufe {levels}', { n: party.length, levels: [...new Set(party.map((m) => m.level || 1))].join('/') }), '', null, attendanceButton(sync, sid, { label: false })]);
+      else checks.push([here.length ? 'ok' : 'warn', tr('Gruppe heute: {n} von {all} Spielern', { n: here.length, all: party.length }), tr('Es fehlen: {names}', { names: away.map((m) => m.name || '?').join(', ') }), null, attendanceButton(sync, sid, { label: false })]);
       // Karten: jede nur einmal melden (mit allen Szenen, die sie nutzen)
       const mapScenes = new Map();
       for (const sc of scenes) if (st.maps[sc.mapId]) mapScenes.set(sc.mapId, [...(mapScenes.get(sc.mapId) || []), sc.title]);
@@ -509,7 +516,7 @@ export function createReadyView({ sync, cid, go, play }) {
         const noMap = !st.maps[sc.mapId] && sceneEncounterIds(sc).map((id) => st.encounters?.[id]).filter(Boolean).filter((e) => !st.maps[e.mapId]);
         if (noMap.length) checks.push(['warn', tr('„{scene}“: Begegnung ohne Karte', { scene: sc.title }), tr('Weder die Szene noch „{enc}“ hat eine Karte – im Spiel fragt die App, wohin die Gegner sollen, oder es gibt nur Kampf ohne Tokens.', { enc: noMap.map((e) => e.name).join('“, „') }), [tr('Szene öffnen'), () => go(`session/${sid}/scene-${sc.id}`)]]);
         for (const enc of sceneEncounterIds(sc).map((id) => st.encounters?.[id]).filter(Boolean)) {
-          const r = evaluateEncounter(st, enc);
+          const r = evaluateEncounter(st, enc, sid);
           const d = r.difficulty;
           checks.push(!d ? ['warn', tr('„{scene}“: Begegnung „{enc}“ ohne Gegner oder Gruppe', { scene: sc.title, enc: enc.name }), '', [tr('Öffnen'), () => go(`creatures/encounter:${enc.id}`)]] : [d.key === 'deadly' ? 'warn' : 'ok', tr('„{scene}“: Begegnung „{enc}“ – {diff}', { scene: sc.title, enc: enc.name, diff: d.name }), d.key === 'deadly' ? tr('Tödlich für die Gruppe – Absicht?') : '', d.key === 'deadly' ? [tr('Öffnen'), () => go(`creatures/encounter:${enc.id}`)] : null]);
         }
@@ -523,7 +530,7 @@ export function createReadyView({ sync, cid, go, play }) {
       fill(
         page,
         h('h1', { style: { marginTop: 0 } }, tr('Bereit für „{name}“?', { name: s.name })),
-        h('div.ready-list', checks.map(([lvl, text, hint, action]) => h('div.ready-item', { class: `ready-${lvl}` }, h('span.ready-icon', icon(iconOf[lvl])), h('div.grow', h('div', text), hint ? h('div.small.muted', hint) : null), action ? h('button.small', { onclick: action[1] }, action[0]) : null))),
+        h('div.ready-list', checks.map(([lvl, text, hint, action, extra]) => h('div.ready-item', { class: `ready-${lvl}` }, h('span.ready-icon', icon(iconOf[lvl])), h('div.grow', h('div', text), hint ? h('div.small.muted', hint) : null), extra || null, action ? h('button.small', { onclick: action[1] }, action[0]) : null))),
         h('p.small.muted', bad ? tr('Es fehlt noch etwas Wichtiges.') : warn ? tr('Ein paar Hinweise – spielen kannst du trotzdem.') : tr('Alles bereit. Viel Spaß!')),
         h('button.primary.big-start', { onclick: () => play({ sessionId: sid }) }, icon('play'), tr(' Session starten')),
       );

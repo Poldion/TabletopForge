@@ -194,7 +194,7 @@ test('Kampagnenzustand grob prüfen: unbekannte Bereiche weg, Sammlungen als Obj
 test('Spielstand entfernen: Sessions ungespielt, Kampf leer, Nebel zu, Gruppe leer – Inhalte bleiben', () => {
   const st = {
     name: 'K',
-    sessions: { s1: { id: 's1', status: 'done', endedAt: 5, liveNotes: 'x', recap: 'r', sketch: { a: 1 }, currentSceneId: 'c', notes: 'Plan', scenes: { c: { id: 'c', status: 'done', playNotes: 'p', notes: 'n' } } } },
+    sessions: { s1: { id: 's1', status: 'done', endedAt: 5, liveNotes: 'x', recap: 'r', sketch: { a: 1 }, currentSceneId: 'c', absentIds: ['p'], notes: 'Plan', scenes: { c: { id: 'c', status: 'done', playNotes: 'p', notes: 'n' } } } },
     maps: { m: { id: 'm', fog: { enabled: true, ops: [{ m: 'reveal' }] }, tokens: { t: { id: 't' } }, uppers: [{ fog: { ops: [1] } }] } },
     initiative: { round: 4, activeId: 'e', entries: { e: { hp: 3 } }, log: ['x'] },
     display: { sessionId: 's1', lang: 'de', combat: { hp: 'bar' }, table: { mapId: 'm', zoom: 3, pauseText: 'Pause', views: { a: {} } }, player: { mode: 'image', assetId: 'a' }, sceneSetup: { sessionId: 's1', sceneId: 'c', mapId: 'm', lighting: { enabled: true, ambient: 0.2 } } },
@@ -208,7 +208,7 @@ test('Spielstand entfernen: Sessions ungespielt, Kampf leer, Nebel zu, Gruppe le
   assert.equal(s.status, 'planned');
   assert.equal(s.liveNotes, '');
   assert.deepEqual(s.sketch, {});
-  for (const k of ['endedAt', 'recap', 'currentSceneId']) assert.equal(s[k], undefined, k);
+  for (const k of ['endedAt', 'recap', 'currentSceneId', 'absentIds']) assert.equal(s[k], undefined, k);
   assert.equal(s.notes, 'Plan');
   assert.deepEqual(s.scenes.c, { id: 'c', status: 'open', notes: 'n' });
   assert.deepEqual(st.maps.m.fog, { enabled: true, ops: [] });

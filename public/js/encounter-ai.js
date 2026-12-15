@@ -10,12 +10,13 @@ import { fromOpen5e, newCreature } from './statblock.js';
 import { germanName, crLabel } from './monster-names-de.js';
 import { scope } from './scope-ui.js';
 import { membershipOp } from '../../shared/scope.js';
+import { presentMembers } from '../../shared/sessions.js';
 
 const TYPES = () => ({ any: tr('Überrasch mich'), combat: tr('Kampf'), social: tr('Begegnung mit NSCs'), hazard: tr('Hindernis oder Rätsel') });
 const TYPE_EN = { any: 'any kind (combat, social or hazard – pick what fits the place)', combat: 'combat', social: 'a social encounter with NPCs (fighting possible but not the point)', hazard: 'a hazard, trap or puzzle in the environment' };
 
-/** Stufen der Gruppe aus der Kampagne (Encounter-Planer). */
-const partyLevels = (st) => (st.party?.members || []).map((m) => Math.max(1, Math.min(20, Number(m.level) || 1)));
+/** Stufen der Gruppe aus der Kampagne (Encounter-Planer) – nur, wer heute dabei ist. */
+const partyLevels = (st) => presentMembers(st).map((m) => Math.max(1, Math.min(20, Number(m.level) || 1)));
 
 /** JSON aus der Antwort des Sprachmodells (verträgt ```json-Blöcke und Text drumherum). */
 function parseJson(text) {
@@ -76,7 +77,7 @@ async function relatives(st, found, [min, max]) {
 
 /** Die Charaktere der Gruppe (Volk, Klasse) – damit die Begegnung zu ihnen passt. */
 const party = (st) => {
-  const list = (st.party?.members || []).filter((m) => m.class || m.race).map((m) => `${m.name || '?'} (${[m.race, m.class, `level ${m.level || 1}`].filter(Boolean).join(' ')})`);
+  const list = presentMembers(st).filter((m) => m.class || m.race).map((m) => `${m.name || '?'} (${[m.race, m.class, `level ${m.level || 1}`].filter(Boolean).join(' ')})`);
   return list.length ? `The characters: ${list.join(', ')}.` : '';
 };
 

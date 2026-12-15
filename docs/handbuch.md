@@ -1035,6 +1035,15 @@ Unter **Gruppe** (Vorbereitung) stehen die Spielercharaktere der Kampagne: Name,
 RK, passive Wahrnehmung, Porträt (hochladen, aus den Handouts oder per KI) und Hintergrund. Stufe und Anzahl gelten für
 die Schwierigkeit von Begegnungen und Zufallsbegegnungen, TP und RK für den Kampf.
 
+**Gruppe heute (Abwesende):** Fehlt jemand an einem Abend (krank o. ä.), nimmt man ihn nicht aus der Gruppe, sondern
+meldet ihn nur für diese Session ab – über den Knopf **„Gruppe heute 4/5“** in der Szenenleiste beim Spielen, im Kopf
+der Session-Vorbereitung, bei „Bereit?“ und in der Nachbereitung (ein Haken je Spieler, „Alle dabei“ setzt zurück).
+Wer fehlt, zählt für die Schwierigkeit von Begegnungen, Zufallsbegegnungen und KI-Vorschläge nicht, kommt beim
+Kampfstart nicht in die Initiative, und seine Figur (Token mit seinem Namen bzw. seinem Token-Bild) ist auf Spieltisch
+und Spieler-Display ausgeblendet – samt Licht, das an ihr hängt; in der Karte der Spielleitung steht sie blass da.
+Erfahrungspunkte: Gesamt-EP ÷ Anwesende, und diesen Anteil bekommen **alle**, auch die Fehlenden, damit die Gruppe
+auf einer Stufe bleibt. Die Abmeldung gehört zur Session (`absentIds`); die nächste Session beginnt wieder mit allen.
+
 **BasaltNotes** (optional, unter Einstellungen › Dienste: Adresse, API-Token mit Leserecht, Vault): Charaktere lassen
 sich aus der Basalt-Kampagne übernehmen oder einzeln verknüpfen. Der Hintergrund wird dann aus der Charakter-Notiz
 angezeigt (Links öffnen BasaltNotes, bearbeitet wird dort), Bilder der Notiz lassen sich als Porträt übernehmen. Vault

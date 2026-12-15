@@ -14,6 +14,7 @@ import { DIFFICULTIES, crToXp } from './encounter.js';
 import { TERRAINS, terrainFromText, rollEncounter } from './random-encounter.js';
 import { crLabel } from './monster-names-de.js';
 import { inAdventure, membershipOp } from '../../shared/scope.js';
+import { presentMembers } from '../../shared/sessions.js';
 
 // Je Gerät gemerkt: zuletzt erzeugte Kartenart samt Eckdaten, Gelände und Schwierigkeit der Zufallsbegegnung
 const GEN_KEY = 'tf:improvise-gen';
@@ -156,7 +157,7 @@ export function openDiceEncounter(sync, { advId = null, onCreated, offerFight = 
   terrain.value = guess !== 'any' ? guess : TERRAINS[prefs.terrain] ? prefs.terrain : 'any';
   const target = h('select', DIFFICULTIES.slice(1).map((d) => h('option', { value: d.key }, d.name)));
   target.value = DIFFICULTIES.some((d) => d.key === prefs.target && d.key !== 'trivial') ? prefs.target : 'medium';
-  const levels0 = (S().party?.members || []).map((m) => Math.max(1, Math.min(20, Number(m.level) || 1)));
+  const levels0 = presentMembers(S()).map((m) => Math.max(1, Math.min(20, Number(m.level) || 1)));
   const size = h('input', { type: 'number', min: 1, max: 10, value: 4, 'aria-label': tr('Charaktere') });
   const level = h('input', { type: 'number', min: 1, max: 20, value: 1, 'aria-label': tr('Stufe') });
   const levels = () => (levels0.length ? levels0 : Array(Math.max(1, Math.min(10, Number(size.value) || 4))).fill(Math.max(1, Math.min(20, Number(level.value) || 1))));

@@ -12,24 +12,27 @@ import { tr } from './i18n.js';
 import { fileUrl, markdown, rawHtml } from './util.js';
 import { putOnTable } from './table-view.js';
 import { adventureChips } from './scope-ui.js';
+import { presentMembers } from '../../shared/sessions.js';
 
 export const ENC_PREFIX = 'encounter:';
 
 const members = (st) => st.party?.members || [];
-const levels = (st) => members(st).map((m) => m.level || 1);
+// Schwierigkeit zählt nur, wer heute dabei ist (aktive Session bzw. sid, siehe presentMembers)
+const levels = (st, sid) => presentMembers(st, sid).map((m) => m.level || 1);
 
 /** Gegner eines Encounters mit ihren Kreaturen (fehlende Kreaturen werden übersprungen). */
 function items(st, enc) {
   return (enc.items || []).map((it) => ({ ...it, creature: st.creatures?.[it.creatureId] })).filter((it) => it.creature);
 }
 
-export function evaluateEncounter(st, enc) {
-  return evaluate(items(st, enc).map((it) => ({ cr: it.creature.cr, count: it.count })), levels(st));
+/** sid: Session, deren Anwesenheit gilt (ohne Angabe die aktive). */
+export function evaluateEncounter(st, enc, sid) {
+  return evaluate(items(st, enc).map((it) => ({ cr: it.creature.cr, count: it.count })), levels(st, sid));
 }
 
 /** Kleines Etikett mit der Schwierigkeit (für Listen). */
-export function difficultyChip(st, enc) {
-  const r = evaluateEncounter(st, enc);
+export function difficultyChip(st, enc, sid) {
+  const r = evaluateEncounter(st, enc, sid);
   if (!r.difficulty) return h('span.chip', r.count ? tr('Gruppe fehlt') : tr('leer'));
   return h('span.chip', { style: { background: r.difficulty.color, color: '#111' } }, r.difficulty.name);
 }
@@ -112,7 +115,7 @@ export function startEncounter(sync, enc, { onlyCombat = false, floor = null, sc
   }
   // Gruppe dazu, falls noch nicht im Kampf (Initiative tragen die Spieler ein)
   const inCombat = new Set(Combat.entries(tx.s).map((e) => e.name));
-  for (const m of members(st)) {
+  for (const m of presentMembers(st)) {
     if (m.name && !inCombat.has(m.name)) Combat.addCombatant(tx, { name: m.name, kind: 'pc', hp: m.hp || null, maxHp: m.hp || null, ac: m.ac || null });
   }
   const ses = st.sessions?.[st.display?.sessionId];
@@ -163,6 +166,7 @@ export function encounterDetail({ sync, go }, encId) {
     if (!enc) return el.replaceChildren(h('p.muted', tr('Begegnung nicht gefunden.')));
     const P = (...k) => ['encounters', encId, ...k];
     const r = evaluateEncounter(st, enc);
+    const here = presentMembers(st);
     const its = items(st, enc);
 
     const name = h('input', { style: { fontSize: '18px', fontWeight: 'bold' } });
@@ -187,8 +191,8 @@ export function encounterDetail({ sync, go }, encId) {
     );
     const diffCard = h(
       'div.enc-diff',
-      !members(st).length
-        ? h('p', tr('Trage unten deine Gruppe ein (Name und Stufe) – dann berechne ich die Schwierigkeit.'))
+      !here.length
+        ? h('p', members(st).length ? tr('Heute ist niemand aus der Gruppe dabei.') : tr('Trage unten deine Gruppe ein (Name und Stufe) – dann berechne ich die Schwierigkeit.'))
         : !r.count
           ? h('p.muted', tr('Noch keine Gegner – füge unten Kreaturen aus der Kartei hinzu.'))
           : [
@@ -196,11 +200,12 @@ export function encounterDetail({ sync, go }, encId) {
               scale,
               h(
                 'p.small',
-                tr('{xp} EP × {replace} ({count} Gegner{x}) = ', { xp: r.xp, replace: String(r.multiplier).replace('.', ','), count: r.count, x: members(st).length < 3 || members(st).length >= 6 ? tr(', Gruppe aus {length}', { length: members(st).length }) : '' }),
+                tr('{xp} EP × {replace} ({count} Gegner{x}) = ', { xp: r.xp, replace: String(r.multiplier).replace('.', ','), count: r.count, x: here.length < 3 || here.length >= 6 ? tr(', Gruppe aus {length}', { length: here.length }) : '' }),
                 h('b', tr('{adjusted} angepasste EP', { adjusted: r.adjusted })),
                 tr(' · Schwellen der Gruppe: leicht {x}, mittel {x2}, schwer {x3}, tödlich {x4}', { x: r.thresholds[0], x2: r.thresholds[1], x3: r.thresholds[2], x4: r.thresholds[3] }),
               ),
               h('p.small.muted', tr('Belohnung: {xp} EP insgesamt, {perPlayer} EP pro Spieler (ohne Multiplikator).', { xp: r.xp, perPlayer: r.perPlayer })),
+              here.length < members(st).length ? h('p.small.muted', tr('Heute ohne {names} – gerechnet mit {n} von {all} Spielern.', { names: members(st).filter((m) => !here.includes(m)).map((m) => m.name || '?').join(', '), n: here.length, all: members(st).length })) : null,
             ],
     );
 

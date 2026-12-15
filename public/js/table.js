@@ -227,7 +227,7 @@ async function runTable() {
   sync.on((changed) => {
     // Nur Nebel geändert (DM deckt auf): nur die Nebelebene neu – Karte und Tokens bleiben im Zwischenspeicher
     if (changed.fogOnly) renderer.requestTopRender();
-    else if (touches(changed, 'display', 'maps', 'settings', 'assets', 'initiative')) update();
+    else if (touches(changed, 'display', 'maps', 'settings', 'assets', 'initiative', 'sessions', 'party')) update(); // sessions/party: Abwesende (Figuren ausblenden)
     if (touches(changed, 'display', 'sessions')) preload();
   });
   sync.onFx((fx) => {

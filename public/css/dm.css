@@ -2680,3 +2680,43 @@ body.nav-collapsed #sidenav button {
     min-height: var(--touch);
   }
 }
+
+/* --- Gruppe heute (attendance-ui.js): Knopf „4/5“ und Menü mit Haken je Spieler ------------------------------------ */
+.attend-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.attend-btn.has-absent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.attend-list {
+  display: flex;
+  flex-direction: column;
+}
+.attend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  min-height: var(--touch, 40px);
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.attend-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.attend-item input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.attend-hint {
+  margin: 6px 8px 4px;
+}
+.scenes-head .attend-btn {
+  align-self: center;
+}
