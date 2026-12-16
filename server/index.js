@@ -1043,7 +1043,7 @@ app.post('/api/ai/text', async (req, res) => {
   const b = req.body || {};
   const messages = (Array.isArray(b.messages) ? b.messages : [])
     .slice(-20)
-    .map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 20000) }))
+    .map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 60000) }))
     .filter((m) => m.content.trim());
   if (!messages.length) return res.status(400).json({ error: 'Kein Text angegeben' });
   try {

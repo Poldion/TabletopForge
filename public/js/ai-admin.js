@@ -35,6 +35,13 @@ function textCard(cfg) {
   const model = h('input', { value: cfg.model, placeholder: tr('z.B. gemma4:26b'), list: 'aiModels' });
   const models = h('datalist', { id: 'aiModels' });
   const key = keyField(cfg.hasKey, tr('optional'), undefined, url);
+  // Denken der Modelle: ohne Begrenzung denken z. B. Qwen-Modelle minutenlang und laufen in die Zeitgrenze
+  const reasoning = h(
+    'select',
+    [['none', tr('Aus (empfohlen, schnell)')], ['low', tr('Wenig')], ['medium', tr('Mittel')], ['high', tr('Viel')], ['', tr('Nicht mitschicken (Vorgabe des Servers)')]].map(([v, l]) =>
+      h('option', { value: v, selected: (cfg.reasoning ?? 'none') === v }, l),
+    ),
+  );
   const result = h('div.small.muted');
   const test = h('button', {
     type: 'button',
@@ -56,10 +63,11 @@ function textCard(cfg) {
     h('label.inline', enabled, tr('Aktiv')),
     h('div.row', field(tr('Adresse'), url, tr('Basis-Adresse, „/v1“ wird bei Bedarf ergänzt')), key.el),
     h('div.row', field(tr('Modell'), model), h('div', { style: { alignSelf: 'end' } }, test)),
+    field(tr('Nachdenken des Modells'), reasoning, tr('Wird als „reasoning_effort“ mitgeschickt. Denkende Modelle brauchen ohne Begrenzung oft Minuten – „Aus“ ist für Begegnungen und NSCs am Tisch am besten.')),
     models,
     result,
   );
-  return { el, value: () => ({ enabled: enabled.checked, url: url.value, model: model.value, apiKey: key.value() }) };
+  return { el, value: () => ({ enabled: enabled.checked, url: url.value, model: model.value, apiKey: key.value(), reasoning: reasoning.value }) };
 }
 
 function imageCard(cfg) {

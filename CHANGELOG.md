@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.69.1] – 2026-12-16
+
+### Fixed
+
+- **Language model requests no longer run into the time limit with reasoning models.** Tabletop Forge now sends
+  `reasoning_effort: "none"` by default (adjustable under Settings › Services › Language model: off, low, medium,
+  high or not sent). If a server rejects the parameter, the request is repeated once without it.
+- Long prompts (e.g. the AI map plan) were cut to 20,000 characters per message, so the rules and final instructions
+  never reached the model; the limit is now 60,000.
+
 ## [0.69.0] – 2026-12-15
 
 ### Added

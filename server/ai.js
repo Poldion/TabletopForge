@@ -11,7 +11,10 @@ import sharp from 'sharp';
 import { DATA_DIR, writeAtomic } from './store.js';
 
 const FILE = path.join(DATA_DIR, 'ai.json');
-const EMPTY = { text: { enabled: false, url: '', model: '', apiKey: '' }, image: { enabled: false, provider: 'imagegen', url: '', model: '', apiKey: '', enhance: true } };
+// reasoning: was als reasoning_effort mitgeht – 'none' (Vorgabe: Denkmodelle wie Qwen denken sonst minutenlang und
+// laufen in die Zeitgrenze), 'low', 'medium', 'high' oder '' (nichts schicken, für Server, die den Parameter ablehnen)
+const REASONING = ['none', 'low', 'medium', 'high', ''];
+const EMPTY = { text: { enabled: false, url: '', model: '', apiKey: '', reasoning: 'none' }, image: { enabled: false, provider: 'imagegen', url: '', model: '', apiKey: '', enhance: true } };
 
 let config = load();
 
@@ -72,6 +75,7 @@ export function saveConfig(next = {}) {
       url: textUrl,
       model: str(t.model, 200),
       apiKey: keep(t.apiKey, textUrl, config.text),
+      reasoning: REASONING.includes(t.reasoning) ? t.reasoning : config.text.reasoning ?? 'none',
     },
     image: {
       enabled: !!i.enabled,
@@ -155,8 +159,19 @@ export async function chat({ system, messages, json = false, long = false }) {
     temperature: 0.8,
     // Antwort als JSON-Objekt (z.B. Zufallsbegegnungen); OpenAI-kompatible Server inkl. Ollama verstehen das
     ...(json ? { response_format: { type: 'json_object' } } : {}),
+    // Denken begrenzen (siehe REASONING); Ollama übersetzt das in think
+    ...(config.text.reasoning ? { reasoning_effort: config.text.reasoning } : {}),
   };
-  const r = await call(`${textBase(config.text.url)}/chat/completions`, { key: config.text.apiKey, body, timeout: long ? 420000 : 180000 }); // long: große Entwürfe auf langsamen Rechnern
+  const send = () => call(`${textBase(config.text.url)}/chat/completions`, { key: config.text.apiKey, body, timeout: long ? 420000 : 180000 }); // long: große Entwürfe auf langsamen Rechnern
+  let r;
+  try {
+    r = await send();
+  } catch (err) {
+    // Server kennt den Parameter nicht (400 mit Hinweis darauf): einmal ohne ihn
+    if (!body.reasoning_effort || !/^400\b/.test(err.message) || !/reason/i.test(err.message)) throw err;
+    delete body.reasoning_effort;
+    r = await send();
+  }
   const j = await r.json();
   const text = String(j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   if (!text) throw new Error('Leere Antwort des Sprachmodells');

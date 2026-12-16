@@ -1,6 +1,12 @@
 // English language pack: German interface text (key) → English. Generated from the translation parts;
 // keys missing here simply stay German.
 export default {
+  "Aus (empfohlen, schnell)": "Off (recommended, fast)",
+  "Wenig": "Low",
+  "Viel": "High",
+  "Nicht mitschicken (Vorgabe des Servers)": "Don't send (server default)",
+  "Nachdenken des Modells": "Model reasoning",
+  "Wird als „reasoning_effort“ mitgeschickt. Denkende Modelle brauchen ohne Begrenzung oft Minuten – „Aus“ ist für Begegnungen und NSCs am Tisch am besten.": "Sent as “reasoning_effort”. Without a limit, reasoning models often take minutes – “Off” works best for encounters and NPCs at the table.",
   "Konten anlegen, damit nicht jeder im Netz zugreifen kann": "Create accounts so not everyone on the network has access",
   " Anmeldung einrichten": " Set up login",
   "Benutzer & freigegebene Anzeigen": "Users & approved displays",
