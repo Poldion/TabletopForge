@@ -68,10 +68,11 @@ function warnHost(host) {
 }
 
 // Was gekoppelte Anzeigen lesen dürfen (/api/follow/t/…: welche Kampagne ein „folgt mir“-Link gerade zeigt;
-// /api/devices/me: eigene Darstellung und Monitordaten)
+// /api/devices/me: eigene Darstellung und Monitordaten; /api/packs/<id>/files/…: Bilder der Asset-Packs für die
+// Belebung über der Karte – installieren und verwalten dürfen Anzeigen nicht)
 const deviceAllowed = (req) =>
   (req.method === 'GET' || req.method === 'HEAD') &&
-  (req.path === '/api/settings' || req.path === '/api/devices/me' || /^\/api\/kiosks\/[^/]+\/display$/.test(req.path) || /^\/api\/follow\/t\/[^/]+$/.test(req.path) || req.path.startsWith('/files/'));
+  (req.path === '/api/settings' || req.path === '/api/devices/me' || /^\/api\/kiosks\/[^/]+\/display$/.test(req.path) || /^\/api\/follow\/t\/[^/]+$/.test(req.path) || req.path.startsWith('/files/') || /^\/api\/packs\/[a-z0-9-]+\/files\//.test(req.path));
 
 const pageName = (p) => (p === '/' ? 'index' : p.replace(/^\//, '').replace(/\.html$/, ''));
 // Name wie beim Abgleich mit den Konten gekürzt – sonst füllen beliebig lange Namen die Fehlversuch-Liste

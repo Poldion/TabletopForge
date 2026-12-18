@@ -14,7 +14,11 @@ const RUIN = { key: 'ruin', label: () => tr('Verfall'), type: 'choice', def: 1, 
 const TIME = { key: 'time', label: () => tr('Tageszeit'), type: 'choice', def: 'day', options: () => [['day', tr('Tag')], ['evening', tr('Abend')], ['night', tr('Nacht')]] };
 const BIOME = { key: 'biome', label: () => tr('Umgebung'), type: 'choice', def: 'meadow', options: () => [['meadow', tr('Wiese')], ['shire', tr('Hügelland')], ['desert', tr('Wüste')], ['tundra', tr('Schnee')], ['swamp', tr('Sumpf')], ['magic', tr('Zauberwald')]] };
 
-/** Generatoren: Kennung → { label, hint, params, load } (load lädt das Modul erst bei Bedarf). */
+/**
+ * Generatoren: Kennung → { label, hint, params, load } (load lädt das Modul erst bei Bedarf). Generatoren aus Asset-Packs
+ * trägt public/js/pack-gen.js zur Laufzeit als „pack:<Pack>/<Generator>“ mit pack: { id, name, version } ein – sie
+ * erscheinen im Dialog, aber nicht in der Anweisung an die KI (genSchemaText, genAlias).
+ */
 export const GENERATORS = {
   settlement: {
     label: () => tr('Stadt oder Dorf'),
@@ -249,9 +253,10 @@ const ALIAS = {
 export function genAlias(k) {
   const s = String(k || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (!s) return null;
-  if (GENERATORS[s]) return { kind: s, preset: {} };
+  if (GENERATORS[s] && !GENERATORS[s].pack) return { kind: s, preset: {} };
   if (ALIAS[s]) return { kind: ALIAS[s][0], preset: { ...(ALIAS[s][1] || {}) } };
   for (const [kind, g] of Object.entries(GENERATORS)) {
+    if (g.pack) continue;
     const p = g.params.find((q) => (q.key === 'archetype' || q.key === 'pattern') && q.options().some(([v]) => v === s));
     if (p) return { kind, preset: { [p.key]: s } };
   }
@@ -264,6 +269,7 @@ export const genKind = (k) => genAlias(k)?.kind || null;
 /** Beschreibung der Eckdaten für das Sprachmodell (englisch, Werte als Kennungen). */
 export function genSchemaText() {
   return Object.entries(GENERATORS)
+    .filter(([, g]) => !g.pack)
     .map(([k, g]) => `- "${k}": ${g.params.map((p) => `"${p.key}": ${p.type === 'range' ? `${p.min}..${p.max}` : p.type === 'text' ? 'text' : `${p.type === 'multi' ? 'up to 3 of ' : ''}${p.options().map(([v]) => v).join(' | ')}`}`).join(', ')}`)
     .join('\n');
 }

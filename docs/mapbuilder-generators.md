@@ -101,6 +101,13 @@ tool). See `public/js/hexgrid.js`, `travel.js`, `region-play.js`.
 
 ## Using the generators from other parts of the app
 
+- Generators from asset packs (`public/js/pack-gen.js`) are added to `GENERATORS` at run time as
+  `pack:<pack>/<generator>` (with `pack: { id, name, version }`); they show up in the dialog and in `generateScene`,
+  but not in `genSchemaText`/`genAlias` (the AI). They run in a sandboxed worker (`/js/pack-sandbox.js`, built by
+  `server/pack-sandbox.js` from `mb-geom.js`, `gen/building-core.js` and `server/sandbox-runtime.js`), and their result
+  is rebuilt by `shared/gen-result.js`. Pack authors: see [asset-packs.md](asset-packs.md). Keep `mb-geom.js` and
+  `gen/building-core.js` free of other imports and DOM access – the sandbox inlines them.
+
 - `askGenerate(kind, prev, { intro, name })` in `mb-templates.js` shows the “Generate map” dialog and returns
   `{ kind, params }`; `intro` replaces the introduction text (in play a new map is created instead of replacing the
   content), `name` is the default for an empty “Map name”. `pickTemplate({ name })` passes the name on as well.

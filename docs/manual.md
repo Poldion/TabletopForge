@@ -462,6 +462,16 @@ lying flat) and a player display, all from one browser.
     to 60): that halves the work of the graphics chip, and the device stays a few degrees cooler.
     If a kiosk device gets too hot (from 87 °C), the animation pauses by itself until it has cooled down – the map
     then stands still, everything else keeps running. The device list shows the temperature and the heat protection.
+- **Asset packs** (Settings › Asset packs): extra pieces for the map builder – furniture, buildings, plants,
+  effects – as a ZIP file with `pack.json` and images (SVG, PNG, WebP), independent of app updates. Packs apply to all
+  campaigns and can be switched on and off, updated and removed one by one; pieces of a missing pack show up as
+  placeholders in the map builder. Single images are uploaded in the map builder (tool “Object” › “Own piece …”, pack
+  “Own pieces”). A pack can also bring **map generators**: they appear in the “Generate map” dialog next to the
+  built-in kinds. Because they contain program code, only admins may install such packs; the code runs sandboxed (its
+  own Web Worker without network access, without access to the page or the login, 20-second time limit), and its
+  result is checked before it is used. Packs are not part of the campaign backup. Building your own packs:
+  [docs/asset-packs.md](asset-packs.md) (structure, every field, generator API, example pack “Smelter Town” in
+  `examples/packs/huettenstadt`).
 - **Importing maps with walls:** files in the Universal VTT format (`.dd2vtt`, `.uvtt`, `.df2vtt`), as exported by
   many map makers and map packs, can be uploaded under “New map” like an image. The map image is extracted; grid,
   walls, doors and light sources come along. The game master opens and closes doors with a click, and the Room tool

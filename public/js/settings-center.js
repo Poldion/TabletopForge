@@ -6,7 +6,7 @@
 //   openSettings(section, { campaignId, sub })  öffnet einen Bereich (in dm.html als Blatt, sonst als Seite)
 //   settingsHref(section, { campaignId, sub })  Adresse für Links (immer die Seite)
 //   useSettingsSheet({ campaignId, sync })      in dm.html einmal aufrufen: dann öffnet openSettings das Blatt
-// Bereiche (section): 'device' · 'account' · 'campaign' · 'displays' · 'services' · 'system' (null/'overview' = Übersicht,
+// Bereiche (section): 'device' · 'account' · 'campaign' · 'packs' (Asset-Packs, sub assets) · 'displays' · 'services' · 'system' (null/'overview' = Übersicht,
 // am Handy die Liste). Unterpunkte (sub) springen zu einem Abschnitt, z.B. displays/table (Spieltisch-Maße),
 // displays/devices (Geräteliste; displays/kiosks springt ebenfalls dorthin), displays/updates, displays/led,
 // device/display (Darstellung dieses Browsers als Anzeige), campaign/<id>/displays, campaign/<id>/rules,
@@ -14,7 +14,7 @@
 // Adressen: /settings.html#device, #account, #campaign/<Kampagnen-ID>[/<sub>], #displays[/<sub>], #services, #system[/<sub>],
 // #overview. /settings.html ohne Bereich öffnet wie früher die Spieltisch-Maße (alte Lesezeichen der TV-Kalibrierung).
 
-export const SECTION_IDS = ['device', 'account', 'campaign', 'displays', 'services', 'system'];
+export const SECTION_IDS = ['device', 'account', 'campaign', 'packs', 'displays', 'services', 'system'];
 export const LEGACY_DEFAULT = { section: 'displays', sub: 'table' };
 
 /** Welche Bereiche zu sehen sind: Konto nur mit Anmeldung, Kampagne nur mit gewählter Kampagne, der Rest immer. */

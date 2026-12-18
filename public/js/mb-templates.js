@@ -1,11 +1,12 @@
 // Kartenbauer: Schnellstart-Vorlagen und das Sichern/Laden einer Szene als Datei.
 // Die Vorlagen sind gewöhnliche Szenen (public/mb-templates/<id>.json) – nach dem Laden frei bearbeitbar.
-import { h, fill, uid, prompt2 } from './util.js';
+import { h, fill, uid, prompt2, toast } from './util.js';
 import { ai } from './ai.js';
 import { tr, lang } from './i18n.js';
 import { freshIds, cleanScene } from './mb-geom.js';
 import { CATALOG, MODULES, sprite, biomeOf } from './mb-assets.js';
 import { GENERATORS, genParams } from './gen/index.js';
+import { loadPacks } from './mb-packs.js';
 
 export const TEMPLATES = [
   { id: 'tavern', label: tr('Landgasthof an der Straße'), hint: tr('Schankraum mit Theke und Kamin, Küche, Gästezimmer oben, Keller, Stall und Hof') },
@@ -59,7 +60,9 @@ export async function reserveTemplate(mapId, id) {
   // „ai:<Wunsch>“: der Kartenbauer lässt die Karte beim Öffnen vom Sprachmodell entwerfen
   if (id.startsWith('ai:')) wishes.set(mapId, id.slice(3));
   else if (id.startsWith('gen:')) {
-    const at = id.indexOf(':', 4);
+    // Kennungen von Pack-Generatoren enthalten selbst einen Doppelpunkt („pack:<Pack>/<Generator>“): die Eckdaten
+    // beginnen beim ersten „:{“
+    const at = id.indexOf(':{', 4);
     pending.set(mapId, await generateScene(id.slice(4, at), JSON.parse(id.slice(at + 1))));
   }
   else pending.set(mapId, await loadTemplate(id));
@@ -114,7 +117,9 @@ export function pickTemplate({ name = '' } = {}) {
  * Werte je Art. opts.intro: eigener Einleitungstext (z.B. im Spiel, wo eine neue Karte entsteht statt den Inhalt zu
  * ersetzen); opts.name: Vorgabe für ein leeres Feld „Name der Karte“. Liefert { kind, params } oder null (abgebrochen).
  */
-export function askGenerate(kind = 'settlement', prev = {}, { intro = '', name = '' } = {}) {
+export async function askGenerate(kind = 'settlement', prev = {}, { intro = '', name = '' } = {}) {
+  // Generatoren aus Asset-Packs (pack-gen.js) – auch außerhalb des Kartenbauers (Stegreif, neue Karte)
+  await loadPacks();
   const values = {};
   for (const k of Object.keys(GENERATORS)) {
     values[k] = genParams(k, prev[k] || {});
@@ -145,9 +150,14 @@ export function askGenerate(kind = 'settlement', prev = {}, { intro = '', name =
           mark();
           rows.push(row);
         } else if (p.type === 'range') {
-          const el = h('input', { type: 'range', min: p.min, max: p.max, step: p.step, value: v[p.key] });
-          el.addEventListener('input', () => (v[p.key] = Number(el.value)));
-          rows.push(el);
+          const el = h('input', { type: 'range', min: p.min, max: p.max, step: p.step, value: v[p.key], ...(p.showValue ? { style: { flex: '1', minWidth: '0' } } : {}) });
+          // Pack-Generatoren: Zahl neben dem Regler zeigen (ihre Beschriftung nennt den Bereich nicht)
+          const out = p.showValue ? h('span.small', String(v[p.key])) : null;
+          el.addEventListener('input', () => {
+            v[p.key] = Number(el.value);
+            if (out) out.textContent = el.value;
+          });
+          rows.push(out ? h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, el, out) : el);
         } else {
           const el = h('input', { type: 'text', value: v[p.key] || '' });
           el.addEventListener('input', () => (v[p.key] = el.value.trim()));
@@ -194,7 +204,9 @@ export async function generateScene(kind, params, seed = Math.floor(Math.random(
   if (made.rooms?.length) scene._furnish = made.rooms;
   // Tageszeit merken (geprüfter Wert): beim Übernehmen stellt der Kartenbauer danach die Grundhelligkeit ein
   const time = genParams(kind, params).time;
-  if (time) scene.time = time;
+  if (['day', 'evening', 'night'].includes(time)) scene.time = time;
+  // Hinweise der Prüfung eines Pack-Generators (ausgelassene unbekannte Teile …)
+  if (made.warnings?.length) toast(made.warnings.join(' '), 6000);
   return scene;
 }
 

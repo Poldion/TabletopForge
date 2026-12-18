@@ -37,7 +37,20 @@ function style() {
 .mr-bird span{position:absolute;left:-30px;top:-25px;width:60px;height:50px}
 .mr-bird img{position:absolute;left:0;top:0}
 .mr-bird .w{will-change:transform;animation:mr-flap .19s ease-in-out infinite alternate}
-@keyframes mr-flap{from{transform:scaleY(1)}to{transform:scaleY(.38)}}`;
+@keyframes mr-flap{from{transform:scaleY(1)}to{transform:scaleY(.38)}}
+/* Teile aus Asset-Packs: äußeres Element trägt Lage, Drehung und Spiegelung, das innere bewegt sich */
+.mr-pc{width:0;height:0}
+.mr-pc>img{position:absolute;will-change:transform}
+.mr-pc-sway{transform-origin:50% 60%}
+.mr-pc-spin{transform-origin:50% 50%;animation:mr-spin 8s linear infinite}
+@keyframes mr-spin{to{transform:rotate(360deg)}}
+.mr-pc-bob{transform-origin:50% 50%;animation:mr-bob 4.2s ease-in-out infinite}
+@keyframes mr-bob{0%,100%{transform:translate(0,0) rotate(-1.6deg)}50%{transform:translate(1px,2.5px) rotate(1.6deg)}}
+.mr-glow{border-radius:50%;will-change:opacity;mix-blend-mode:screen;animation:mr-glow 2.6s ease-in-out infinite alternate}
+@keyframes mr-glow{from{opacity:.3}to{opacity:.85}}
+.mr-smoke{width:0;height:0}
+.mr-smoke i{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0;will-change:transform,opacity;background:radial-gradient(closest-side,var(--c,rgba(210,210,205,.75)),transparent);animation:mr-smoke 6s ease-out infinite}
+@keyframes mr-smoke{0%{transform:translate(0,0) scale(.5);opacity:0}15%{opacity:.75}100%{transform:translate(34px,-58px) scale(2.6);opacity:0}}`;
   document.head.appendChild(st);
 }
 
@@ -60,6 +73,10 @@ const LOD = {
   glint: { lean: 120, full: 400, minPx: 6 },
   ring: { lean: 80, full: 240, minPx: 10 },
   blob: { lean: 40, full: 120, minPx: 0 },
+  // Teile aus Asset-Packs: Effekte (wiegen, drehen, schaukeln, leuchten, Rauch) in kleinem Budget; eigene Animationen
+  // (animierte Bilder) dekodiert der schwache Grafikchip am Tisch nicht mit – dort bleibt das Teil unbewegt
+  piece: { lean: 30, full: 200, minPx: 10 },
+  pieceImg: { lean: 0, full: 60, minPx: 16 },
 };
 const CLOUDS_LEAN = 1; // statt zwei Wolkenschatten
 
@@ -109,6 +126,61 @@ export class MapAnim {
       if (el.hidden === show) el.hidden = !show;
     });
     this.bounds = [x0, y0, x1, y1];
+  }
+
+  /** Belebte Pack-Teile (map.anim.pieces, siehe packAnim in mb-render.js). */
+  buildPieces(list, add, div) {
+    const n = (v, d = 0) => (Number.isFinite(v) ? v : d);
+    // Adressen nur vom eigenen Server (Pack-Bilder); alles andere bleibt weg
+    const okSrc = (u) => typeof u === 'string' && /^\/api\/packs\/[a-z0-9-]+\/files\//.test(u);
+    list.slice(0, 300).forEach((p, i) => {
+      if (!p || typeof p !== 'object') return;
+      const x = n(p.x);
+      const y = n(p.y);
+      const w = Math.max(1, n(p.w, 70));
+      const h = Math.max(1, n(p.h, 70));
+      const speed = Math.min(4, Math.max(0.25, n(p.sp, 1)));
+      const delay = -((i * 1.37) % 5).toFixed(2);
+      if (p.fx === 'glow') {
+        const [gx, gy] = Array.isArray(p.at) ? p.at : [x, y];
+        const rad = Math.max(10, n(p.rad, w));
+        const c = /^#[0-9a-f]{6}$/i.test(p.c || '') ? p.c : '#ffd27a';
+        add(div('mr-glow', `left:${n(gx) - rad}px;top:${n(gy) - rad}px;width:${2 * rad}px;height:${2 * rad}px;background:radial-gradient(closest-side,${c}bb,${c}44 55%,transparent);animation-duration:${(2.6 / speed).toFixed(2)}s;animation-delay:${delay}s`), n(gx), n(gy), rad, 'piece', i);
+        return;
+      }
+      if (p.fx === 'smoke') {
+        const [sx, sy] = Array.isArray(p.at) ? p.at : [x, y];
+        const el = div('mr-smoke', `left:${n(sx)}px;top:${n(sy)}px`);
+        if (/^#[0-9a-f]{6}$/i.test(p.c || '')) el.style.setProperty('--c', `${p.c}bb`);
+        const dur = 6 / speed;
+        for (let k = 0; k < 3; k++) {
+          const puff = document.createElement('i');
+          puff.style.cssText = `animation-duration:${dur.toFixed(2)}s;animation-delay:${(-(k * dur) / 3 + delay).toFixed(2)}s`;
+          el.appendChild(puff);
+        }
+        add(el, n(sx), n(sy), 60, 'piece', i);
+        return;
+      }
+      if (!okSrc(p.src) || !['sway', 'spin', 'bob', 'img'].includes(p.fx)) return;
+      const el = div('mr-pc', `left:${x}px;top:${y}px;transform:rotate(${n(p.r)}deg)${p.f ? ' scaleX(-1)' : ''}`);
+      const im = document.createElement('img');
+      im.alt = '';
+      im.decoding = 'async';
+      im.onerror = () => im.remove(); // Pack entfernt: das Teil bleibt im Kartenbild, nur unbewegt
+      im.src = p.src;
+      im.style.cssText = `left:${-w / 2}px;top:${-h / 2}px;width:${w}px;height:${h}px`;
+      if (p.fx === 'sway') {
+        im.className = 'mr-pc-sway';
+        const dur = (5.2 + (i % 9) * 0.18) / speed;
+        im.style.animation = `mr-wind${1 + (i % 2)} ${dur.toFixed(2)}s ease-in-out ${(-(((x * 0.8 + y * 0.45) / 520) % dur)).toFixed(2)}s infinite`;
+      } else if (p.fx === 'spin' || p.fx === 'bob') {
+        im.className = `mr-pc-${p.fx}`;
+        im.style.animationDuration = `${((p.fx === 'spin' ? 8 : 4.2) / speed).toFixed(2)}s`;
+        im.style.animationDelay = `${delay}s`;
+      }
+      el.appendChild(im);
+      add(el, x, y, Math.max(w, h) / 2, p.fx === 'img' ? 'pieceImg' : 'piece', i);
+    });
   }
 
   clear() {
@@ -227,6 +299,7 @@ export class MapAnim {
       im.style.cssText = `left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;animation:mr-wind${1 + (seed % 2)} ${dur.toFixed(2)}s ease-in-out ${delay.toFixed(2)}s infinite`;
       add(im, x, y, d / 2, 'tree');
     });
+    this.buildPieces(a.pieces || [], add, div);
     if (a.clouds !== false) {
       for (const delay of lean ? [0, 0.5].slice(0, CLOUDS_LEAN) : [0, 0.5]) {
         const cl = div('mr-cloud', '');

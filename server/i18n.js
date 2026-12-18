@@ -11,8 +11,10 @@ function compile(pack) {
     .map(([k, v]) => {
       const names = [];
       const re = new RegExp(`^${k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_, n) => (names.push(n), '(.+?)'))}$`);
-      return { re, names, v };
-    });
+      return { re, names, v, fixed: k.replace(/\{\w+\}/g, '').length };
+    })
+    // das genaueste Muster zuerst („Teil {piece}: Bild {file} fehlt.“ vor „{name}: {cond}“)
+    .sort((a, b) => b.fixed - a.fixed);
 }
 const PATTERNS = Object.fromEntries(Object.entries(PACKS).map(([l, p]) => [l, compile(p)]));
 

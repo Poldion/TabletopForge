@@ -41,9 +41,9 @@ test('Einstellungen: Adressen der Bereiche hin und zurück', () => {
 });
 
 test('Einstellungen: Konto nur mit Anmeldung, Kampagne nur mit gewählter Kampagne', () => {
-  assert.deepEqual(visibleSections({ accounts: false }), ['device', 'displays', 'services', 'system']);
-  assert.deepEqual(visibleSections({ accounts: true }), ['device', 'account', 'displays', 'services', 'system']);
-  assert.deepEqual(visibleSections({ accounts: true, campaignId: 'c1' }), ['device', 'account', 'campaign', 'displays', 'services', 'system']);
+  assert.deepEqual(visibleSections({ accounts: false }), ['device', 'packs', 'displays', 'services', 'system']);
+  assert.deepEqual(visibleSections({ accounts: true }), ['device', 'account', 'packs', 'displays', 'services', 'system']);
+  assert.deepEqual(visibleSections({ accounts: true, campaignId: 'c1' }), ['device', 'account', 'campaign', 'packs', 'displays', 'services', 'system']);
 });
 
 // --- Aufteilung beim Spielen: je Gerät für alle Kampagnen -----------------------------------------------------------

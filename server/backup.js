@@ -392,7 +392,7 @@ export async function readZipDirectory(fh, size, { maxEntries }) {
 }
 
 /** Lage der Daten eines Eintrags (lokaler Kopf muss zum Verzeichnis passen); setzt dataStart/dataEnd. */
-async function locate(fh, e, cdOffset) {
+export async function locate(fh, e, cdOffset) {
   const head = await readAt(fh, e.offset, 30);
   if (head.readUInt32LE(0) !== SIG.LOCAL) throw corrupt();
   const n = head.readUInt16LE(26);
@@ -405,7 +405,7 @@ async function locate(fh, e, cdOffset) {
 }
 
 /** Keine zwei Einträge dürfen dieselben Daten teilen (bekannter Trick für ZIP-Bomben). */
-function checkOverlap(list) {
+export function checkOverlap(list) {
   const sorted = [...list].sort((a, b) => a.offset - b.offset);
   for (let i = 1; i < sorted.length; i++) if (sorted[i].offset < sorted[i - 1].dataEnd) throw corrupt('Die Sicherung ist beschädigt (überlappende Einträge).');
 }
@@ -444,7 +444,7 @@ async function extractToFile(file, e, dest, budget) {
   verify();
 }
 
-async function extractToBuffer(file, e, budget, max) {
+export async function extractToBuffer(file, e, budget, max) {
   if (e.usize > max) throw new BackupError('Eintrag {name} ist zu groß.'.replace('{name}', e.name.slice(0, 120)));
   const { parts, verify } = entryStreams(file, e, budget);
   const chunks = [];

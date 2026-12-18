@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.70.0] – 2026-12-18
+
+### Added
+
+- **Asset packs.** Install map builder pieces as ZIP packs (pack.json + SVG/PNG/WebP) under Settings › Asset packs –
+  independent of app releases, for all campaigns, each pack can be switched on or off, updated or removed. Pieces
+  describe their name (English/German), category, tags, size (optionally freely scalable), variants, layer, shadow
+  height, sight blocking, wall mounting, light and animation (sway, glow, spin, bob, smoke or an own animated
+  WebP/PNG). Packs are validated with precise error messages; SVGs are sanitised. Missing packs show placeholders in
+  the map builder; baked maps stay unchanged.
+- **Own pieces.** “Own piece …” in the map builder catalogue uploads a single image as a piece.
+- **Generator packs.** Packs can add new map types to “Generate map …”. Generator code can only be installed by
+  admins and runs in a locked-down web worker (no network, no page or login access, time limit); its result is
+  validated before it reaches the map builder.
+- **Guide and example.** `docs/asset-packs.md` describes the pack format and generator API in full; an example pack
+  “Smelting town” with a “Smiths' quarter” generator is in `examples/packs/huettenstadt/`.
+
+### Security
+
+- Pack uploads are limited (size, entries, 100 packs / 1 GB in total); packs installed by an admin or containing
+  generators can only be changed by admins.
+
 ## [0.69.2] – 2026-12-18
 
 ### Added

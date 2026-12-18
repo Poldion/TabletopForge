@@ -717,6 +717,7 @@ const svgCache = new Map(); // Schlüssel → SVG-Text (das Erzeugen einer Baumk
 export function sprite(o, B, cs) {
   const def = CATALOG[o.t];
   if (!def) return null;
+  if (def.imgs) return packSprite(o, def, cs);
   const s = (o.s || 1) * cs;
   // Frei skalierte Formen (Baum, Busch, Fels) werden in Zielgröße gezeichnet – so bleiben die Linien gleich stark
   // (Riesenpilze in Höhle und Dungeon fallen kleiner aus als Bäume)
@@ -748,14 +749,60 @@ export function sprite(o, B, cs) {
     layer: def.layer || 'obj',
   };
 }
+// --- Teile aus Asset-Packs (mb-packs.js) -------------------------------------------------------------------------------
+// Ein Pack-Teil hat statt make() Bildadressen (imgs, je Ausführung eine) auf demselben Server: so gelangen die Bilder
+// ohne Umweg ins gebackene Kartenbild (gleiche Herkunft – die Zeichenfläche bleibt lesbar). px: Größe in Karten-Pixeln.
+const packCache = new Map(); // Adresse|Breite|Höhe → { img, ready, promise }
+function packEntry(url, w, h) {
+  // SVG einmal in Zielgröße (bis doppelt, für Vergrößern) rastern; PNG und WebP zeichnet die Zeichenfläche direkt
+  const svgImg = /\.svg(\?|$)/i.test(url);
+  const key = svgImg ? `${url}|${w}|${h}` : url;
+  let e = packCache.get(key);
+  if (!e) {
+    const img = new Image();
+    e = { img: null, ready: false };
+    e.promise = new Promise((res) => {
+      img.onload = () => {
+        let out = img;
+        if (svgImg) {
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w));
+          cv.height = Math.max(1, Math.round(h));
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          out = cv;
+        }
+        e.img = out;
+        e.ready = true;
+        res(out);
+      };
+      // fehlt das Bild (Pack entfernt), bleibt das Teil unsichtbar statt die Karte anzuhalten
+      img.onerror = () => res(null);
+    });
+    img.src = url;
+    packCache.set(key, e);
+    if (packCache.size > 2000) packCache.delete(packCache.keys().next().value);
+  }
+  return e;
+}
+/** Ausführung eines Pack-Teils (o.v kann eine große Zufallszahl sein). */
+export const packVariant = (def, v) => (((v | 0) % def.imgs.length) + def.imgs.length) % def.imgs.length;
+function packSprite(o, def, cs) {
+  const s = (o.s || 1) * cs;
+  const [w, h] = def.px;
+  const k = Math.min(2, Math.max(1, Math.ceil((o.s || 1) * 2) / 2));
+  const e = packEntry(def.imgs[packVariant(def, o.v)], Math.min(4096, w * k), Math.min(4096, h * k));
+  return { img: e.ready ? e.img : null, promise: e.promise, w: w * s, h: h * s, shadow: (def.h || 0) * s, layer: def.layer || 'obj' };
+}
+
 /** Vorschaubild für die Palette. */
-export const previewUrl = (t, B) => dataUrl(CATALOG[t].make(7, B, CATALOG[t].size ? (t === 'tree' ? 120 : 84) : 0));
+export const previewUrl = (t, B) => (CATALOG[t].imgs ? CATALOG[t].imgs[0] : dataUrl(CATALOG[t].make(7, B, CATALOG[t].size ? (t === 'tree' ? 120 : 84) : 0)));
 /**
  * Die verschiedenen Ausführungen eines Gegenstands (höchstens max): [{ v, url }]. Viele Gegenstände gibt es in
  * mehreren Varianten (Bettwäsche, Fassdeckel, Baumform); wer nur eine hat, liefert eine leere Liste.
  */
 export function variantsOf(t, B, max = 8) {
   const def = CATALOG[t];
+  if (def?.imgs) return def.imgs.length > 1 ? def.imgs.map((url, v) => ({ v, url })) : [];
   if (!def || !def.make.length) return [];
   const seen = new Set();
   const out = [];

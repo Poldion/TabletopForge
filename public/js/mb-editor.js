@@ -22,6 +22,8 @@ import { THEMES, PLACE, furnish } from './mb-themes.js';
 import { regionPlayData, regionOps, placeFromObject } from './region-play.js';
 import { placeControls } from './places-ui.js';
 import { infoTip, keyForOverlay } from './topbar.js';
+import { loadPacks, ensurePieces, isPackPiece, missingIn } from './mb-packs.js';
+import { ownPieceDialog } from './packs-ui.js';
 
 const HALF = CELL / 2;
 const snap = (v) => Math.round(v / HALF) * HALF;
@@ -274,6 +276,8 @@ export function createBuilderView({ sync, cid, go, play }) {
      */
     function link() {
       for (const k of ['water', 'paths', 'roads', 'dirt', 'grounds', 'high', 'cave', 'fields', 'rooms', 'walls', 'openings', 'objects', 'fills', 'labels']) root[k] ||= [];
+      // Teile ausgeschalteter oder entfernter Asset-Packs: Platzhalter statt Fehler (mb-packs.js)
+      ensurePieces(root);
       // ein einzelnes „upper“ aus einem früheren Stand zählt als erstes Obergeschoss
       if (root.upper && typeof root.upper === 'object') root.uppers = [root.upper, ...(Array.isArray(root.uppers) ? root.uppers : [])];
       delete root.upper;
@@ -1506,7 +1510,7 @@ export function createBuilderView({ sync, cid, go, play }) {
         // Pipette: den angeklickten Gegenstand als Vorlage nehmen
         const hit = pick(x, y);
         const src = hit?.type === 'object' && find(hit);
-        if (src) {
+        if (src && !CATALOG[src.t]?.missing) {
           opt.obj = src.t;
           opt.rot = src.rot || 0;
           // das nächste Stück gleicht der Vorlage genau; danach gelten wieder die Setz-Optionen
@@ -1746,7 +1750,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       if (tool === 'object') {
         const def = CATALOG[opt.obj];
         used(opt.obj);
-        scene.objects.push({ id: uid(), ...ghostObj(Math.round(x), Math.round(y)), s: def.size ? Math.round((0.8 + Math.random() * 0.5) * zoomOf() * 100) / 100 : smallThing(opt.obj) ? zoomOf() : 1 });
+        scene.objects.push({ id: uid(), ...ghostObj(Math.round(x), Math.round(y)), s: def.size ? Math.round((0.8 + Math.random() * 0.5) * zoomOf() * 100) / 100 : def.scalable ? Math.round((0.85 + Math.random() * 0.4) * (smallThing(opt.obj) ? zoomOf() : 1) * 100) / 100 : smallThing(opt.obj) ? zoomOf() : 1 });
         nextGhost();
         commit();
         return null;
@@ -1972,7 +1976,7 @@ export function createBuilderView({ sync, cid, go, play }) {
     const RECENT = 'mb:recent';
     let recent = [];
     try {
-      recent = JSON.parse(localStorage.getItem(RECENT) || '[]').filter((t) => CATALOG[t]);
+      recent = JSON.parse(localStorage.getItem(RECENT) || '[]').filter((t) => CATALOG[t] || isPackPiece(t));
     } catch {
       /* ohne Speicher eben ohne Liste */
     }
@@ -2506,6 +2510,32 @@ export function createBuilderView({ sync, cid, go, play }) {
       const b = m.anchor && paletteBtn(m.anchor.sec, m.anchor.obj);
       if (b) side.scrollTop += b.getBoundingClientRect().top - side.getBoundingClientRect().top - m.anchor.dy;
     }
+    /**
+     * Asset-Packs neu laden (Pack installiert, an/aus, entfernt – Meldung „packs“ vom Server oder eigenes Teil
+     * hochgeladen): Katalog ersetzen, fehlende Teile als Platzhalter, Bild neu zusammensetzen.
+     */
+    async function reloadPacks(pick = null) {
+      await loadPacks({ fresh: true });
+      if (!root) return;
+      ensurePieces(root);
+      if (pick && CATALOG[pick]) opt.obj = pick;
+      if (!CATALOG[opt.obj] || CATALOG[opt.obj].missing) opt.obj = 'tableRound';
+      lowKey = null;
+      if (el.isConnected) {
+        renderSide();
+        recompose();
+      }
+    }
+    const onPacks = () => {
+      if (!el.isConnected && started) return sync.socket?.off('packs', onPacks);
+      reloadPacks();
+    };
+    let started = false;
+    sync.socket?.on('packs', onPacks);
+    async function ownPiece() {
+      const res = await ownPieceDialog({ categories: Object.entries(CATEGORIES).filter(([k]) => !k.startsWith('pack:')) });
+      if (res?.piece) await reloadPacks(`pack:${res.pack.id}/${res.piece}`);
+    }
     function renderSide() {
       if (!scene) return;
       saveSideScroll();
@@ -2562,11 +2592,16 @@ export function createBuilderView({ sync, cid, go, play }) {
         }
         if (!it) out.push(title(tr('Auswählen')), hint(tr('Anklicken wählt aus, Ziehen verschiebt – Räume nehmen Türen und Einrichtung mit. Ein Rahmen auf freier Fläche oder Umschalt-Klick wählt mehrere Stücke; Strg+C und Strg+V kopieren sie, auch in eine andere Karte. Pfeiltasten schieben (mit Umschalt fein), R oder Umschalt+Mausrad dreht, F spiegelt, Entf löscht, Strg+D verdoppelt. Alt+Klick nimmt einen Gegenstand als Vorlage. Mausrad zoomt, rechte Maustaste oder Leertaste verschiebt die Ansicht.')));
         else if (sel.type === 'object') {
-          const scale = h('input', { type: 'range', min: 0.5, max: 2, step: 0.05, value: it.s || 1 });
+          // frei skalierbare Pack-Teile (scalable) reichen weiter
+          const free = !!CATALOG[it.t]?.scalable;
+          const scale = h('input', { type: 'range', min: free ? 0.2 : 0.5, max: free ? 4 : 2, step: 0.05, value: it.s || 1 });
           scale.addEventListener('input', () => ((it.s = Number(scale.value)), slow ? draw() : recompose()));
           scale.addEventListener('change', () => commit());
+          const pk = CATALOG[it.t];
           out.push(
-            title(CATALOG[it.t].label),
+            title(pk.label),
+            pk.pack ? hint(tr('Aus dem Pack „{name}“ ({version})', { name: pk.pack.name, version: pk.pack.version })) : null,
+            pk.missing ? hint(tr('Das Pack dieses Teils ist ausgeschaltet oder entfernt. Im Kartenbauer steht ein Platzhalter; im Kartenbild fehlt das Teil beim nächsten Übernehmen, bis das Pack wieder eingeschaltet ist.')) : null,
             h('div.row', h('button.small', { title: tr('Nach links drehen'), onclick: () => rotate(-15) }, icon('rotateLeft')), h('button.small', { title: tr('Nach rechts drehen (R)'), onclick: () => rotate(15) }, icon('rotateRight')), h('button.small', { title: tr('Andere Variante'), onclick: () => ((it.v = CATALOG[it.t]?.vary ? CATALOG[it.t].vary(it.v, Math.floor(Math.random() * 1e6)) : Math.floor(Math.random() * 1e6)), commit()) }, icon('d20')), h('button.small', { title: tr('Verdoppeln (Strg+D)'), onclick: duplicate }, icon('copy')), h('button.small.danger', { title: tr('Löschen (Entf)'), onclick: remove }, icon('trash'))),
             h('div.row', CATALOG[it.t].lit ? null : h('button.small', { title: tr('Spiegeln (F)'), onclick: flip }, tr('Spiegeln')), h('button.small', { title: tr('Über alle anderen legen (Bild auf)'), onclick: () => reorder(1) }, tr('Nach vorn')), h('button.small', { title: tr('Unter alle anderen legen (Bild ab)'), onclick: () => reorder(-1) }, tr('Nach hinten'))),
             h('label.small.muted', tr('Größe')),
@@ -2786,13 +2821,15 @@ export function createBuilderView({ sync, cid, go, play }) {
         const renderList = () => {
           const q = opt.search.trim().toLowerCase();
           const groups = [];
-          const button = ([t, d]) => h('button', { class: opt.obj === t ? 'active' : '', title: d.label, 'data-obj': t, onclick: (e) => pick(t, e.currentTarget) }, h('img', { src: previewUrl(t, B), alt: '', loading: 'lazy' }), h('span', d.label));
-          if (!q && recent.length) groups.push(h('div.small.muted', tr('Zuletzt benutzt')), h('div.mb-palette', { 'data-sec': 'recent' }, recent.map((t) => button([t, CATALOG[t]]))));
+          // Teile aus Asset-Packs nennen ihr Pack im Titel
+          const button = ([t, d]) => h('button', { class: opt.obj === t ? 'active' : '', title: d.pack ? `${d.label} – ${d.pack.name}` : d.label, 'data-obj': t, onclick: (e) => pick(t, e.currentTarget) }, h('img', { src: previewUrl(t, B), alt: '', loading: 'lazy' }), h('span', d.label));
+          const recentOk = recent.filter((t) => CATALOG[t] && !CATALOG[t].missing);
+          if (!q && recentOk.length) groups.push(h('div.small.muted', tr('Zuletzt benutzt')), h('div.mb-palette', { 'data-sec': 'recent' }, recentOk.map((t) => button([t, CATALOG[t]]))));
           // Auf Übersichtskarten stehen die Gebäude vorn
           const front = (c) => (c === 'building' ? 2 : c === 'fortress' ? 1 : 0);
           const cats = Object.entries(CATEGORIES).sort(([a], [b]) => (scene.scale ? front(b) - front(a) : 0));
           for (const [cat, label] of cats) {
-            const items = Object.entries(CATALOG).filter(([, d]) => d.cat === cat && (!q || d.label.toLowerCase().includes(q) || label.toLowerCase().includes(q)));
+            const items = Object.entries(CATALOG).filter(([, d]) => d.cat === cat && (!q || d.label.toLowerCase().includes(q) || label.toLowerCase().includes(q) || (typeof d.tags === 'string' && d.tags.toLowerCase().includes(q))));
             if (!items.length) continue;
             groups.push(h('div.small.muted', `${label} (${items.length})`), h('div.mb-palette', { 'data-sec': cat }, items.map(button)));
           }
@@ -2828,7 +2865,7 @@ export function createBuilderView({ sync, cid, go, play }) {
           h('div.small.muted', tr('Drehung beim Setzen')),
           choice([['off', tr('Fest')], ['slight', tr('Leicht schief')], ['quarter', tr('In 90°-Schritten')], ['free', tr('Beliebig')]], () => opt.rotMode, (v) => ((opt.rotMode = v), savePlace(), nextGhost())),
           h('div.row', { style: { gap: '4px', flexWrap: 'nowrap' } }, h('label.inline.small', { title: tr('Jedes zweite Stück wird gespiegelt gesetzt (nicht bei Dächern und Türmen)') }, flipR, tr('Zufällig spiegeln')), infoTip(tr('Jedes zweite Stück wird gespiegelt gesetzt (nicht bei Dächern und Türmen)'))),
-          search,
+          h('div.row', { style: { gap: '4px', flexWrap: 'nowrap' } }, search, h('button.small', { type: 'button', title: tr('Eigenes Bild als Teil hochladen (SVG, PNG oder WebP) – es landet im Pack „Eigene Teile“ und steht in allen Kampagnen bereit'), onclick: () => ownPiece() }, icon('upload'), tr(' Eigenes Teil …'))),
           list,
         );
       } else if (tool === 'label') {
@@ -3156,6 +3193,9 @@ export function createBuilderView({ sync, cid, go, play }) {
       try {
         await api('PUT', url, root);
         await renderer.ready(root);
+        // Teile ausgeschalteter oder entfernter Packs kommen nicht ins Kartenbild (dort bleibt die Stelle leer)
+        const lost = [root, ...(root.uppers || []), ...(root.lowers || [])].reduce((n, sc) => n + missingIn(sc.objects || []), 0);
+        if (lost) toast(tr('{n} Teile aus ausgeschalteten oder entfernten Packs fehlen im Kartenbild.', { n: lost }), 5000);
         const cv = renderer.compose(root, { noDoors: true }); // Türen zeichnet das Spiel selbst – sie gehen auf und zu
         lowKey = null;
         const { W, H } = sceneSize(root);
@@ -3214,11 +3254,15 @@ export function createBuilderView({ sync, cid, go, play }) {
     // --- Start -------------------------------------------------------------------------------------------------------
     (async () => {
       status.textContent = tr('Lädt …');
+      // Asset-Packs (mb-packs.js) gleichzeitig mit der Szene holen – ohne Server bleibt der eingebaute Katalog
+      const packsReady = loadPacks({ fresh: true });
       try {
         root = await api('GET', url);
       } catch {
         root = null;
       }
+      await packsReady;
+      started = true;
       let fresh = false;
       if (!root || typeof root !== 'object' || !root.cols) {
         // neue Karte: mit der gewählten Vorlage beginnen, sonst leer

@@ -1,0 +1,109 @@
+{
+  "packFormat": 1,
+  "id": "huettenstadt",
+  "name": { "de": "Hüttenstadt", "en": "Smelter Town" },
+  "version": "1.0.0",
+  "author": "Tabletop Forge",
+  "license": "MIT",
+  "description": {
+    "de": "Beispiel-Pack: Hochofen, Gussbett (kalt und glühend), Schlackenhalde, Schlagbaum und Steckbriefwand – dazu der Generator „Schmiedeviertel“.",
+    "en": "Example pack: blast furnace, casting bed (cold and glowing), slag heap, toll barrier and wanted posters – plus the “Smiths' quarter” generator."
+  },
+  "categories": [
+    { "id": "ironworks", "name": { "de": "Hüttenwerk", "en": "Ironworks" } }
+  ],
+  "pieces": [
+    {
+      "id": "blastFurnace",
+      "name": { "de": "Hochofen", "en": "Blast furnace" },
+      "category": "ironworks",
+      "tags": ["hochofen", "schmelzofen", "furnace", "smelter", "iron"],
+      "sizePx": [210, 210],
+      "images": ["images/blast-furnace.svg"],
+      "height": 40,
+      "blocksSight": true,
+      "light": { "bright": 15, "dim": 30, "color": "#ff8a3a", "flicker": true },
+      "animation": { "effect": "glow", "speed": 0.8, "color": "#ff8a3a" }
+    },
+    {
+      "id": "castingBed",
+      "name": { "de": "Gussbett", "en": "Casting bed" },
+      "category": "ironworks",
+      "tags": ["gussbett", "masseln", "roheisen", "casting", "pig iron"],
+      "sizePx": [280, 140],
+      "layer": "rug",
+      "height": 2,
+      "variants": [
+        { "image": "images/casting-bed-cold.svg", "name": { "de": "erkaltet", "en": "cold" }, "light": null },
+        { "image": "images/casting-bed-hot.svg", "name": { "de": "glühend", "en": "glowing" }, "light": { "bright": 5, "dim": 10, "color": "#ff8a3a", "flicker": true } }
+      ]
+    },
+    {
+      "id": "slagHeap",
+      "name": { "de": "Schlackenhalde", "en": "Slag heap" },
+      "category": "ironworks",
+      "tags": ["schlacke", "halde", "slag", "spoil"],
+      "sizePx": [280, 220],
+      "scalable": true,
+      "height": 18,
+      "animation": { "effect": "smoke", "speed": 0.6, "at": [-20, -30] },
+      "images": ["images/slag-heap.svg"]
+    },
+    {
+      "id": "tollBar",
+      "name": { "de": "Schlagbaum", "en": "Toll barrier" },
+      "category": "outdoor",
+      "tags": ["schlagbaum", "schranke", "barrier", "checkpoint"],
+      "sizePx": [220, 44],
+      "height": 14,
+      "images": ["images/toll-bar.svg"]
+    },
+    {
+      "id": "wantedPosts",
+      "name": { "de": "Steckbriefwand", "en": "Wanted posters" },
+      "category": "outdoor",
+      "tags": ["steckbrief", "aushang", "wanted", "notice"],
+      "sizePx": [140, 36],
+      "height": 16,
+      "wallMount": true,
+      "images": ["images/wanted-posts.svg"]
+    }
+  ],
+  "generators": [
+    {
+      "id": "smithsQuarter",
+      "apiVersion": 1,
+      "name": { "de": "Schmiedeviertel", "en": "Smiths' quarter" },
+      "description": {
+        "de": "Gasse mit Häusern und Schmieden, am Ende das Hüttenwerk mit Hochofen, Gussbett und Schlackenhalde; Schlagbaum an der Einfahrt.",
+        "en": "A lane with houses and smithies, the ironworks with blast furnace, casting bed and slag heap at its end; a toll barrier at the entrance."
+      },
+      "script": "gen/smiths-quarter.js",
+      "uses": ["anvil", "barrel", "crate", "crateStack", "coalPile", "logPile", "cart", "handcart", "streetLamp", "trough", "wallTorch", "grindstone", "sack"],
+      "params": [
+        {
+          "id": "size", "type": "select", "default": "M",
+          "label": { "de": "Größe", "en": "Size" },
+          "options": [
+            { "value": "S", "label": { "de": "Klein", "en": "Small" } },
+            { "value": "M", "label": { "de": "Mittel", "en": "Medium" } },
+            { "value": "L", "label": { "de": "Groß", "en": "Large" } }
+          ]
+        },
+        {
+          "id": "forges", "type": "number", "min": 1, "max": 4, "step": 1, "default": 2,
+          "label": { "de": "Schmieden", "en": "Smithies" }
+        },
+        {
+          "id": "time", "type": "select", "default": "day",
+          "label": { "de": "Tageszeit", "en": "Time of day" },
+          "options": [
+            { "value": "day", "label": { "de": "Tag", "en": "Day" } },
+            { "value": "evening", "label": { "de": "Abend", "en": "Evening" } },
+            { "value": "night", "label": { "de": "Nacht", "en": "Night" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ export const SECTION_META = {
     scope: () => tr('diese Kampagne'),
     about: () => tr('Name, Anzeigen, Regeln & Kampf, BasaltNotes, Sicherung'),
   },
+  packs: { icon: 'image', title: () => tr('Asset-Packs'), scope: () => tr('alle Kampagnen'), about: () => tr('Zusätzliche Teile für den Kartenbauer: installieren, aktualisieren, ein- und ausschalten, eigene Teile') },
   displays: { icon: 'monitor', admin: true, title: () => tr('Anzeigen & Geräte'), scope: () => tr('alle Kampagnen · nur Admins'), about: () => tr('Spieltisch-Maße, Geräte (Kiosks und freigegebene Anzeigen), Kiosk-Updates, LED-Streifen') },
   services: { icon: 'sparkles', admin: true, title: () => tr('Dienste'), scope: () => tr('alle Kampagnen · nur Admins'), about: () => tr('Sprachmodell, Bildgenerator, BasaltNotes und Regelwerk') },
   system: { icon: 'server', admin: true, title: () => tr('System'), scope: () => tr('alle Kampagnen · nur Admins'), about: () => tr('Benutzer & Rollen, Regelseite für Spieler, Anmeldung, Version und Serverwerte') },
@@ -273,6 +274,10 @@ export async function buildSection(id, ctx) {
     case 'campaign': {
       const { campaignSection } = await import('./settings-campaign.js');
       return campaignSection(ctx);
+    }
+    case 'packs': {
+      const { packsSection } = await import('./packs-ui.js');
+      return packsSection(ctx);
     }
     case 'displays':
       return displaysSection(ctx);

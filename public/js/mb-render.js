@@ -2,7 +2,7 @@
 // Aufbau in Stufen, die einzeln zwischengespeichert werden: Gelände (langsam, Bildpunkt für Bildpunkt gemalt) →
 // Gebäude (Böden, Wände, deren Schatten) → Zusammensetzen mit Gegenständen und einem gemeinsamen Schattenwurf.
 import { CELL, rng, hashStr, valueNoise, tileField, boxBlur, chamfer, marchingSquares, chaikin, resample, normals, buildingOutline, wallPieces, arcPieces, inRoom, isRuinWall, isTimberWall, ruinPieces, ruinArcPieces, ringOutsides, wallArc, wallDist, wallPoints, fieldDir, inPoly, hullGeom, hullPieces, edgeNearest, massPolys, inMass, openingDepth, roomThick, wallThick, hasThick, endTowerR } from './mb-geom.js';
-import { INK, LIGHT, SHAPES, biomeOf, sprite, moduleOpenings, moduleEnds, MODULES } from './mb-assets.js';
+import { INK, LIGHT, SHAPES, biomeOf, sprite, moduleOpenings, moduleEnds, MODULES, CATALOG, packVariant } from './mb-assets.js';
 import { drawDoor } from './doors.js';
 import { ink, rockRingPts } from './mb-ink.js';
 import { paintRegion, regionKey } from './gen/region-paint.js';
@@ -2558,6 +2558,41 @@ function mulberryLike(seed) {
 // --- Szene → Bild ------------------------------------------------------------------------------------------------------
 export const sceneSize = (scene) => ({ W: scene.cols * CELL, H: scene.rows * CELL });
 
+/**
+ * Belebte Teile aus Asset-Packs (animation in pack.json) für map.anim.pieces: je Teil Lage, Größe, Drehung, Spiegelung,
+ * Bild und Effekt – mapanim.js legt daraus Elemente über die Karte (das Kartenbild enthält das Teil unbewegt).
+ * fx: sway | glow | spin | bob | smoke | img (eigene Animation: animiertes WebP/PNG). Höchstens 300 Teile.
+ */
+export function packAnim(scene, B) {
+  const out = [];
+  for (const o of scene.objects || []) {
+    const def = CATALOG[o.t];
+    const a = def?.anim;
+    if (!a || def.missing || out.length >= 300) continue;
+    const sp = sprite(o, B, 1);
+    if (!sp) continue;
+    const rot = Math.round(o.rot || 0);
+    const p = { x: Math.round(o.x), y: Math.round(o.y), w: Math.round(sp.w), h: Math.round(sp.h), r: rot, fx: a.image ? 'img' : a.effect, src: a.src || def.imgs[packVariant(def, o.v)] };
+    if (o.flip) p.f = 1;
+    if (a.speed && a.speed !== 1) p.sp = a.speed;
+    if (p.fx === 'glow' || p.fx === 'smoke') {
+      // Punkt im Teil (at, sonst Lichtpunkt bzw. Mitte), mitgedreht und mitgespiegelt
+      const [ax0, ay] = a.at || def.lightAt || [0, 0];
+      const k = o.s || 1;
+      const ax = (o.flip ? -ax0 : ax0) * k;
+      const ra = (rot * Math.PI) / 180;
+      p.at = [Math.round(o.x + ax * Math.cos(ra) - ay * k * Math.sin(ra)), Math.round(o.y + ax * Math.sin(ra) + ay * k * Math.cos(ra))];
+      const l = typeof def.light === 'function' ? def.light(o.v || 0) : def.light;
+      if (p.fx === 'glow') {
+        p.c = a.color || l?.color || '#ffd27a';
+        p.rad = Math.round(Math.max(sp.w, sp.h) * 0.75);
+      } else if (a.color) p.c = a.color;
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 export class SceneRenderer {
   constructor() {
     this.out = canvas(1, 1);
@@ -3458,9 +3493,11 @@ export class SceneRenderer {
         water.rings.push([Math.round(o.x), Math.round(o.y), r, hashStr(o.id), mask.includes('0') ? mask : null]);
       }
     }
-    // Unter der Erde ziehen weder Wolken noch Vögel; ohne Wasser gibt es dort nichts zu bewegen
-    if (B.solid) return any ? { v: 1, biome: scene.biome, trees, water, birds: false, clouds: false } : null;
-    return { v: 1, biome: scene.biome, trees, water };
+    const pieces = packAnim(scene, B);
+    const extra = pieces.length ? { pieces } : {};
+    // Unter der Erde ziehen weder Wolken noch Vögel; ohne Wasser (und ohne belebte Pack-Teile) gibt es dort nichts zu bewegen
+    if (B.solid) return any || pieces.length ? { v: 1, biome: scene.biome, trees, water, birds: false, clouds: false, ...extra } : null;
+    return { v: 1, biome: scene.biome, trees, water, ...extra };
   }
 
   /** Bild eines Gegenstands; lädt es noch, wird nach dem Laden onLoad gerufen. */
@@ -3511,6 +3548,8 @@ export class SceneRenderer {
     const list = [];
     for (const o of scene.objects || []) {
       if (hide?.has(o.id)) continue;
+      // Platzhalter fehlender Pack-Teile nur im Kartenbauer, nie im gebackenen Kartenbild
+      if (noDoors && CATALOG[o.t]?.missing) continue;
       const sp = this.spriteOf(scene, o);
       if (sp?.img) list.push([o, sp]);
     }

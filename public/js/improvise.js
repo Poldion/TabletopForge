@@ -105,6 +105,8 @@ export async function generateMapToTable(ctx, addScene) {
   const intro = withSession
     ? tr('Es entsteht eine neue Karte aus wenigen Eckdaten. Sie kommt als Stegreif-Szene hinter die aktuelle und liegt gleich auf dem Spieltisch; die bisherige Karte bleibt unverändert.')
     : tr('Es entsteht eine neue Karte aus wenigen Eckdaten. Sie liegt gleich auf dem Spieltisch; die bisherige Karte bleibt unverändert.');
+  // Generatoren aus Asset-Packs vorher laden – sonst fiele eine zuletzt gewählte Pack-Kartenart auf „outdoor“ zurück
+  await (await import('./mb-packs.js')).loadPacks();
   const pick = await T.askGenerate(GENERATORS[last.kind] ? last.kind : 'outdoor', last.params || {}, { intro });
   if (!pick) return;
   store(GEN_KEY, { kind: pick.kind, params: { ...(last.params || {}), [pick.kind]: pick.params } });

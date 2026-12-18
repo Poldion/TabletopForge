@@ -483,6 +483,16 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
     umstellbar): Das halbiert die Arbeit des Grafikchips, und das Gerät bleibt einige Grad kühler.
     Wird ein Kiosk-Gerät zu heiß (ab 87 °C), pausiert die Belebung von selbst, bis es abgekühlt ist – die Karte
     steht dann still, alles andere läuft weiter. Die Geräteliste zeigt die Temperatur und den Hitzeschutz an.
+- **Asset-Packs** (Einstellungen › Asset-Packs): zusätzliche Teile für den Kartenbauer – Möbel, Gebäude, Pflanzen,
+  Effekte – als ZIP-Datei mit `pack.json` und Bildern (SVG, PNG, WebP), unabhängig von App-Updates. Packs gelten für
+  alle Kampagnen und lassen sich einzeln ein- und ausschalten, aktualisieren und entfernen; Teile eines fehlenden
+  Packs zeigt der Kartenbauer als Platzhalter. Einzelne Bilder lädt man im Kartenbauer hoch (Werkzeug „Gegenstand“ ›
+  „Eigenes Teil …“, Pack „Eigene Teile“). Ein Pack kann zusätzlich **Kartengeneratoren** mitbringen: Sie erscheinen
+  im Dialog „Karte erzeugen“ neben den eingebauten Arten. Weil sie Programmcode enthalten, dürfen nur Admins solche
+  Packs installieren; der Code läuft abgeschottet (eigener Web Worker ohne Netz, ohne Zugriff auf Seite und Anmeldung,
+  Zeitgrenze 20 Sekunden), und sein Ergebnis wird vor dem Übernehmen geprüft. Packs gehören nicht zur
+  Kampagnen-Sicherung. Eigene Packs bauen: [docs/asset-packs.de.md](asset-packs.de.md) (Aufbau, alle Felder,
+  Generator-Schnittstelle, Beispiel-Pack „Hüttenstadt“ unter `examples/packs/huettenstadt`).
 - **Karten mit Wänden einlesen:** Dateien im Universal-VTT-Format (`.dd2vtt`, `.uvtt`, `.df2vtt`), wie sie viele
   Kartenzeichner und Kartenpakete mitbringen, lassen sich bei „Neue Karte“ wie ein Bild hochladen. Das Kartenbild wird
   herausgelöst; Raster, Wände, Türen und Lichtquellen kommen mit. Türen öffnet und schließt die Spielleitung per

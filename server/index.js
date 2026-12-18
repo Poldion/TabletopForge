@@ -23,6 +23,8 @@ import { cleanRender } from '../shared/devices.js';
 import { RULES_VERSIONS } from '../shared/rules-version.js';
 import { createDemoCampaign } from './demo/demo.js';
 import { installBackup, importLimits } from './backup.js';
+import { installPacks } from './packs.js';
+import { installSandbox } from './pack-sandbox.js';
 import { parseTrustProxy, trustProxyWarning, parseHostList, hostEntry } from './network.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -301,6 +303,11 @@ app.delete('/api/campaigns/:id', (req, res) => {
 
 // Sicherung: Export als ZIP mit allen Dateien, Import als neue Kampagne, „Als Vorlage duplizieren“ (server/backup.js)
 installBackup(app, { version: VERSION, maxUploadMb: MAX_UPLOAD_MB, roots: WRITABLE_ROOTS });
+
+// Asset-Packs für den Kartenbauer (server/packs.js): gelten für alle Kampagnen; offene Kartenbauer laden sie neu
+installPacks(app, { onChange: () => io.to('staff').emit('packs') });
+// Worker-Skript, in dem der Kartenbauer Generatoren aus Packs abgeschottet ausführt (server/pack-sandbox.js)
+installSandbox(app);
 
 // --- Dateien -----------------------------------------------------------------
 

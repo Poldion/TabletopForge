@@ -35,8 +35,10 @@ const patterns = pack
       .map(([k, v]) => {
         const names = [];
         const re = new RegExp(`^${k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\\?\{(\w+)\\?\}/g, (_, n) => (names.push(n), '(.+?)'))}$`);
-        return { re, names, v };
+        return { re, names, v, fixed: k.replace(/\{\w+\}/g, '').length };
       })
+      // das genaueste Muster zuerst (mehr feste Zeichen), damit allgemeine wie „{name}: {cond}“ nichts verschlucken
+      .sort((a, b) => b.fixed - a.fixed)
   : [];
 
 const fill = (s, params) => (params ? String(s).replace(/\{(\w+)\}/g, (m, k) => (params[k] ?? m)) : s);
