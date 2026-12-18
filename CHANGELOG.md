@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.69.2] – 2026-12-18
+
+### Added
+
+- New map builder pieces for smelting towns: blast furnace (with glowing light), casting bed (cold or glowing – only
+  the glowing one gives light), slag heap, toll barrier and a wanted-poster board.
+
 ## [0.69.1] – 2026-12-16
 
 ### Fixed

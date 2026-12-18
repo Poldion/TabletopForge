@@ -1,6 +1,11 @@
 // English language pack: German interface text (key) → English. Generated from the translation parts;
 // keys missing here simply stay German.
 export default {
+  "Hochofen": "Blast furnace",
+  "Gussbett": "Casting bed",
+  "Schlackenhalde": "Slag heap",
+  "Schlagbaum": "Toll barrier",
+  "Steckbriefwand": "Wanted posters",
   "Aus (empfohlen, schnell)": "Off (recommended, fast)",
   "Wenig": "Low",
   "Viel": "High",

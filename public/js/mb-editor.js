@@ -2981,7 +2981,9 @@ export function createBuilderView({ sync, cid, go, play }) {
           // Feuerstellen und Laternen leuchten: als Lichtquellen der Karte übernehmen (eigene Lichter der Spielleitung bleiben)
           const lights = Object.fromEntries(Object.entries(map.lights || {}).filter(([k]) => !k.startsWith('mb')));
           for (const o of sc.objects) {
-            const l = CATALOG[o.t]?.light;
+            // Licht je Ausführung möglich (z. B. nur das glühende Gussbett): light als Funktion der Variante
+            const def = CATALOG[o.t]?.light;
+            const l = typeof def === 'function' ? def(o.v || 0) : def;
             if (!l) continue;
             // Lichtpunkt des Gegenstands (bei der Wandfackel ein Stück vor der Wand), mitgedreht
             const [ax, ay] = CATALOG[o.t].lightAt || [0, 0];

@@ -6,6 +6,7 @@ import { drawnAssets } from './mb-assets3.js';
 import { extraAssets } from './mb-assets4.js';
 import { cityAssets } from './mb-assets5.js';
 import { buildingAssets } from './gen/assets-building.js';
+import { stahlheimAssets } from './gen/assets-stahlheim.js';
 import { dungeonAssets } from './gen/assets-dungeon.js';
 import { cryptAssets } from './gen/assets-crypt.js';
 import { caveAssets } from './gen/assets-cave.js';
@@ -572,7 +573,7 @@ export const CATALOG = {
   const tools = { svg, svgF, O, T, WD, disc, planks, grain, smoothPath, f1, INK, LIGHT, mulberry };
   Object.assign(CATALOG, moreAssets(tools), drawnAssets(tools), extraAssets(tools), cityAssets(tools), outdoorAssets(tools));
   // Gegenstände der Kartengeneratoren (gen/*.js)
-  Object.assign(CATALOG, buildingAssets(tools), dungeonAssets(tools), cryptAssets(tools), caveAssets(tools), ruinAssets(tools), outdoorGenAssets(tools), townAssets(tools), shipAssets(tools), castleGenAssets(tools));
+  Object.assign(CATALOG, buildingAssets(tools), dungeonAssets(tools), cryptAssets(tools), caveAssets(tools), ruinAssets(tools), outdoorGenAssets(tools), townAssets(tools), shipAssets(tools), castleGenAssets(tools), stahlheimAssets(tools));
 }
 export const CATEGORIES = { furniture: tr('Möbel'), goods: tr('Vorräte'), dungeon: tr('Dungeon'), building: tr('Gebäude'), fortress: tr('Burg & Festung'), outdoor: tr('Draußen'), nature: tr('Natur'), ship: tr('Schiff & Hafen') };
 // Regional- und Reisekarte (gen/region.js): Farbwelten für Farbe und Pergament, Symbole in beiden Stilen
