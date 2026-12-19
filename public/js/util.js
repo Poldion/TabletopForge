@@ -197,10 +197,13 @@ export function forgetImage(url) {
 
 export function debounce(fn, ms) {
   let t;
-  return (...args) => {
+  const d = (...args) => {
     clearTimeout(t);
     t = setTimeout(() => fn(...args), ms);
   };
+  /** Ausstehenden Aufruf verwerfen. */
+  d.cancel = () => clearTimeout(t);
+  return d;
 }
 
 export const sortBy = (arr, key) =>

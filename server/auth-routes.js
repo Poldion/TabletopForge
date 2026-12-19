@@ -232,6 +232,26 @@ export function installAuth(app, { kiosks, onChange = () => {}, devicePresence =
     }
   });
 
+  // --- API-Schlüssel für die MCP-Schnittstelle (Mein Konto) ---------------------------------
+  // Nur angemeldete Personen, nur die eigenen Schlüssel. Ohne Konten gibt es keine Schlüssel (und kein /mcp).
+  const ownKeys = (req, res, next) => (req.auth?.kind === 'user' ? next() : fail(res, 403, 'API-Schlüssel gibt es nur mit eingerichteter Anmeldung (Konten).'));
+  app.get('/api/account/keys', ownKeys, (req, res) => res.json(auth.listApiKeys(req.auth.userId)));
+  app.post('/api/account/keys', ownKeys, (req, res) => {
+    try {
+      res.status(201).json(auth.createApiKey(req.auth.userId, req.body?.name));
+    } catch (err) {
+      fail(res, 400, errMsg(err));
+    }
+  });
+  app.delete('/api/account/keys/:id', ownKeys, (req, res) => {
+    try {
+      auth.revokeApiKey(req.auth.userId, req.params.id);
+      res.status(204).end();
+    } catch (err) {
+      fail(res, 404, errMsg(err));
+    }
+  });
+
   // --- Anzeigen koppeln -------------------------------------------------------------------
   // Anzeige: Kopplung beginnen → Code + QR-Code zeigen → regelmäßig nachfragen, bis bestätigt
   app.post('/api/auth/pair/start', (req, res) => {

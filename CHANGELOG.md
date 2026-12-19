@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.71.0] – 2026-12-19
+
+### Added
+
+- **MCP interface for maps.** Language models and other tools can build maps through `/mcp` (Model Context Protocol,
+  Streamable HTTP) without using the interface: list campaigns and maps, search the piece catalogue (including asset
+  packs), create maps, read and edit the map builder plan (rooms, walls, doors, pieces, furnishing, paths, water,
+  labels, floors – atomic, with precise errors), get a schematic preview image and run the built-in generators. The
+  finished map image is still baked in the map builder (“Apply map”). See `docs/mcp.md`.
+- **API keys.** Settings › My account creates named API keys (shown once, revocable) for the MCP interface. A key only
+  opens `/mcp`, works for all campaigns of the account and cannot delete maps or campaigns or reach accounts,
+  settings, packs or backups. Wrong keys are rate-limited; without accounts the interface is off.
+
 ## [0.70.0] – 2026-12-18
 
 ### Added

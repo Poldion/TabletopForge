@@ -19,7 +19,7 @@ const PAIR_MS = 15 * 60 * 1000; // so lange gilt ein Kopplungscode
 const KIOSK_TOKEN_MS = 10 * 60 * 1000; // Anmeldung des Kiosk-Browsers nach dem Start
 export const ROLES = { admin: 'Admin', dm: 'Spielleitung' };
 
-let db = { users: [], sessions: [], devices: [] };
+let db = { users: [], sessions: [], devices: [], apiKeys: [] };
 try {
   db = { ...db, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) };
 } catch {
@@ -183,6 +183,7 @@ export function deleteUser(id, actor) {
   if (u.role === 'admin' && db.users.filter((x) => x.role === 'admin').length === 1) throw new Error('Es muss mindestens einen Admin geben.');
   db.users = db.users.filter((x) => x !== u);
   db.sessions = db.sessions.filter((s) => !(s.kind === 'user' && s.subject === id));
+  db.apiKeys = (db.apiKeys || []).filter((k) => k.userId !== id);
   save();
 }
 
@@ -292,6 +293,55 @@ export function setCookie(req, res, token, maxAgeMs) {
 export const clearCookie = (req, res) => setCookie(req, res, '', 0);
 export const USER_COOKIE_MS = USER_SESSION_MS;
 export const DEVICE_COOKIE_MS = 400 * 24 * 3600 * 1000; // Browser begrenzen Cookies auf ~400 Tage
+
+// --- API-Schlüssel (MCP-Schnittstelle für Sprachmodelle) ----------------------------------------------------------------
+// Je Konto beliebig viele benannte Schlüssel. Gespeichert wird nur der Hash (SHA-256 genügt: der Schlüssel ist ein
+// langer Zufallswert, kein Passwort). Der Schlüssel selbst wird nur beim Anlegen einmal gezeigt. Er erlaubt nur die
+// MCP-Schnittstelle (/mcp: Karten lesen und bauen), nie die übrigen Schnittstellen oder Seiten.
+export const API_KEY_PREFIX = 'tfk_';
+const API_KEYS_PER_USER = 20;
+const keyList = () => (db.apiKeys ||= []);
+const publicKey = (k) => ({ id: k.id, name: k.name, hint: k.hint, createdAt: k.createdAt, lastUsed: k.lastUsed || null });
+
+/** Schlüssel eines Kontos (ohne Hash). */
+export const listApiKeys = (userId) => keyList().filter((k) => k.userId === userId).map(publicKey);
+
+/** Neuen Schlüssel anlegen: liefert { key (nur jetzt sichtbar), info }. */
+export function createApiKey(userId, name) {
+  if (!findUser(userId)) throw new Error('Konto nicht gefunden.');
+  if (keyList().filter((k) => k.userId === userId).length >= API_KEYS_PER_USER) throw new Error('Zu viele Schlüssel – bitte erst einen widerrufen.');
+  const key = API_KEY_PREFIX + randomToken(32);
+  const k = { id: newId(), userId, name: cleanName(name) || 'MCP', hash: sha256(key), hint: key.slice(-4), createdAt: Date.now() };
+  keyList().push(k);
+  save();
+  return { key, info: publicKey(k) };
+}
+
+/** Schlüssel widerrufen (nur eigene). */
+export function revokeApiKey(userId, id) {
+  const before = keyList().length;
+  db.apiKeys = keyList().filter((k) => !(k.userId === userId && k.id === id));
+  if (db.apiKeys.length === before) throw new Error('Schlüssel nicht gefunden.');
+  save();
+}
+
+/**
+ * Wer steckt hinter einem Schlüssel? { kind: 'apikey', userId, name, role, keyId } oder null. Nur mit eingerichteter
+ * Anmeldung (ohne Konten gibt es keine Schlüssel). „Zuletzt benutzt“ wird höchstens minütlich gespeichert.
+ */
+export function resolveApiKey(key) {
+  if (!active() || typeof key !== 'string' || !key.startsWith(API_KEY_PREFIX) || key.length > 200) return null;
+  const h = sha256(key);
+  const k = keyList().find((x) => safeEqual(x.hash, h));
+  const u = k && findUser(k.userId);
+  if (!u) return null;
+  const now = Date.now();
+  if (now - (k.lastUsed || 0) > 60_000) {
+    k.lastUsed = now;
+    save();
+  }
+  return { kind: 'apikey', userId: u.id, name: u.name, role: u.role, keyId: k.id };
+}
 
 // --- Anzeigegeräte und Kopplung ----------------------------------------------------------
 

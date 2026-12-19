@@ -18,7 +18,7 @@ import { renderForm } from './render-form.js';
 /** Bereiche: Symbol, Titel, Geltungsbereich („Gilt für: …“), Inhalt in Kürze (Übersicht), admin = Technik. */
 export const SECTION_META = {
   device: { icon: 'laptop', title: () => tr('Dieses Gerät'), scope: () => tr('nur dieser Browser'), about: () => tr('Sprache, Aufteilung beim Spielen, Werkzeugleiste, Lineal, Kartenbauer, Darstellung als Anzeige') },
-  account: { icon: 'user', title: () => tr('Mein Konto'), scope: (ctx) => tr('dein Konto „{name}“', { name: ctx.st?.me?.name || '' }), about: () => tr('Passwort, „Folgt mir“-Links mit QR-Code, Abmelden') },
+  account: { icon: 'user', title: () => tr('Mein Konto'), scope: (ctx) => tr('dein Konto „{name}“', { name: ctx.st?.me?.name || '' }), about: () => tr('Passwort, „Folgt mir“-Links mit QR-Code, API-Schlüssel für Sprachmodelle (MCP), Abmelden') },
   campaign: {
     icon: 'folder',
     title: (ctx) => (ctx.campaignName() ? tr('Kampagne „{name}“', { name: ctx.campaignName() }) : tr('Kampagne')),
@@ -135,12 +135,13 @@ async function accountSection(ctx) {
   if (!st?.active) {
     return card(null, h('p', tr('Ohne Anmeldung gibt es keine Konten.')), goLink(ctx, tr('Anmeldung einrichten'), 'system', 'login'));
   }
-  const [{ ownAccountCard, signedInLine }, { followLinks }] = await Promise.all([import('./users.js'), import('./screens.js')]);
+  const [{ ownAccountCard, signedInLine }, { followLinks }, { apiKeysCard }] = await Promise.all([import('./users.js'), import('./screens.js'), import('./api-keys-ui.js')]);
   return h(
     'div',
     signedInLine(st),
     group('password', null, ownAccountCard(st, { onChange: ctx.refresh })),
     group('follow', null, card(tr('„Folgt mir“-Links'), followLinks({ sync: ctx.live }))),
+    group('keys', null, apiKeysCard()),
     group('logout', null, card(tr('Abmelden'), h('p.small.muted', tr('Meldet dieses Gerät ab. Andere Geräte bleiben angemeldet.')), h('button', { onclick: logout }, icon('user'), tr(' Abmelden')))),
   );
 }

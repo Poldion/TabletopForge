@@ -25,6 +25,7 @@ import { createDemoCampaign } from './demo/demo.js';
 import { installBackup, importLimits } from './backup.js';
 import { installPacks } from './packs.js';
 import { installSandbox } from './pack-sandbox.js';
+import { installMcp } from './mcp.js';
 import { parseTrustProxy, trustProxyWarning, parseHostList, hostEntry } from './network.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -308,6 +309,14 @@ installBackup(app, { version: VERSION, maxUploadMb: MAX_UPLOAD_MB, roots: WRITAB
 installPacks(app, { onChange: () => io.to('staff').emit('packs') });
 // Worker-Skript, in dem der Kartenbauer Generatoren aus Packs abgeschottet ausführt (server/pack-sandbox.js)
 installSandbox(app);
+// MCP-Schnittstelle für Sprachmodelle: Karten lesen und bauen per API-Schlüssel (server/mcp.js). Offene Kartenbauer
+// laden den Bauplan neu, wenn er von dort geändert wurde (Ereignis „scene“).
+installMcp(app, {
+  version: VERSION,
+  sceneFile: (cid, mapId) => sceneFile(cid, mapId),
+  broadcast: (cid, ops) => broadcast(cid, ops),
+  notifyScene: (cid, mapId) => io.to(cid).emit('scene', { mapId }),
+});
 
 // --- Dateien -----------------------------------------------------------------
 

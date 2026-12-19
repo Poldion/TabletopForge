@@ -493,6 +493,12 @@ einen digitalen Spieltisch (einen liegenden Fernseher) sowie ein Spieler-Display
   Zeitgrenze 20 Sekunden), und sein Ergebnis wird vor dem Übernehmen geprüft. Packs gehören nicht zur
   Kampagnen-Sicherung. Eigene Packs bauen: [docs/asset-packs.de.md](asset-packs.de.md) (Aufbau, alle Felder,
   Generator-Schnittstelle, Beispiel-Pack „Hüttenstadt“ unter `examples/packs/huettenstadt`).
+- **Karten mit einem Sprachmodell bauen (MCP):** Sprachmodelle können Kartenbauer-Karten über die
+  MCP-Schnittstelle unter `/mcp` lesen und bauen – Räume, Wände, Türen, Einrichtung, Gelände, Generatoren und eine
+  schematische Vorschau. Setzt Konten voraus; jede Person legt unter Einstellungen › Mein Konto API-Schlüssel an
+  (einmal angezeigt, widerrufbar). Ein Schlüssel kann nur Karten lesen und bauen (nichts löschen, keine anderen
+  Einstellungen). Das Kartenbild entsteht weiter im Browser: Karte im Kartenbauer öffnen und „Karte übernehmen“.
+  Einrichtung und alle Werkzeuge: [docs/mcp.de.md](mcp.de.md).
 - **Karten mit Wänden einlesen:** Dateien im Universal-VTT-Format (`.dd2vtt`, `.uvtt`, `.df2vtt`), wie sie viele
   Kartenzeichner und Kartenpakete mitbringen, lassen sich bei „Neue Karte“ wie ein Bild hochladen. Das Kartenbild wird
   herausgelöst; Raster, Wände, Türen und Lichtquellen kommen mit. Türen öffnet und schließt die Spielleitung per

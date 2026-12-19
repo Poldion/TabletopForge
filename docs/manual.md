@@ -472,6 +472,11 @@ lying flat) and a player display, all from one browser.
   result is checked before it is used. Packs are not part of the campaign backup. Building your own packs:
   [docs/asset-packs.md](asset-packs.md) (structure, every field, generator API, example pack “Smelter Town” in
   `examples/packs/huettenstadt`).
+- **Building maps with a language model (MCP):** language models can read and build map-builder maps
+  through the MCP interface at `/mcp` – rooms, walls, doors, furniture, terrain, generators and a schematic preview.
+  Requires accounts; each person creates API keys under Settings › My account (shown once, revocable). A key can only
+  read and build maps (no deleting, no other settings). The map image is still applied in the browser: open the map
+  in the map builder and press “Apply map”. Setup and all tools: [docs/mcp.md](mcp.md).
 - **Importing maps with walls:** files in the Universal VTT format (`.dd2vtt`, `.uvtt`, `.df2vtt`), as exported by
   many map makers and map packs, can be uploaded under “New map” like an image. The map image is extracted; grid,
   walls, doors and light sources come along. The game master opens and closes doors with a click, and the Room tool

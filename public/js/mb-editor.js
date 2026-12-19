@@ -229,9 +229,10 @@ export function createBuilderView({ sync, cid, go, play }) {
     }
 
     // --- Szene, Verlauf, Speichern ---------------------------------------------------------------------------------
+    let saving = null; // laufendes Speichern (darauf wartet das Neuladen nach einer Änderung von außen)
     const save = debounce(async () => {
       try {
-        await api('PUT', url, root);
+        await (saving = api('PUT', url, root));
         status.textContent = baked ? tr('Gespeichert') : tr('Gespeichert · Kartenbild noch nicht übernommen');
       } catch (err) {
         status.textContent = tr('Speichern fehlgeschlagen: {message}', { message: err.message });
@@ -248,6 +249,8 @@ export function createBuilderView({ sync, cid, go, play }) {
     function touched() {
       baked = false;
       edited = true;
+      // gespeichert merkt sich der Bauplan, dass das Kartenbild noch nicht dazu passt (auch für die MCP-Schnittstelle)
+      root.unbaked = true;
       status.textContent = tr('Wird gespeichert …');
       save();
       undoBtn.disabled = hIndex <= 0;
@@ -2532,6 +2535,46 @@ export function createBuilderView({ sync, cid, go, play }) {
     };
     let started = false;
     sync.socket?.on('packs', onPacks);
+    // Bauplan von außen geändert (MCP-Schnittstelle, server/mcp.js): neu laden – rückgängig machbar wie jede Änderung
+    const onScene = async (msg) => {
+      if (!el.isConnected && started) return sync.socket?.off('scene', onScene);
+      if (msg?.mapId !== mapId || !started) return;
+      // während des Backens nicht dazwischenfunken: danach nachladen
+      if (baking) return (reloadAfterBake = true);
+      // Der Stand von außen gewinnt: ausstehendes Speichern verwerfen, laufendes abwarten (sonst überschriebe es ihn)
+      save.cancel();
+      await saving?.catch(() => {});
+      let next;
+      try {
+        next = await api('GET', url);
+      } catch {
+        return;
+      }
+      if (!next || typeof next !== 'object' || !next.cols) return;
+      root = next;
+      chain = null;
+      sel = null;
+      multi = [];
+      link();
+      if (root._populate) {
+        delete root._populate;
+        populate();
+        save();
+      }
+      history.splice(hIndex + 1);
+      history.push(JSON.stringify(root));
+      hIndex = history.length - 1;
+      baked = false;
+      status.textContent = tr('Gespeichert · Kartenbild noch nicht übernommen');
+      undoBtn.disabled = hIndex <= 0;
+      redoBtn.disabled = true;
+      syncTop();
+      renderSide();
+      recompose();
+      toast(tr('Der Bauplan wurde von außen geändert (MCP) und neu geladen.'), 4000);
+    };
+    sync.socket?.on('scene', onScene);
+    let reloadAfterBake = false;
     async function ownPiece() {
       const res = await ownPieceDialog({ categories: Object.entries(CATEGORIES).filter(([k]) => !k.startsWith('pack:')) });
       if (res?.piece) await reloadPacks(`pack:${res.pack.id}/${res.piece}`);
@@ -3191,6 +3234,7 @@ export function createBuilderView({ sync, cid, go, play }) {
       bakeBtn.disabled = true;
       status.textContent = tr('Kartenbild wird erzeugt …');
       try {
+        delete root.unbaked;
         await api('PUT', url, root);
         await renderer.ready(root);
         // Teile ausgeschalteter oder entfernter Packs kommen nicht ins Kartenbild (dort bleibt die Stelle leer)
@@ -3232,12 +3276,18 @@ export function createBuilderView({ sync, cid, go, play }) {
         status.textContent = tr('Kartenbild übernommen');
         return true;
       } catch (err) {
+        root.unbaked = true;
+        save();
         status.textContent = '';
         toast(tr('Kartenbild konnte nicht übernommen werden: {message}', { message: err.message }), 5000);
         return false;
       } finally {
         baking = false;
         bakeBtn.disabled = false;
+        if (reloadAfterBake) {
+          reloadAfterBake = false;
+          onScene({ mapId });
+        }
       }
     }
     async function leave(route) {
@@ -3270,19 +3320,24 @@ export function createBuilderView({ sync, cid, go, play }) {
         baked = false;
         fresh = !!(root.objects?.length || root.rooms?.length);
       }
+      // Bauplan geändert, ohne dass das Kartenbild übernommen wurde (hier oder über die MCP-Schnittstelle)
+      if (root.unbaked) baked = false;
+      // Über die MCP-Schnittstelle erzeugt: Füllbereiche (und offene Einrichtung) jetzt hier füllen
+      const pending = !!root._populate;
+      delete root._populate;
       // fehlende Listen älterer Stände ergänzen, Obergeschoss anbinden
       link();
       // „Belebt“ lässt sich auch in den Karteneinstellungen umstellen (map.still) – dann gilt das auch hier
       const stillSet = S().maps[mapId]?.still;
       if (typeof stillSet === 'boolean') root.still = stillSet ? true : undefined;
       // erzeugte Szenen (Generatoren) bringen leere Füllbereiche und einzurichtende Räume mit: jetzt füllen
-      if (fresh && (root._furnish || root.fills.some((f) => !root.objects.some((o) => o.fill === f.id)))) {
+      if ((fresh || pending) && (root._furnish || root.fills.some((f) => !root.objects.some((o) => o.fill === f.id)))) {
         syncTop();
         status.textContent = tr('Karte entsteht …');
         await new Promise((r) => setTimeout(r, 30));
         populate();
       }
-      if (fresh) save();
+      if (fresh || pending) save();
       history.push(JSON.stringify(root));
       hIndex = 0;
       undoBtn.disabled = redoBtn.disabled = true;

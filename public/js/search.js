@@ -80,6 +80,7 @@ export const SETTINGS_INDEX = [
   // Mein Konto
   { id: 'account-password', section: 'account', sub: 'password', label: 'Passwort ändern', kw: 'passwort password kennwort konto account', accounts: true },
   { id: 'account-follow', section: 'account', sub: 'follow', label: '„Folgt mir“-Links', kw: 'folgt mir follow me link qr qr-code anzeigen festhalten hold displays fernseher tv tablet', accounts: true },
+  { id: 'account-keys', section: 'account', sub: 'keys', label: 'API-Schlüssel (MCP)', kw: 'api schlüssel key token mcp sprachmodell llm ki ai kartenbauer karten bauen', accounts: true },
   { id: 'account-logout', section: 'account', sub: 'logout', label: 'Abmelden', kw: 'abmelden log out logout sign out', accounts: true },
   // Kampagne
   { id: 'campaign-general', section: 'campaign', sub: 'general', label: 'Name und Pitch', group: 'Allgemein', kw: 'name pitch beschreibung description umbenennen rename kampagne campaign' },
